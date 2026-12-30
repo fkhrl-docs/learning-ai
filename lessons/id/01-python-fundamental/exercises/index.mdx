@@ -1,0 +1,79 @@
+---
+title: Fase 01 — Ringkasan Jalur Latihan
+description: Kumpulan latihan Python 3.12+ bertahap mulai dari tingkat Dasar, Menengah, hingga Tantangan dengan kriteria penyelesaian jelas dan solusi editorial terpisah.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="6–10 jam total (seluruh tingkatan)"
+  prerequisites={[
+    'Ruang kerja latihan Python 3.12+ lokal yang diinisialisasi dengan uv',
+    'Telah menyelesaikan modul inti yang tercantum pada prasyarat setiap latihan',
+  ]}
+  items={[
+    'Menerjemahkan spesifikasi tertulis dan edge case menjadi fungsi serta kelas Python 3.12+ bertipe yang rapi.',
+    'Melatih validasi input secara defensif, transformasi data terstruktur, dan pemrosesan file aman menggunakan pathlib.',
+    'Memverifikasi hasil kode terhadap kriteria penyelesaian sebelum membuka solusi referensi di bagian Editorial.',
+    'Membandingkan beberapa pendekatan pemecahan masalah beserta kompromi waktu, memori, dan keterbacaan.',
+  ]}
+/>
+
+## Cara Kerja Sistem Latihan
+
+Membaca modul membangun pemahaman konsep, tetapi memecahkan masalah dari spesifikasi membangun kelancaran menulis kode yang sesungguhnya. Setiap tingkat latihan dirancang sesuai tahapan Fase 01:
+
+```mermaid
+flowchart LR
+    B["Dasar (EX-B01 s.d. EX-B05)<br/>Modul 01–04"] --> I["Menengah (EX-I01 s.d. EX-I05)<br/>Modul 03–10"]
+    I --> C["Tantangan<br/>Sintesis Lintas Modul"]
+    B -. "Setelah mencoba" .-> EB["Editorial: Solusi Dasar"]
+    I -. "Setelah mencoba" .-> EI["Editorial: Solusi Menengah"]
+    C -. "Setelah mencoba" .-> EC["Editorial: Solusi Tantangan"]
+```
+
+| Tingkatan | ID Latihan | Fokus Utama | Disarankan Setelah |
+| --- | --- | --- | --- |
+| **[Latihan Dasar](/learning-ai/id/01-python-fundamental/exercises/basic/)** | `EX-B01` – `EX-B05` | Sintaks, variabel, percabangan, perulangan, koleksi sederhana, fungsi bertipe dasar, I/O sederhana | Modul 01 – 04 |
+| **[Latihan Menengah](/learning-ai/id/01-python-fundamental/exercises/intermediate/)** | `EX-I01` – `EX-I05` | Struktur data bersarang, pemrosesan string, pemrosesan file CSV/JSON (`pathlib`), penanganan error, OOP (`@dataclass`), organisasi modul, anotasi tipe | Modul 05 – 10 |
+| **[Latihan Tantangan](/learning-ai/id/01-python-fundamental/exercises/challenge/)** | `EX-C01`+ | Sintesis lintas konsep dengan dekomposisi dan pengujian menyeluruh | Modul 01 – 12 |
+
+## Alur Kerja yang Disarankan untuk Setiap Latihan
+
+<Callout variant="tip" title="Kerjakan Terlebih Dahulu di Folder Latihan uv Pribadimu" lang="id">
+  Buat folder latihan pribadi di luar repositori kurikulum ini (misalnya `~/python-practice/phase01-exercises`) menggunakan `uv init`. Tulis solusimu di sana, uji setiap kasus batas secara manual atau dengan `pytest`, periksa gaya kode dengan `uv run ruff check .`, dan verifikasi tipe data menggunakan `uv run pyright`.
+</Callout>
+
+1. **Baca seluruh spesifikasi dengan teliti** — perhatikan bagian **Batasan** serta **Perilaku yang Diharapkan & Edge Case**.
+2. **Rancang tanda tangan fungsi terlebih dahulu** — tentukan tipe parameter dan tipe kembalian sebelum menulis logika di dalam fungsi.
+3. **Terapkan standar kode Fase 01**:
+   - Beri anotasi tipe eksplisit pada setiap fungsi dan method buatan sendiri.
+   - Panggil fungsi, method, dan kelas buatan sendiri menggunakan argumen kata kunci eksplisit (contoh: `audit_password(password="Secure#2026")`).
+   - Gunakan `pathlib.Path` alih-alih string path absolut saat mengolah file.
+4. **Gunakan Petunjuk (*Hints*) secara bertahap** — buka petunjuk hanya jika benar-benar buntu setelah mencoba mandiri.
+5. **Bandingkan dengan Solusi Editorial** — setelah kodemu memenuhi seluruh kriteria penyelesaian, pelajari pembahasan di bagian Editorial untuk memahami kompromi desain, kompleksitas, serta alternatif pendekatan.
+
+<Callout variant="note" title="Di Mana Letak Solusinya?" lang="id">
+  Solusi sengaja dipisahkan dari halaman soal agar kamu berlatih memecahkan masalah secara mandiri. Setelah selesai mencoba, buka bagian Editorial terpisah berikut:
+  - [Solusi Latihan Dasar (`EX-B01` – `EX-B05`)](/learning-ai/id/01-python-fundamental/editorial/exercises/basic-solutions/)
+  - [Solusi Latihan Menengah (`EX-I01` – `EX-I05`)](/learning-ai/id/01-python-fundamental/editorial/exercises/intermediate-solutions/)
+  - [Solusi Latihan Tantangan](/learning-ai/id/01-python-fundamental/editorial/exercises/challenge-solutions/)
+</Callout>
+
+## Daftar Periksa Jalur Latihan
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Progres Jalur Latihan"
+  items={[
+    'Menyelesaikan EX-B01 hingga EX-B05 serta memverifikasi seluruh edge case.',
+    'Meninjau Solusi Editorial Dasar untuk membandingkan kompleksitas dan pendekatan alternatif.',
+    'Menyelesaikan EX-I01 hingga EX-I05 menggunakan pathlib, dataclass, custom exception, dan pemisahan modul yang rapi.',
+    'Memverifikasi seluruh solusi pribadi dengan uv run ruff check . dan uv run pyright.',
+    'Meninjau Solusi Editorial Menengah dan mencatat pelajaran utama.',
+  ]}
+/>

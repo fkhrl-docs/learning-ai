@@ -1,0 +1,372 @@
+---
+title: Latihan Dasar (EX-B01 – EX-B05)
+description: Lima latihan fundamental Python 3.12+ yang mencakup sintaks, variabel, percabangan, perulangan, koleksi sederhana, fungsi bertipe dasar, I/O sederhana, dan edge case.
+---
+
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+
+Lima latihan ini memperkuat **Modul 01 hingga Modul 04** (lingkungan Python, sintaks inti, koleksi bawaan, dan fungsi). Setiap soal memuat *edge case* nyata agar kamu melatih penalaran yang cermat, bukan sekadar hafalan sintaks berulang.
+
+<Callout variant="note" title="Standar Kode & Lokasi Solusi Editorial" lang="id">
+  Kerjakan seluruh solusi di dalam folder latihan `uv` pribadimu. Setiap fungsi buatan sendiri wajib memiliki anotasi tipe parameter dan tipe kembalian yang eksplisit, serta dipanggil menggunakan argumen kata kunci eksplisit (*explicit keyword arguments*). Solusi sengaja tidak ditampilkan di halaman ini—setelah mencoba mandiri, bandingkan pendekatanmu di [Editorial: Solusi Latihan Dasar](/learning-ai/id/01-python-fundamental/editorial/exercises/basic-solutions/).
+</Callout>
+
+---
+
+## EX-B01 — Konverter Suhu & Penasihat Kenyamanan Termal
+
+<ExerciseCard
+  lang="id"
+  id="EX-B01"
+  title="Konverter Suhu & Penasihat Kenyamanan Termal"
+  difficulty="basic"
+  prerequisites={[
+    'Modul 01 — Lingkungan Python dan uv',
+    'Modul 02 — Sintaks dan Konsep Inti Python',
+    'Modul 04 — Fungsi',
+  ]}
+  objectives={[
+    'Menggunakan aritmetika float, normalisasi string, dan percabangan berantai secara akurat.',
+    'Memecah masalah kecil menjadi beberapa fungsi bertipe yang bersih dan fokus.',
+    'Memvalidasi batas fisika dan menolak input tidak valid secara eksplisit.',
+  ]}
+  acceptanceCriteria={[
+    'convert_temperature(value=..., source_unit=...) mengonversi C ke F dan F ke C secara akurat dengan pembulatan 2 angka desimal.',
+    'Input satuan menoleransi spasi di pinggir dan huruf kecil (misalnya " c " atau "f").',
+    'Satuan tidak dikenal serta suhu di bawah nol mutlak (-273.15 C atau -459.67 F) memunculkan ValueError.',
+    'classify_comfort(celsius=...) mengembalikan label kategori yang tepat di setiap titik batas.',
+    'format_temperature_report(value=..., source_unit=...) memanggil fungsi pembantu dengan argumen kata kunci eksplisit.',
+  ]}
+  hints={[
+    'Normalisasi source_unit terlebih dahulu memakai source_unit.strip().upper().',
+    'Konversi Celsius ke Fahrenheit memakai (value * 9.0 / 5.0) + 32.0, dan Fahrenheit ke Celsius memakai (value - 32.0) * 5.0 / 9.0.',
+    'Validasi batas nol mutlak setelah mendapatkan nilai Celsius-nya agar kamu cukup memeriksa satu ambang batas: celsius < -273.15.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Bangun utilitas cuaca kecil yang terdiri dari tiga fungsi bertipe:
+  1. `convert_temperature(value: float, source_unit: str) -> tuple[float, str]` mengonversi pembacaan suhu antara Celsius (`"C"`) dan Fahrenheit (`"F"`), lalu mengembalikan `(converted_value, target_unit)`.
+  2. `classify_comfort(celsius: float) -> str` mengelompokkan suhu Celsius ke salah satu dari lima label kenyamanan: `"freezing"`, `"cold"`, `"mild"`, `"warm"`, atau `"hot"`.
+  3. `format_temperature_report(value: float, source_unit: str) -> str` menggabungkan kedua fungsi tersebut menjadi laporan satu baris yang mudah dibaca.
+
+  **Deskripsi Input**
+
+  - `value`: angka suhu bertipe `float` (misalnya `0.0`, `-40.0`, `98.6`).
+  - `source_unit`: string yang menyatakan skala asal (`"C"` atau `"F"`, tidak peka huruf besar/kecil dan boleh memiliki spasi di awal/akhir).
+
+  **Deskripsi Output**
+
+  - `convert_temperature` mengembalikan `(converted_value, target_unit)` dengan `converted_value` dibulatkan ke 2 angka desimal dan `target_unit` bernilai `"F"` atau `"C"`.
+  - `classify_comfort` mengembalikan:
+    - `"freezing"` jika `celsius <= 0.0`
+    - `"cold"` jika `0.0 < celsius < 15.0`
+    - `"mild"` jika `15.0 <= celsius < 25.0`
+    - `"warm"` jika `25.0 <= celsius < 35.0`
+    - `"hot"` jika `celsius >= 35.0`
+  - `format_temperature_report` mengembalikan string terformat seperti:
+    `25.00 C = 77.00 F (Comfort: warm)` atau `32.00 F = 0.00 C (Comfort: freezing)`.
+
+  **Batasan**
+
+  - Tolak satuan hasil normalisasi selain `"C"` atau `"F"` dengan memunculkan `ValueError`.
+  - Tolak suhu yang benar-benar di bawah nol mutlak (`-273.15` C / `-459.67` F) dengan memunculkan `ValueError`.
+  - Gunakan hanya standard library Python 3.12+ tanpa pustaka pihak ketiga.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `convert_temperature(value=0.0, source_unit="C")` mengembalikan `(32.0, "F")`.
+  - `convert_temperature(value=-40.0, source_unit="f")` mengembalikan `(-40.0, "C")` (titik temu kedua skala).
+  - `convert_temperature(value=100.0, source_unit=" c ")` mengembalikan `(212.0, "F")`.
+  - `convert_temperature(value=-273.15, source_unit="C")` berhasil dan mengembalikan `(-459.67, "F")`; sedangkan `-273.16` memunculkan `ValueError`.
+  - `convert_temperature(value=20.0, source_unit="K")` memunculkan `ValueError`.
+  - `classify_comfort(celsius=0.0)` mengembalikan `"freezing"`, sementara `classify_comfort(celsius=15.0)` mengembalikan `"mild"`.
+</ExerciseCard>
+
+---
+
+## EX-B02 — Struk Belanja Pintar & Kalkulator Diskon Bertingkat
+
+<ExerciseCard
+  lang="id"
+  id="EX-B02"
+  title="Struk Belanja Pintar & Kalkulator Diskon Bertingkat"
+  difficulty="basic"
+  prerequisites={[
+    'Modul 02 — Sintaks dan Konsep Inti Python',
+    'Modul 03 — Struktur Data Python',
+    'Modul 04 — Fungsi',
+  ]}
+  objectives={[
+    'Melakukan iterasi pada list berisi tuple dengan aman sambil mengakumulasi total.',
+    'Menerapkan aturan diskon bertingkat dengan semantik titik batas yang presisi.',
+    'Memformat output teks multi-baris sambil memisahkan logika perhitungan dari tampilan.',
+  ]}
+  acceptanceCriteria={[
+    'calculate_receipt(items=..., tax_rate=...) mengembalikan dictionary dengan kunci subtotal, discount_rate, discount_amount, tax_amount, dan total.',
+    'Tingkat diskon aktif tepat pada batas 100.0 (5%) dan 250.0 (10%).',
+    'Item dengan quantity == 0 diabaikan tanpa error; harga negatif atau jumlah negatif memunculkan ValueError.',
+    'Keranjang kosong mengembalikan seluruh nilai numerik 0.0 dan render_receipt(items=...) mengembalikan pesan keranjang kosong.',
+    'Pajak dihitung dari subtotal setelah diskon, dan seluruh nilai moneter dibulatkan ke 2 angka desimal.',
+  ]}
+  hints={[
+    'Validasi setiap tuple item di dalam perulangan sebelum menambahkan unit_price * quantity ke subtotal.',
+    'Tentukan discount_rate dengan rantai if/elif/else yang memeriksa subtotal >= 250.0 terlebih dahulu, lalu subtotal >= 100.0.',
+    'Simpan logika hitung di calculate_receipt() dan biarkan render_receipt() memanggil calculate_receipt(items=items, tax_rate=tax_rate) agar tidak ada duplikasi aritmetika.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Sebuah toko buku kecil membutuhkan modul kasir untuk menghitung subtotal, diskon volume otomatis, pajak penjualan, dan struk teks siap cetak. Implementasikan:
+  1. `calculate_receipt(items: list[tuple[str, float, int]], tax_rate: float = 0.11) -> dict[str, float]`
+  2. `render_receipt(items: list[tuple[str, float, int]], tax_rate: float = 0.11) -> str`
+
+  **Deskripsi Input**
+
+  - `items`: `list` berisi tuple `(item_name, unit_price, quantity)` dengan `item_name: str`, `unit_price: float`, dan `quantity: int`.
+  - `tax_rate`: `float` antara `0.0` hingga `1.0` inklusif (default `0.11` untuk pajak 11%).
+
+  **Deskripsi Output**
+
+  - `calculate_receipt` mengembalikan `dict[str, float]` berisi:
+    - `"subtotal"`: jumlah `unit_price * quantity` untuk seluruh item berkuantitas positif
+    - `"discount_rate"`: `0.0`, `0.05`, atau `0.10`
+    - `"discount_amount"`: `subtotal * discount_rate`
+    - `"tax_amount"`: `(subtotal - discount_amount) * tax_rate`
+    - `"total"`: `subtotal - discount_amount + tax_amount`
+    Seluruh nilai mata uang dibulatkan ke 2 angka desimal.
+  - `render_receipt` mengembalikan struk multi-baris yang menampilkan setiap item yang dibeli (`quantity > 0`) beserta rincian biaya, atau `"Cart is empty."` jika tidak ada item yang ditagih.
+
+  **Batasan**
+
+  - Tingkat diskon:
+    - `subtotal < 100.0` → `0.0` (0%)
+    - `100.0 <= subtotal < 250.0` → `0.05` (5%)
+    - `subtotal >= 250.0` → `0.10` (10%)
+  - Munculkan `ValueError` jika `tax_rate < 0.0` atau `tax_rate > 1.0`.
+  - Munculkan `ValueError` jika ada item dengan nama kosong/hanya spasi, `unit_price < 0.0`, atau `quantity < 0`.
+  - Jangan memodifikasi list `items` milik pemanggil.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `items = []` → seluruh nilai moneter bernilai `0.0`, dan `render_receipt(items=[])` mengembalikan `"Cart is empty."`.
+  - `items = [("Bookmark", 5.0, 0)]` → diabaikan sebagai tidak ditagih; diperlakukan sama seperti keranjang kosong.
+  - `items = [("Python Book", 100.0, 1)]` → menyentuh batas tepat `100.0`, mendapat diskon `0.05` (`discount_amount = 5.0`, dasar pajak `95.0`).
+  - `items = [("Notebook", 25.0, 10)]` → menyentuh batas tepat `250.0`, mendapat diskon `0.10` (`discount_amount = 25.0`).
+  - `items = [("Pen", -2.0, 3)]` → memunculkan `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B03 — Analisis Kehadiran & Rangkaian Hadir Beruntun
+
+<ExerciseCard
+  lang="id"
+  id="EX-B03"
+  title="Analisis Kehadiran & Rangkaian Hadir Beruntun"
+  difficulty="basic"
+  prerequisites={[
+    'Modul 02 — Sintaks dan Konsep Inti Python',
+    'Modul 03 — Struktur Data Python',
+    'Modul 04 — Fungsi',
+  ]}
+  objectives={[
+    'Melacak state berjalan (streak saat ini dan streak terpanjang) di dalam perulangan secara bersih.',
+    'Menggunakan continue, penghitung, dan logika boolean tanpa bug off-by-one.',
+    'Menangani potensi pembagian dengan nol serta koleksi kosong secara defensif.',
+  ]}
+  acceptanceCriteria={[
+    'Menghitung hadir ("P"), terlambat ("L"), absen ("A"), dan izin ("E") tanpa membedakan huruf besar/kecil serta mengabaikan spasi pinggir.',
+    'Hari izin ("E") tidak dihitung dalam active_days serta tidak menambah maupun memutus streak hadir beruntun.',
+    'Terlambat ("L") dan absen ("A") sama-sama mereset streak hadir beruntun menjadi 0.',
+    'attendance_rate bernilai ((present + late) / active_days) * 100 dibulatkan ke 2 desimal, atau 100.0 jika active_days == 0.',
+    'at_risk bernilai True jika active_days > 0 dan (attendance_rate < 75.0 atau absent >= 3), selain itu False.',
+  ]}
+  hints={[
+    'Simpan dua variabel integer: current_streak = 0 dan longest_streak = 0.',
+    'Perbarui longest_streak = max(longest_streak, current_streak) segera setiap kali current_streak bertambah.',
+    'Periksa if active_days == 0 sebelum membagi agar list kosong atau list berisi semua "E" tidak memicu ZeroDivisionError.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Sebuah program pelatihan mencatat kehadiran harian peserta memakai kode satu huruf: `"P"` (*Present* / Hadir), `"L"` (*Late* / Terlambat), `"A"` (*Absent* / Tanpa Keterangan), atau `"E"` (*Excused* / Izin resmi atau libur). Implementasikan `analyze_attendance(records: list[str]) -> dict[str, int | float | bool]` untuk merangkum jumlah setiap status, menghitung persentase kehadiran, mencari rangkaian `"P"` terpanjang, dan menandai peserta yang berisiko (*at risk*).
+
+  **Deskripsi Input**
+
+  - `records`: `list[str]` berisi kode status harian secara kronologis (misalnya `["P", "P", "E", "P", "L", "A"]`). Elemen boleh memiliki spasi pinggir atau huruf kecil.
+
+  **Deskripsi Output**
+
+  Kembalikan dictionary dengan kunci persis berikut:
+  - `"present"`: `int`
+  - `"late"`: `int`
+  - `"absent"`: `int`
+  - `"excused"`: `int`
+  - `"attendance_rate"`: `float` (persentase `0.0` hingga `100.0`, dibulatkan ke 2 angka desimal)
+  - `"longest_present_streak"`: `int`
+  - `"at_risk"`: `bool`
+
+  **Batasan**
+
+  - Hanya `"P"`, `"L"`, `"A"`, dan `"E"` (setelah `.strip().upper()`) yang valid. Nilai lain wajib memunculkan `ValueError`.
+  - `active_days = present + late + absent` (hari izin tidak dihitung sebagai hari aktif belajar).
+  - Hari izin tidak memutus streak `"P"` yang sedang berjalan dan tidak menambah panjangnya.
+  - Baik `"L"` maupun `"A"` memutus streak `"P"` (mengatur ulang `current_streak` ke `0`).
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `records = ["P", "P", "E", "P", "L", "P", "P"]` → `longest_present_streak` bernilai `3` (karena `"E"` mempertahankan rangkaian tiga `"P"` pertama), `attendance_rate` bernilai `100.0`, `at_risk` bernilai `False`.
+  - `records = []` → seluruh hitungan `0`, `longest_present_streak = 0`, `attendance_rate = 100.0`, `at_risk = False`.
+  - `records = ["E", "e", " E "]` → `excused = 3`, `active_days = 0`, `attendance_rate = 100.0`, `at_risk = False`.
+  - `records = ["P", "P", "P", "P", "P", "P", "P", "P", "P", "P", "A", "A", "A"]` → `attendance_rate` bernilai `76.92`, namun `at_risk` bernilai `True` karena `absent >= 3`.
+  - `records = ["P", "X"]` → memunculkan `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B04 — Penghitung Frekuensi Kata dengan Penyaring Stop-Word
+
+<ExerciseCard
+  lang="id"
+  id="EX-B04"
+  title="Penghitung Frekuensi Kata dengan Penyaring Stop-Word"
+  difficulty="basic"
+  prerequisites={[
+    'Modul 02 — Sintaks dan Konsep Inti Python',
+    'Modul 03 — Struktur Data Python',
+    'Modul 04 — Fungsi',
+  ]}
+  objectives={[
+    'Membersihkan dan menormalisasi token teks mentah dengan method string.',
+    'Memanfaatkan set untuk pencarian keanggotaan stop-word O(1) dan dict untuk penghitungan.',
+    'Mengurutkan item dictionary secara deterministik dengan kunci pengurutan multi-kriteria.',
+  ]}
+  acceptanceCriteria={[
+    'Tanda baca di awal dan akhir token dibuang sebelum penyaringan dan penghitungan.',
+    'Token teks maupun stop_words dibandingkan tanpa membedakan huruf besar/kecil.',
+    'Token kosong (seperti tanda baca berdiri sendiri "---" atau "!!!") dilewati.',
+    'Hasil diurutkan berdasarkan frekuensi menurun, lalu abjad menaik saat terjadi seri.',
+    'top_n == 0 mengembalikan [], top_n < 0 memunculkan ValueError, dan top_n melebihi jumlah kata unik mengembalikan seluruh kata unik.',
+  ]}
+  hints={[
+    'Buat set stop-word ternormalisasi lebih dulu: normalized_stops = {word.strip().lower() for word in stop_words}.',
+    'Pecah teks berdasarkan spasi lewat text.split(), lalu bersihkan tiap token dengan token.strip(".,!?;:\\"\'()[]-").lower().',
+    'Urutkan hasil hitungan memakai sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:top_n].',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Tulis fungsi analisis teks `top_word_frequencies(text: str, stop_words: set[str], top_n: int = 5) -> list[tuple[str, int]]` yang membersihkan sebuah paragraf, menyaring kata umum (*stop words* seperti `"the"`, `"and"`, `"is"`), menghitung kemunculan tiap kata tersisa, dan mengembalikan `top_n` kata teratas.
+
+  **Deskripsi Input**
+
+  - `text`: string berisi satu atau lebih kalimat (bisa kosong atau memuat tanda baca serta huruf besar/kecil campuran).
+  - `stop_words`: `set[str]` berisi kata yang diabaikan (boleh memiliki huruf besar/kecil campuran atau spasi pinggir).
+  - `top_n`: jumlah maksimum pasangan `(word, count)` yang dikembalikan (default `5`).
+
+  **Deskripsi Output**
+
+  - `list[tuple[str, int]]` terurut dari frekuensi tertinggi ke terendah. Jika dua kata memiliki frekuensi sama, urutkan secara alfabetis (`"apple"` sebelum `"banana"`).
+
+  **Batasan**
+
+  - Buang tanda baca di awal dan akhir token dari himpunan karakter `.,!?;:"'()[]-`.
+  - Munculkan `ValueError` jika `top_n < 0`.
+  - Jangan memodifikasi set `stop_words` milik pemanggil.
+  - Pertahankan tanda hubung atau apostrof di tengah kata (misalnya `"python's"` atau `"well-tested"` tetap utuh setelah pembersihan sisi luar).
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `text = "Python, python! Learn python; love data, data."`, `stop_words = {"Learn"}`, `top_n = 2` → `[("python", 3), ("data", 2)]`.
+  - Kasus seri: `"cat dog apple cat dog"` dengan `stop_words = set()` dan `top_n = 2` → `[("cat", 2), ("dog", 2)]` (pemecah seri alfabetis).
+  - `text = "   !!! ... ---   "` → `[]`.
+  - `top_n = 0` → `[]`.
+  - `top_n = -1` → memunculkan `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B05 — Auditor Kekuatan Kata Sandi & Pemeriksa CLI Interaktif
+
+<ExerciseCard
+  lang="id"
+  id="EX-B05"
+  title="Auditor Kekuatan Kata Sandi & Pemeriksa CLI Interaktif"
+  difficulty="basic"
+  prerequisites={[
+    'Modul 02 — Sintaks dan Konsep Inti Python',
+    'Modul 03 — Struktur Data Python',
+    'Modul 04 — Fungsi',
+  ]}
+  objectives={[
+    'Memeriksa karakteristik string secara rapi dengan predikat boolean dan himpunan karakter.',
+    'Mengembalikan umpan balik diagnostik terstruktur (peringkat, skor, dan daftar aturan yang belum terpenuhi).',
+    'Memisahkan logika audit murni dari perulangan input/output terminal sederhana.',
+  ]}
+  acceptanceCriteria={[
+    'audit_password(password=...) memeriksa seluruh 5 aturan kekuatan ditambah aturan bebas spasi secara akurat.',
+    'Keberadaan spasi atau whitespace di mana pun menambahkan pesan masalah jelas dan mencegah peringkat "strong" atau "moderate".',
+    'format_audit_report(password=...) menampilkan peringkat, skor dari 5, dan setiap saran perbaikan.',
+    'run_password_cli() berulang memakai input() hingga pengguna mengetik "quit" (tidak peka huruf besar/kecil) tanpa crash pada input kosong.',
+    'Logika audit inti tidak mengandung print() maupun input() sehingga dapat diuji secara terpisah.',
+  ]}
+  hints={[
+    'Definisikan konstanta SPECIAL_CHARS = "!@#$%^&*()-_=+[]{}|;:,.<>?/" lalu cek keanggotaan dengan any(char in SPECIAL_CHARS for char in password).',
+    'Gunakan "A" <= char <= "Z" atau char.isascii() and char.isupper() agar huruf besar non-ASCII tidak keliru lolos aturan huruf besar ASCII.',
+    'Kumpulkan daftar issues: list[str] saat mengevaluasi setiap aturan; jika len(issues) == 0, kata sandi dijamin "strong".',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Buat auditor kekuatan kata sandi ramah pemula yang dipisah menjadi tiga fungsi jelas:
+  1. `audit_password(password: str) -> dict[str, str | int | list[str]]` mengevaluasi calon kata sandi terhadap 5 kriteria kekuatan ditambah pemeriksaan *whitespace*.
+  2. `format_audit_report(password: str) -> str` memformat hasil dictionary audit menjadi teks rapi untuk terminal.
+  3. `run_password_cli() -> None` menjalankan perulangan `while` interaktif yang meminta input kata sandi dan mencetak laporan hingga pengguna mengetik `"quit"`.
+
+  **Deskripsi Input**
+
+  - `password`: string apa pun (termasuk string kosong `""` atau string yang mengandung spasi).
+  - Untuk `run_password_cli()`: baris teks yang dimasukkan secara interaktif melalui `input()`.
+
+  **Deskripsi Output**
+
+  `audit_password` mengembalikan dictionary dengan kunci persis berikut:
+  - `"rating"`: `"weak"`, `"moderate"`, atau `"strong"`
+  - `"score"`: `int` bernilai `0` sampai `5` (jumlah aturan kekuatan yang terpenuhi; jika ada *whitespace*, dikurangi 1 hingga batas minimum `0`)
+  - `"issues"`: `list[str]` yang menjelaskan setiap pemeriksaan yang gagal
+
+  Aturan kekuatan:
+  1. Panjang `>= 10` karakter
+  2. Minimal satu huruf besar ASCII (`A`–`Z`)
+  3. Minimal satu huruf kecil ASCII (`a`–`z`)
+  4. Minimal satu angka ASCII (`0`–`9`)
+  5. Minimal satu simbol khusus dari `!@#$%^&*()-_=+[]{}|;:,.<>?/`
+  6. Tidak boleh mengandung karakter *whitespace* apa pun (`char.isspace()`)
+
+  Kategori peringkat:
+  - `"strong"`: seluruh 5 aturan kekuatan terpenuhi DAN tanpa *whitespace*
+  - `"moderate"`: 3 atau 4 aturan kekuatan terpenuhi DAN tanpa *whitespace*
+  - `"weak"`: kurang dari 3 aturan terpenuhi ATAU mengandung *whitespace*
+
+  **Batasan**
+
+  - Jangan memanggil `print()` di dalam `audit_password` atau `format_audit_report`.
+  - Perlakukan `"quit"` (tidak peka huruf besar/kecil, spasi pinggir diabaikan) sebagai perintah keluar pada `run_password_cli()`.
+  - Tangani `EOFError` atau baris kosong dengan baik di dalam perulangan CLI.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `audit_password(password="")` → `rating = "weak"`, `score = 0`, 5 masalah tercatat.
+  - `audit_password(password="Python312!")` → `rating = "strong"`, `score = 5`, `issues = []` (panjang tepat 10).
+  - `audit_password(password="Python31!")` → panjang 9, sehingga `rating = "moderate"`, `score = 4`, 1 masalah terkait panjang minimum.
+  - `audit_password(password="Python312! ")` → spasi di akhir memicu masalah *whitespace*, `score = 4`, `rating = "weak"`.
+  - `audit_password(password="aaaaaaaaaaaa")` → hanya panjang dan huruf kecil terpenuhi, sehingga `score = 2`, `rating = "weak"`.
+</ExerciseCard>
+
+---
+
+## Siap Membandingkan Solusimu?
+
+Setelah menulis dan memverifikasi solusi mandirimu untuk `EX-B01` hingga `EX-B05`, pelajari implementasi referensi langkah demi langkah, analisis kompleksitas, dan perbandingan pendekatannya di [Editorial: Solusi Latihan Dasar](/learning-ai/id/01-python-fundamental/editorial/exercises/basic-solutions/).

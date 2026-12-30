@@ -1,0 +1,1060 @@
+---
+title: Editorial — Solusi Latihan Menengah (EX-I01 – EX-I05)
+description: Solusi referensi langkah demi langkah, alasan arsitektur, analisis kompleksitas, pendekatan alternatif, dan kompromi desain untuk Latihan Menengah Fase 01 EX-I01 hingga EX-I05.
+---
+
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+
+<Callout variant="tip" title="Cara Meninjau Solusi Menengah" lang="id">
+  Pada tingkat menengah, beberapa rancangan yang rapi dapat sama-sama memenuhi spesifikasi. Bandingkan **pemodelan tipe**, **strategi isolasi error**, **pilihan immutability**, serta **batas antar modul** milikmu terhadap solusi referensi berikut. Jika kamu belum mencoba soalnya, mulailah dari [Latihan Menengah (EX-I01 – EX-I05)](/learning-ai/id/01-python-fundamental/exercises/intermediate/).
+</Callout>
+
+---
+
+## EX-I01 — Agregator Buku Nilai Kelas Bersarang
+
+### 1. Pendekatan yang Dituju
+
+1. Deklarasikan `CohortSummary` dan `GradebookReport` sebagai kelas `TypedDict` agar setiap kunci dan tipe nilai output terverifikasi secara statis oleh Pyright.
+2. Pisahkan validasi skor dan perhitungan rata-rata ke dalam fungsi pembantu murni `compute_student_average(scores: list[float]) -> float | None`.
+3. Di dalam `summarize_gradebook`, iterasi setiap kohort, kumpulkan tuple `(student_name, average)` untuk siswa yang sudah memiliki nilai, hitung `cohort_average`, pilih siswa terbaik memakai pemecah seri tuple deterministik, urutkan `needs_review`, dan lacak kandidat terbaik lintas kohort tanpa mengubah `gradebook`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Mengembalikan `float | None` dari `compute_student_average` membedakan secara tegas antara *"belum dinilai"* (`None`) dan *"mendapat nilai nol"* (`0.0`), mencegah siswa yang belum ujian menurunkan rata-rata kohort atau memicu `ZeroDivisionError`.
+- Memakai `min(scored_students, key=lambda item: (-item[1], item[0]))` menemukan skor tertinggi dengan pemecah seri alfabetis dalam waktu `O(m)` alih-alih mengurutkan seluruh kohort (`O(m log m)`).
+- Membaca dictionary masukan tanpa `pop`, `append`, atau pengurutan di tempat menjamin keamanan data milik pemanggil.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-I01 — Agregator Buku Nilai Bersarang Bertipe"
+  badge="Python 3.12+"
+  expectedOutput={`{'cohorts': {'Alpha': {'graded_count': 2, 'cohort_average': 76.12, 'top_student': 'Alya', 'needs_review': ['Citra']}, 'Beta': {'graded_count': 1, 'cohort_average': 92.5, 'top_student': 'Budi', 'needs_review': []}, 'EmptyCohort': {'graded_count': 0, 'cohort_average': None, 'top_student': None, 'needs_review': []}}, 'overall_top_student': ('Alpha', 'Alya', 92.5)}`}
+  explanation="TypedDict memberikan pemeriksaan statis per kunci secara ketat tanpa Any. Perhatikan bahwa Alya (Alpha) dan Budi (Beta) sama-sama memiliki rata-rata 92.5, dan pemecah seri alfabetis memilih ('Alpha', 'Alya', 92.5)."
+>
+```python
+from typing import TypedDict
+
+
+class CohortSummary(TypedDict):
+    graded_count: int
+    cohort_average: float | None
+    top_student: str | None
+    needs_review: list[str]
+
+
+class GradebookReport(TypedDict):
+    cohorts: dict[str, CohortSummary]
+    overall_top_student: tuple[str, str, float] | None
+
+
+def compute_student_average(scores: list[float]) -> float | None:
+    if not scores:
+        return None
+
+    for score in scores:
+        if score < 0.0 or score > 100.0:
+            raise ValueError(
+                f"Invalid exam score {score}. Scores must be between 0.0 and 100.0."
+            )
+
+    return round(sum(scores) / len(scores), 2)
+
+
+def summarize_gradebook(
+    gradebook: dict[str, dict[str, list[float]]],
+) -> GradebookReport:
+    cohort_summaries: dict[str, CohortSummary] = {}
+    all_scored: list[tuple[str, str, float]] = []
+
+    for cohort_name, students in gradebook.items():
+        scored_in_cohort: list[tuple[str, float]] = []
+        needs_review: list[str] = []
+
+        for student_name, scores in students.items():
+            average = compute_student_average(scores=scores)
+            if average is None:
+                continue
+
+            scored_in_cohort.append((student_name, average))
+            all_scored.append((cohort_name, student_name, average))
+            if average < 60.0:
+                needs_review.append(student_name)
+
+        if scored_in_cohort:
+            cohort_avg = round(
+                sum(avg for _, avg in scored_in_cohort) / len(scored_in_cohort),
+                2,
+            )
+            top_student_name = min(
+                scored_in_cohort,
+                key=lambda item: (-item[1], item[0]),
+            )[0]
+        else:
+            cohort_avg = None
+            top_student_name = None
+
+        cohort_summaries[cohort_name] = {
+            "graded_count": len(scored_in_cohort),
+            "cohort_average": cohort_avg,
+            "top_student": top_student_name,
+            "needs_review": sorted(needs_review),
+        }
+
+    overall_top: tuple[str, str, float] | None = None
+    if all_scored:
+        overall_top = min(
+            all_scored,
+            key=lambda item: (-item[2], item[1], item[0]),
+        )
+
+    return {
+        "cohorts": cohort_summaries,
+        "overall_top_student": overall_top,
+    }
+
+
+if __name__ == "__main__":
+    sample_gradebook: dict[str, dict[str, list[float]]] = {
+        "Alpha": {
+            "Citra": [59.5, 60.0],
+            "Alya": [90.0, 95.0],
+            "Dina": [],
+        },
+        "Beta": {
+            "Budi": [92.5],
+        },
+        "EmptyCohort": {},
+    }
+    print(summarize_gradebook(gradebook=sample_gradebook))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(E + S log S)` dengan `E` total seluruh angka ujian lintas kohort dan `S` total jumlah siswa (pengurutan `needs_review` dibatasi `O(S log S)`, sementara pencarian nilai tertinggi dengan `min()` linear `O(S)`).
+- **Kompleksitas Ruang**: `O(C + S)` dengan `C` jumlah kohort dan `S` jumlah siswa dinilai yang disimpan pada `all_scored` dan struktur ringkasan.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `@dataclass(frozen=True, slots=True)` alih-alih `TypedDict`**: Dataclass menyediakan akses atribut (`report.overall_top_student`) dan sifat immutable, sedangkan `TypedDict` ideal saat pemanggil memang membutuhkan dictionary polos yang siap diserialisasi ke JSON.
+- **Memakai `statistics.fmean`**: Fungsi `statistics.fmean(scores)` menghitung rata-rata float secara cepat dan akurat, meski pemeriksaan `if not scores:` tetap dibutuhkan.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Mengembalikan `dict[str, Any]`**: Penggunaan `Any` mematikan verifikasi tipe statis setiap kali pemanggil mengakses kunci `"cohorts"` atau `"needs_review"`.
+- **Menganggap list nilai kosong sebagai `0.0`**: Memberi `0.0` pada siswa yang belum mengikuti ujian merusak rata-rata kohort dan keliru memasukkannya ke daftar `needs_review`.
+
+---
+
+## EX-I02 — Parser Log Aplikasi Terstruktur & Ekstraktor Insiden
+
+### 1. Pendekatan yang Dituju
+
+1. Definisikan custom exception `LogFormatError(ValueError)` yang menyimpan `line_number` dan `reason`.
+2. Modelkan setiap catatan hasil parsing dengan `@dataclass(frozen=True, slots=True)` (`LogEntry`) dan ringkasan batch dengan `LogAnalysis`, memakai `Literal["INFO", "WARNING", "ERROR", "CRITICAL"]` untuk tipe level yang ketat.
+3. Pecah tiap baris dengan `raw_line.split("|", maxsplit=3)` agar tanda `"|"` di dalam pesan tetap utuh, validasi timestamp lewat `datetime.strptime`, dan persempit tipe string level secara aman melalui fungsi `parse_log_level`.
+4. Di dalam `analyze_logs`, iterasi dengan `enumerate(lines, start=1)`, lewati baris kosong, tangkap `LogFormatError` per baris untuk mengisolasi baris rusak, dan hitung agregasi memakai `dict[str, int]`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- `maxsplit=3` menjamin pesan seperti `"Token expired | user=42"` menghasilkan tepat 4 bagian tanpa gagal akibat karakter `"|"` tambahan.
+- Menangkap hanya `LogFormatError` (bukan `except:` telanjang) di dalam `analyze_logs` mengisolasi baris input yang rusak tanpa menyembunyikan bug pemrograman lain.
+- Penyempitan tipe eksplisit pada `parse_log_level` memenuhi aturan Pyright strict mode untuk tipe `Literal` tanpa memerlukan `cast()` maupun `# type: ignore`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-I02 — Parser Log Terstruktur yang Tangguh"
+  badge="Python 3.12+"
+  expectedOutput={`Valid entries: 2\nMalformed lines: ((2, 'Invalid timestamp format: 2026-02-30 12:00:00'), (3, 'Unsupported log level: DEBUG'))\nLevel counts: {'ERROR': 1, 'CRITICAL': 1}\nIncidents by service: {'auth-api': 1, 'payments': 1}\nFirst message: Token expired | user=42`}
+  explanation="maxsplit=3 menjaga karakter pemisah di dalam pesan log, sementara penanganan LogFormatError per baris membuat analisis batch tetap berjalan meski ada baris rusak."
+>
+```python
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+LogLevel = Literal["INFO", "WARNING", "ERROR", "CRITICAL"]
+TIMESTAMP_FORMAT: str = "%Y-%m-%d %H:%M:%S"
+
+
+class LogFormatError(ValueError):
+    def __init__(self, line_number: int, reason: str) -> None:
+        self.line_number = line_number
+        self.reason = reason
+        super().__init__(f"Line {line_number}: {reason}")
+
+
+@dataclass(frozen=True, slots=True)
+class LogEntry:
+    line_number: int
+    timestamp: str
+    level: LogLevel
+    service: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class LogAnalysis:
+    entries: tuple[LogEntry, ...]
+    malformed: tuple[tuple[int, str], ...]
+    level_counts: dict[str, int]
+    incidents_by_service: dict[str, int]
+
+
+def parse_log_level(raw_level: str, line_number: int) -> LogLevel:
+    normalized = raw_level.strip().upper()
+    if normalized == "INFO":
+        return "INFO"
+    if normalized == "WARNING":
+        return "WARNING"
+    if normalized == "ERROR":
+        return "ERROR"
+    if normalized == "CRITICAL":
+        return "CRITICAL"
+    raise LogFormatError(
+        line_number=line_number,
+        reason=f"Unsupported log level: {raw_level.strip()}",
+    )
+
+
+def parse_log_line(line_number: int, raw_line: str) -> LogEntry:
+    parts = raw_line.split("|", maxsplit=3)
+    if len(parts) != 4:
+        raise LogFormatError(
+            line_number=line_number,
+            reason="Expected 4 pipe-delimited fields.",
+        )
+
+    timestamp_text = parts[0].strip()
+    level_text = parts[1].strip()
+    service_text = parts[2].strip()
+    message_text = parts[3].strip()
+
+    try:
+        datetime.strptime(timestamp_text, TIMESTAMP_FORMAT)
+    except ValueError as exc:
+        raise LogFormatError(
+            line_number=line_number,
+            reason=f"Invalid timestamp format: {timestamp_text}",
+        ) from exc
+
+    level = parse_log_level(raw_level=level_text, line_number=line_number)
+
+    if not service_text:
+        raise LogFormatError(
+            line_number=line_number,
+            reason="Service name must not be empty.",
+        )
+    if not message_text:
+        raise LogFormatError(
+            line_number=line_number,
+            reason="Log message must not be empty.",
+        )
+
+    return LogEntry(
+        line_number=line_number,
+        timestamp=timestamp_text,
+        level=level,
+        service=service_text,
+        message=message_text,
+    )
+
+
+def analyze_logs(lines: list[str]) -> LogAnalysis:
+    valid_entries: list[LogEntry] = []
+    malformed_lines: list[tuple[int, str]] = []
+    level_counts: dict[str, int] = {}
+    incidents_by_service: dict[str, int] = {}
+
+    for line_number, raw_line in enumerate(lines, start=1):
+        if not raw_line.strip():
+            continue
+        try:
+            entry = parse_log_line(line_number=line_number, raw_line=raw_line)
+        except LogFormatError as exc:
+            malformed_lines.append((exc.line_number, exc.reason))
+            continue
+
+        valid_entries.append(entry)
+        level_counts[entry.level] = level_counts.get(entry.level, 0) + 1
+        if entry.level in {"ERROR", "CRITICAL"}:
+            incidents_by_service[entry.service] = (
+                incidents_by_service.get(entry.service, 0) + 1
+            )
+
+    return LogAnalysis(
+        entries=tuple(valid_entries),
+        malformed=tuple(malformed_lines),
+        level_counts=level_counts,
+        incidents_by_service=incidents_by_service,
+    )
+
+
+if __name__ == "__main__":
+    sample_lines = [
+        "2026-03-10 08:15:00 | ERROR | auth-api | Token expired | user=42",
+        "2026-02-30 12:00:00 | INFO | billing | Impossible calendar date",
+        "2026-03-10 09:00:00 | DEBUG | auth-api | Unsupported level",
+        "   ",
+        "2026-03-10 09:05:12 | CRITICAL | payments | Gateway timeout",
+    ]
+    analysis = analyze_logs(lines=sample_lines)
+    print(f"Valid entries: {len(analysis.entries)}")
+    print(f"Malformed lines: {analysis.malformed}")
+    print(f"Level counts: {analysis.level_counts}")
+    print(f"Incidents by service: {analysis.incidents_by_service}")
+    print(f"First message: {analysis.entries[0].message}")
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(L)` dengan `L` total karakter seluruh baris — setiap baris dipecah satu kali dengan batas `maxsplit=3`, divalidasi dalam waktu konstan, dan diagregasi melalui pencarian dictionary `O(1)`.
+- **Kompleksitas Ruang**: `O(L)` untuk menyimpan seluruh objek `LogEntry` valid dan ringkasan baris rusak.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Regex terkompilasi (`re.compile`)**: Satu pola regex bergrup bernama dapat mengekstrak keempat bidang sekaligus, namun `split("|", maxsplit=3)` lebih mudah di-debug oleh pemula dan tetap membutuhkan `datetime.strptime` untuk menolak tanggal mustahil seperti 30 Februari.
+- **Generator streaming (`Iterator[str]`)**: Untuk file log berukuran gigabyte, mengubah `lines: list[str]` menjadi `Iterable[str]` dan menghasilkan `LogEntry` secara bertahap mencegah konsumsi memori berlebih.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Memanggil `raw_line.split("|")` tanpa `maxsplit=3`**: Pesan log mana pun yang memuat `"|"` akan terpecah menjadi 5+ segmen dan keliru dianggap rusak.
+- **Memakai `except:` telanjang atau `except Exception:` di dalam `analyze_logs`**: Menelan seluruh pengecualian menyembunyikan bug asli (seperti `TypeError` atau salah ketik) seolah-olah sekadar baris log rusak.
+
+---
+
+## EX-I03 — Validator Buku Penjualan CSV & Pengekspor Ringkasan JSON
+
+### 1. Pendekatan yang Dituju
+
+1. Definisikan `@dataclass(frozen=True, slots=True)` bernama `SalesSummary` untuk menampung hasil agregasi tervalidasi.
+2. Pada `load_and_validate_sales(csv_path: Path)`:
+   - Periksa `csv_path.exists()` dan munculkan `FileNotFoundError` dengan pesan jelas jika tidak ditemukan.
+   - Buka file memakai `csv_path.open(mode="r", encoding="utf-8", newline="")` di dalam blok `with` lalu gunakan `csv.DictReader`.
+   - Verifikasi seluruh 5 kolom wajib ada di `reader.fieldnames`; munculkan `ValueError` jika ada yang kurang.
+   - Iterasi dengan `enumerate(reader, start=2)` dan delegasikan validasi baris ke `validate_sales_row(row=row)` agar baris kotor tercatat di `invalid_rows` tanpa menghentikan batch.
+   - Akumulasi `status_counts` untuk seluruh baris valid dan `revenue_by_category` khusus pesanan `"completed"`.
+3. Pada `export_sales_report(summary: SalesSummary, output_path: Path)`:
+   - Pastikan folder induk tersedia dengan `output_path.parent.mkdir(parents=True, exist_ok=True)`.
+   - Ubah `SalesSummary` menjadi struktur JSON rapi lalu tulis dalam UTF-8 dengan `indent=2`, `ensure_ascii=False`, dan baris baru di akhir file.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- `pathlib.Path` berjalan konsisten di Linux, macOS, dan Windows tanpa penggabungan garis miring manual yang rapuh.
+- Argumen `newline=""` adalah rekomendasi resmi modul `csv` Python agar akhiran baris tidak ganda di Windows dan baris baru di dalam tanda kutip tetap aman.
+- Memisahkan kegagalan tingkat skema (file hilang → `FileNotFoundError`, kolom wajib hilang → `ValueError`) dari baris data kotor (dicatat di `invalid_rows`) mencerminkan praktik pipeline ETL produksi.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-I03 — Validator Penjualan CSV & Pengekspor JSON"
+  badge="Python 3.12+"
+  expectedOutput={`Valid rows: 3\nInvalid rows: ((5, "Invalid unit_price: 'N/A'"),)\nRevenue by category: {'Books': 50.0, 'Café & Tea': 18.0}\nTotal revenue: 68.0\nSaved report to: practice_reports/daily_summary.json`}
+  explanation="Seluruh path memakai pathlib.Path relatif dengan encoding UTF-8 dan context manager. Error skema langsung berhenti, sementara baris kotor individual diisolasi ke invalid_rows."
+>
+```python
+import csv
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+REQUIRED_COLUMNS: frozenset[str] = frozenset(
+    {"order_id", "category", "unit_price", "quantity", "status"}
+)
+VALID_STATUSES: frozenset[str] = frozenset(
+    {"completed", "cancelled", "refunded"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SalesSummary:
+    valid_rows: int
+    invalid_rows: tuple[tuple[int, str], ...]
+    status_counts: dict[str, int]
+    revenue_by_category: dict[str, float]
+    total_revenue: float
+
+
+def validate_sales_row(row: Mapping[str, str | None]) -> tuple[str, float, str]:
+    order_id = (row.get("order_id") or "").strip()
+    category = (row.get("category") or "").strip()
+    raw_price = (row.get("unit_price") or "").strip()
+    raw_qty = (row.get("quantity") or "").strip()
+    status = (row.get("status") or "").strip().lower()
+
+    if not order_id:
+        raise ValueError("Missing order_id.")
+    if not category:
+        raise ValueError("Missing category.")
+
+    try:
+        unit_price = float(raw_price)
+    except ValueError as exc:
+        raise ValueError(f"Invalid unit_price: {raw_price!r}") from exc
+
+    if unit_price < 0.0:
+        raise ValueError(f"Negative unit_price: {unit_price}")
+
+    try:
+        quantity = int(raw_qty)
+    except ValueError as exc:
+        raise ValueError(f"Invalid quantity: {raw_qty!r}") from exc
+
+    if quantity < 1:
+        raise ValueError(f"Quantity must be >= 1, got {quantity}")
+
+    if status not in VALID_STATUSES:
+        raise ValueError(f"Unsupported status: {status!r}")
+
+    line_revenue = unit_price * quantity
+    return (category, line_revenue, status)
+
+
+def load_and_validate_sales(csv_path: Path) -> SalesSummary:
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Sales CSV file not found: {csv_path}")
+
+    valid_count = 0
+    invalid_rows: list[tuple[int, str]] = []
+    status_counts: dict[str, int] = {
+        "completed": 0,
+        "cancelled": 0,
+        "refunded": 0,
+    }
+    raw_revenue: dict[str, float] = {}
+
+    with csv_path.open(mode="r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        fieldnames = set(reader.fieldnames or [])
+        missing_columns = sorted(REQUIRED_COLUMNS - fieldnames)
+        if missing_columns:
+            raise ValueError(
+                f"CSV missing required columns: {', '.join(missing_columns)}"
+            )
+
+        for row_number, row in enumerate(reader, start=2):
+            try:
+                category, line_revenue, status = validate_sales_row(row=row)
+            except ValueError as exc:
+                invalid_rows.append((row_number, str(exc)))
+                continue
+
+            valid_count += 1
+            status_counts[status] += 1
+            if status == "completed":
+                raw_revenue[category] = raw_revenue.get(category, 0.0) + line_revenue
+
+    sorted_revenue: dict[str, float] = {
+        cat: round(raw_revenue[cat], 2)
+        for cat in sorted(raw_revenue)
+    }
+    total_revenue = round(sum(raw_revenue.values()), 2)
+
+    return SalesSummary(
+        valid_rows=valid_count,
+        invalid_rows=tuple(invalid_rows),
+        status_counts=status_counts,
+        revenue_by_category=sorted_revenue,
+        total_revenue=total_revenue,
+    )
+
+
+def export_sales_report(summary: SalesSummary, output_path: Path) -> Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    payload: dict[str, object] = {
+        "valid_rows": summary.valid_rows,
+        "invalid_rows": [
+            {"row": row_num, "reason": reason}
+            for row_num, reason in summary.invalid_rows
+        ],
+        "status_counts": summary.status_counts,
+        "revenue_by_category": summary.revenue_by_category,
+        "total_revenue": summary.total_revenue,
+    }
+    with output_path.open(mode="w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+    return output_path
+
+
+if __name__ == "__main__":
+    sample_csv = Path("practice_data/sales.csv")
+    sample_csv.parent.mkdir(parents=True, exist_ok=True)
+    sample_csv.write_text(
+        "order_id,category,unit_price,quantity,status\n"
+        "ORD-1,Books,25.00,2,completed\n"
+        "ORD-2,Café & Tea,6.00,3,completed\n"
+        "ORD-3,Books,15.00,1,cancelled\n"
+        "ORD-4,Gadgets,N/A,1,completed\n",
+        encoding="utf-8",
+    )
+
+    summary = load_and_validate_sales(csv_path=sample_csv)
+    report_path = export_sales_report(
+        summary=summary,
+        output_path=Path("practice_reports/daily_summary.json"),
+    )
+    print(f"Valid rows: {summary.valid_rows}")
+    print(f"Invalid rows: {summary.invalid_rows}")
+    print(f"Revenue by category: {summary.revenue_by_category}")
+    print(f"Total revenue: {summary.total_revenue}")
+    print(f"Saved report to: {report_path}")
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(R + C log C)` dengan `R` jumlah baris CSV dan `C` jumlah kategori unik (pembacaan streaming `csv.DictReader` linear terhadap `R`, dan pengurutan kategori bernilai `O(C log C)`).
+- **Kompleksitas Ruang**: `O(C + I)` dengan `C` jumlah kategori dan `I` jumlah baris tidak valid (baris valid langsung diagregasi tanpa disimpan satu per satu di memori).
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `dataclasses.asdict(summary)` saat ekspor JSON**: Sangat ringkas jika skema JSON ingin identik 1-ke-1 dengan field dataclass; membangun `payload` secara eksplisit menghasilkan objek bernama yang lebih jelas (`{"row": ..., "reason": ...}`) untuk `invalid_rows`.
+- **Penulisan file atomik lewat file sementara + `Path.replace()`**: Pada sistem produksi konkuren, menulis ke file `.tmp` lebih dulu lalu mengganti `output_path` secara atomik mencegah file JSON terpotong jika proses terhenti di tengah jalan.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Mem-parsing CSV dengan `line.split(",")`**: Langsung rusak begitu nama kategori atau produk mengandung koma di dalam tanda kutip (misalnya `"Books, Media"`). Selalu gunakan modul `csv` bawaan Python.
+- **Tidak menyertakan `encoding="utf-8"`**: Di sistem Windows dengan encoding bawaan lama (seperti `cp1252`), membaca `"Café & Tea"` tanpa `encoding="utf-8"` dapat memicu `UnicodeDecodeError` atau merusak karakter.
+
+---
+
+## EX-I04 — Model Domain Inventaris Perpustakaan & Peminjaman Anggota
+
+### 1. Pendekatan yang Dituju
+
+1. Buat hierarki exception domain berakar pada `LibraryError(Exception)` agar pemanggil bisa menangkap alasan kegagalan secara spesifik (`BookUnavailableError`, `DuplicateLoanError`) maupun umum lewat `except LibraryError:`.
+2. Modelkan entitas immutable (`Book`, `LoanRecord`) dengan `@dataclass(frozen=True, slots=True)` dan validasi invarian di dalam `__post_init__`.
+3. Enkapsulasi state inventaris yang berubah di dalam `LibraryCatalog` memakai dua dictionary privat:
+   - `self._books: dict[str, Book]`
+   - `self._loans_by_isbn: dict[str, set[str]]`
+4. Hitung `available_copies` secara dinamis dari `book.total_copies - len(self._loans_by_isbn[isbn])` alih-alih menyimpan angka stok terpisah yang rawan tidak sinkron.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Menurunkan jumlah tersedia dari `total_copies - len(active_borrowers)` membuat ketidaksinkronan stok **mustahil secara struktural**: stok tersedia tidak pernah negatif dan tidak pernah melebihi `total_copies`.
+- Menyimpan peminjam aktif per ISBN dalam `set[str]` memberikan pemeriksaan `O(1)` untuk `DuplicateLoanError` dan `LoanNotFoundError`.
+- Menjadikan `Book` dan `LoanRecord` sebagai objek *frozen* menjamin bahwa pengembalian `list[Book]` dari `list_member_loans` tidak memungkinkan pemanggil mengubah metadata katalog secara langsung (seperti `book.total_copies = 999`).
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-I04 — Model Domain Katalog Perpustakaan"
+  badge="Python 3.12+"
+  expectedOutput={`Available before checkout: 1\nChecked out: LoanRecord(isbn='978-0134685991', member_id='M-01')\nAvailable after checkout: 0\nM-01 loans: ['Effective Python']\nAvailable after return: 1\nM-999 loans: []`}
+  explanation="Frozen dataclass melindungi invarian entitas, sementara LibraryCatalog mengenkapsulasi set peminjaman mutable dan menghitung stok tersedia langsung dari daftar pinjaman aktif."
+>
+```python
+from dataclasses import dataclass
+
+
+class LibraryError(Exception):
+    """Base exception for library domain errors."""
+
+
+class DuplicateBookError(LibraryError):
+    """Raised when registering an ISBN that already exists."""
+
+
+class BookNotFoundError(LibraryError):
+    """Raised when querying or borrowing an unregistered ISBN."""
+
+
+class BookUnavailableError(LibraryError):
+    """Raised when no copies of a book are currently available."""
+
+
+class DuplicateLoanError(LibraryError):
+    """Raised when a member tries to borrow the same ISBN twice concurrently."""
+
+
+class LoanNotFoundError(LibraryError):
+    """Raised when returning a book the member does not currently hold."""
+
+
+@dataclass(frozen=True, slots=True)
+class Book:
+    isbn: str
+    title: str
+    author: str
+    total_copies: int
+
+    def __post_init__(self) -> None:
+        if not self.isbn.strip():
+            raise ValueError("Book isbn must not be empty.")
+        if not self.title.strip():
+            raise ValueError("Book title must not be empty.")
+        if not self.author.strip():
+            raise ValueError("Book author must not be empty.")
+        if self.total_copies < 1:
+            raise ValueError("Book total_copies must be at least 1.")
+
+
+@dataclass(frozen=True, slots=True)
+class LoanRecord:
+    isbn: str
+    member_id: str
+
+    def __post_init__(self) -> None:
+        if not self.isbn.strip():
+            raise ValueError("LoanRecord isbn must not be empty.")
+        if not self.member_id.strip():
+            raise ValueError("LoanRecord member_id must not be empty.")
+
+
+class LibraryCatalog:
+    def __init__(self) -> None:
+        self._books: dict[str, Book] = {}
+        self._loans_by_isbn: dict[str, set[str]] = {}
+
+    def _require_book(self, isbn: str) -> Book:
+        book = self._books.get(isbn)
+        if book is None:
+            raise BookNotFoundError(f"Book with ISBN {isbn!r} is not registered.")
+        return book
+
+    def register_book(self, book: Book) -> None:
+        if book.isbn in self._books:
+            raise DuplicateBookError(f"ISBN {book.isbn!r} is already registered.")
+        self._books[book.isbn] = book
+        self._loans_by_isbn[book.isbn] = set()
+
+    def available_copies(self, isbn: str) -> int:
+        book = self._require_book(isbn=isbn)
+        return book.total_copies - len(self._loans_by_isbn[isbn])
+
+    def checkout_book(self, isbn: str, member_id: str) -> LoanRecord:
+        if not member_id.strip():
+            raise ValueError("member_id must not be empty.")
+
+        self._require_book(isbn=isbn)
+        borrowers = self._loans_by_isbn[isbn]
+        if member_id in borrowers:
+            raise DuplicateLoanError(
+                f"Member {member_id!r} already holds a copy of ISBN {isbn!r}."
+            )
+        if self.available_copies(isbn=isbn) == 0:
+            raise BookUnavailableError(
+                f"No available copies remain for ISBN {isbn!r}."
+            )
+
+        borrowers.add(member_id)
+        return LoanRecord(isbn=isbn, member_id=member_id)
+
+    def return_book(self, isbn: str, member_id: str) -> None:
+        self._require_book(isbn=isbn)
+        borrowers = self._loans_by_isbn[isbn]
+        if member_id not in borrowers:
+            raise LoanNotFoundError(
+                f"Member {member_id!r} does not have an active loan for ISBN {isbn!r}."
+            )
+        borrowers.remove(member_id)
+
+    def list_member_loans(self, member_id: str) -> list[Book]:
+        borrowed_books = [
+            self._books[isbn]
+            for isbn, borrowers in self._loans_by_isbn.items()
+            if member_id in borrowers
+        ]
+        return sorted(
+            borrowed_books,
+            key=lambda book: (book.title, book.isbn),
+        )
+
+
+if __name__ == "__main__":
+    catalog = LibraryCatalog()
+    effective_python = Book(
+        isbn="978-0134685991",
+        title="Effective Python",
+        author="Brett Slatkin",
+        total_copies=1,
+    )
+    catalog.register_book(book=effective_python)
+    print(
+        f"Available before checkout: "
+        f"{catalog.available_copies(isbn='978-0134685991')}"
+    )
+
+    loan = catalog.checkout_book(isbn="978-0134685991", member_id="M-01")
+    print(f"Checked out: {loan}")
+    print(
+        f"Available after checkout: "
+        f"{catalog.available_copies(isbn='978-0134685991')}"
+    )
+    print(
+        f"M-01 loans: "
+        f"{[book.title for book in catalog.list_member_loans(member_id='M-01')]}"
+    )
+
+    catalog.return_book(isbn="978-0134685991", member_id="M-01")
+    print(
+        f"Available after return: "
+        f"{catalog.available_copies(isbn='978-0134685991')}"
+    )
+    print(f"M-999 loans: {catalog.list_member_loans(member_id='M-999')}")
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**:
+  - `register_book`, `available_copies`, `checkout_book`, `return_book`: `O(1)` rata-rata berkat hashing dictionary dan set.
+  - `list_member_loans`: `O(B + K log K)` dengan `B` total buku terdaftar dan `K` jumlah buku yang sedang dipinjam anggota tersebut.
+- **Kompleksitas Ruang**: `O(B + L)` dengan `B` jumlah buku terdaftar dan `L` total peminjaman aktif.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memelihara indeks balik `self._loans_by_member: dict[str, set[str]]`**: Mempercepat `list_member_loans` menjadi `O(K log K)` pada katalog sangat besar, dengan konsekuensi harus selalu menyinkronkan dua dictionary saat peminjaman dan pengembalian.
+- **Memakai kelas `BookCopy` dengan `property`**: Bermanfaat jika tiap eksemplar fisik memiliki barcode dan status kondisi tersendiri (misalnya `"good"`, `"damaged"`).
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menyimpan integer `available_count` terpisah di samping `_loans_by_isbn`**: Duplikasi state membuka risiko ketidaksinkronan—satu bug kecil yang lupa menambah/mengurangi salah satu sisi langsung merusak data stok secara diam-diam.
+- **Membuka `self.books` dan `self.loans` sebagai atribut publik mutable**: Memungkinkan kode luar memanggil `catalog.loans[isbn].clear()` sehingga seluruh aturan domain (`LoanNotFoundError`, `BookUnavailableError`) terlewati.
+
+---
+
+## EX-I05 — Desain Paket Pelacak Pengeluaran Multi-Modul & Pipeline
+
+### 1. Pendekatan yang Dituju
+
+Rancang paket sebagai graf berarah asiklik (*directed acyclic graph*) satu arah agar *circular import* mustahil terjadi dan logika bisnis murni (`analytics.py`) dapat diuji tanpa menyentuh filesystem:
+
+```mermaid
+flowchart TD
+    CLI["cli.py<br/>Orkestrasi & __main__"] --> ST["storage.py<br/>I/O JSON & StorageError"]
+    CLI --> AN["analytics.py<br/>Filter & Agregasi Murni"]
+    ST --> MD["models.py<br/>Expense & ExpenseValidationError"]
+    AN --> MD
+```
+
+1. `models.py`: mendefinisikan `ExpenseValidationError` dan `Expense` bertipe *frozen slotted* dengan validasi ketat di `__post_init__`.
+2. `storage.py`: menangani serialisasi/deserialisasi JSON memakai `pathlib.Path`, mengembalikan `[]` jika file belum ada, dan membungkus file/skema rusak ke dalam `StorageError`.
+3. `analytics.py`: mengimplementasikan `filter_by_month` dan `summarize_by_category` murni dengan validasi `"YYYY-MM"` ketat serta normalisasi kategori.
+4. `cli.py`: menggabungkan `storage` dan `analytics` di `run_monthly_report` serta melindungi eksekusi langsung dengan `if __name__ == "__main__":`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- **Nol circular import**: `models.py` hanya bergantung pada standard library; `storage.py` dan `analytics.py` hanya bergantung pada `models.py`; `cli.py` berada di lapisan paling atas.
+- **Penjaga eksplisit untuk `bool` saat parsing JSON**: Di Python, `isinstance(True, int)` bernilai `True`. Mengecek `isinstance(raw_amount, bool) or not isinstance(raw_amount, (int, float))` mencegah JSON rusak seperti `{"amount": true}` diam-diam berubah menjadi `1.0`.
+- **Aman saat diimpor**: Mengimpor `expense_tracker.cli` tidak memicu I/O file atau `print()`, sehingga pengujian otomatis dapat memanggil `run_monthly_report(data_path=..., year_month=...)` dengan bersih.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+Buat lima file berikut di dalam folder latihan `uv` pribadimu pada direktori `expense_tracker/` (jangan pernah membuat file kode Python di dalam folder `src/` repositori kurikulum ini):
+
+#### Modul 1: `expense_tracker/models.py`
+
+<CodeExample
+  lang="id"
+  title="expense_tracker/models.py — Model Domain & Validasi Invarian"
+  badge="Python 3.12+"
+  explanation="Hanya bergantung pada standard library Python. __post_init__ menolak ID/kategori kosong, nominal tidak positif, dan tanggal kalender ISO yang mustahil."
+>
+```python
+from dataclasses import dataclass
+from datetime import date
+
+
+class ExpenseValidationError(ValueError):
+    """Raised when an Expense violates domain invariants."""
+
+
+@dataclass(frozen=True, slots=True)
+class Expense:
+    expense_id: str
+    date_iso: str
+    category: str
+    amount: float
+    note: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.expense_id.strip():
+            raise ExpenseValidationError("expense_id must not be empty.")
+        if not self.category.strip():
+            raise ExpenseValidationError("category must not be empty.")
+        if self.amount <= 0.0:
+            raise ExpenseValidationError(
+                f"amount must be greater than 0.0, got {self.amount}."
+            )
+        try:
+            date.fromisoformat(self.date_iso)
+        except ValueError as exc:
+            raise ExpenseValidationError(
+                f"Invalid ISO date {self.date_iso!r}. Expected YYYY-MM-DD."
+            ) from exc
+```
+</CodeExample>
+
+#### Modul 2: `expense_tracker/storage.py`
+
+<CodeExample
+  lang="id"
+  title="expense_tracker/storage.py — Persistensi JSON Aman dengan pathlib"
+  badge="Python 3.12+"
+  explanation="Hanya mengimpor models.py dan stdlib. Menerjemahkan JSON rusak, tipe root keliru, dan skema field tidak valid menjadi StorageError sambil mempertahankan penyebab asalnya lewat 'from exc'."
+>
+```python
+import json
+from pathlib import Path
+
+from expense_tracker.models import Expense, ExpenseValidationError
+
+
+class StorageError(Exception):
+    """Raised when loading or saving expense storage fails."""
+
+
+def _parse_expense_dict(raw_item: object, index: int) -> Expense:
+    if not isinstance(raw_item, dict):
+        raise StorageError(f"Record at index {index} must be a JSON object.")
+
+    expense_id = raw_item.get("expense_id")
+    date_iso = raw_item.get("date_iso")
+    category = raw_item.get("category")
+    raw_amount = raw_item.get("amount")
+    note = raw_item.get("note", "")
+
+    if not isinstance(expense_id, str):
+        raise StorageError(f"Record {index}: expense_id must be a string.")
+    if not isinstance(date_iso, str):
+        raise StorageError(f"Record {index}: date_iso must be a string.")
+    if not isinstance(category, str):
+        raise StorageError(f"Record {index}: category must be a string.")
+    if isinstance(raw_amount, bool) or not isinstance(raw_amount, (int, float)):
+        raise StorageError(f"Record {index}: amount must be a number.")
+    if not isinstance(note, str):
+        raise StorageError(f"Record {index}: note must be a string.")
+
+    try:
+        return Expense(
+            expense_id=expense_id,
+            date_iso=date_iso,
+            category=category,
+            amount=float(raw_amount),
+            note=note,
+        )
+    except ExpenseValidationError as exc:
+        raise StorageError(f"Record {index} failed validation: {exc}") from exc
+
+
+def load_expenses(file_path: Path) -> list[Expense]:
+    if not file_path.exists():
+        return []
+
+    try:
+        with file_path.open(mode="r", encoding="utf-8") as handle:
+            raw_data: object = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise StorageError(f"Failed to read expenses from {file_path}: {exc}") from exc
+
+    if not isinstance(raw_data, list):
+        raise StorageError("Expense JSON root must be a list of records.")
+
+    return [
+        _parse_expense_dict(raw_item=item, index=idx)
+        for idx, item in enumerate(raw_data)
+    ]
+
+
+def save_expenses(expenses: list[Expense], file_path: Path) -> None:
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    serialized: list[dict[str, str | float]] = [
+        {
+            "expense_id": exp.expense_id,
+            "date_iso": exp.date_iso,
+            "category": exp.category,
+            "amount": exp.amount,
+            "note": exp.note,
+        }
+        for exp in expenses
+    ]
+    try:
+        with file_path.open(mode="w", encoding="utf-8") as handle:
+            json.dump(serialized, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+    except OSError as exc:
+        raise StorageError(f"Failed to write expenses to {file_path}: {exc}") from exc
+```
+</CodeExample>
+
+#### Modul 3: `expense_tracker/analytics.py`
+
+<CodeExample
+  lang="id"
+  title="expense_tracker/analytics.py — Penyaringan & Agregasi Murni"
+  badge="Python 3.12+"
+  explanation="Fungsi murni tanpa operasi file maupun print(). Memvalidasi year_month secara ketat lewat datetime.date.fromisoformat dan menormalisasi kategori saat agregasi."
+>
+```python
+from datetime import date
+
+from expense_tracker.models import Expense
+
+
+def validate_year_month(year_month: str) -> str:
+    cleaned = year_month.strip()
+    if len(cleaned) != 7 or cleaned[4] != "-":
+        raise ValueError(f"Invalid year_month {year_month!r}. Expected 'YYYY-MM'.")
+    try:
+        date.fromisoformat(f"{cleaned}-01")
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid calendar month in {year_month!r}. Expected 'YYYY-MM'."
+        ) from exc
+    return cleaned
+
+
+def filter_by_month(expenses: list[Expense], year_month: str) -> list[Expense]:
+    target_month = validate_year_month(year_month=year_month)
+    return [
+        expense
+        for expense in expenses
+        if expense.date_iso.startswith(target_month)
+    ]
+
+
+def summarize_by_category(expenses: list[Expense]) -> dict[str, float]:
+    totals: dict[str, float] = {}
+    for expense in expenses:
+        normalized_category = expense.category.strip().lower()
+        totals[normalized_category] = (
+            totals.get(normalized_category, 0.0) + expense.amount
+        )
+
+    return {
+        category: round(totals[category], 2)
+        for category in sorted(totals)
+    }
+```
+</CodeExample>
+
+#### Modul 4 & Ekspor Paket: `expense_tracker/cli.py` dan `expense_tracker/__init__.py`
+
+<CodeExample
+  lang="id"
+  title="expense_tracker/cli.py & __init__.py — Orkestrasi Tipis & Entry Point"
+  badge="Python 3.12+"
+  expectedOutput={`Expense Report — 2026-04\n------------------------\nfood: 35.50\ntransport: 12.00\n------------------------\nTotal: 47.50`}
+  explanation="cli.py mengorkestrasi storage dan analytics memakai argumen kata kunci eksplisit. Menjalankan 'uv run python -m expense_tracker.cli' mengeksekusi demo __main__ tanpa efek samping saat diimpor."
+>
+```python
+# --- expense_tracker/__init__.py ---
+from expense_tracker.analytics import filter_by_month, summarize_by_category
+from expense_tracker.models import Expense, ExpenseValidationError
+from expense_tracker.storage import StorageError, load_expenses, save_expenses
+
+__all__ = [
+    "Expense",
+    "ExpenseValidationError",
+    "StorageError",
+    "filter_by_month",
+    "load_expenses",
+    "save_expenses",
+    "summarize_by_category",
+]
+
+
+# --- expense_tracker/cli.py ---
+from pathlib import Path
+
+from expense_tracker.analytics import (
+    filter_by_month,
+    summarize_by_category,
+    validate_year_month,
+)
+from expense_tracker.models import Expense
+from expense_tracker.storage import load_expenses, save_expenses
+
+
+def run_monthly_report(data_path: Path, year_month: str) -> str:
+    validated_month = validate_year_month(year_month=year_month)
+    all_expenses = load_expenses(file_path=data_path)
+    monthly_expenses = filter_by_month(
+        expenses=all_expenses,
+        year_month=validated_month,
+    )
+    if not monthly_expenses:
+        return f"No expenses recorded for {validated_month}."
+
+    category_totals = summarize_by_category(expenses=monthly_expenses)
+    grand_total = round(sum(category_totals.values()), 2)
+
+    lines: list[str] = [
+        f"Expense Report — {validated_month}",
+        "------------------------",
+    ]
+    for category, amount in category_totals.items():
+        lines.append(f"{category}: {amount:.2f}")
+    lines.extend(
+        [
+            "------------------------",
+            f"Total: {grand_total:.2f}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    demo_path = Path("practice_data/expenses.json")
+    demo_expenses = [
+        Expense(
+            expense_id="EXP-001",
+            date_iso="2026-04-02",
+            category="Food",
+            amount=20.5,
+            note="Lunch",
+        ),
+        Expense(
+            expense_id="EXP-002",
+            date_iso="2026-04-05",
+            category=" food ",
+            amount=15.0,
+            note="Coffee & snack",
+        ),
+        Expense(
+            expense_id="EXP-003",
+            date_iso="2026-04-07",
+            category="Transport",
+            amount=12.0,
+            note="Train pass",
+        ),
+        Expense(
+            expense_id="EXP-004",
+            date_iso="2026-03-28",
+            category="Food",
+            amount=18.0,
+            note="Previous month",
+        ),
+    ]
+    save_expenses(expenses=demo_expenses, file_path=demo_path)
+    print(run_monthly_report(data_path=demo_path, year_month="2026-04"))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(N + K log K)` dengan `N` jumlah seluruh catatan pengeluaran pada JSON dan `K` jumlah kategori unik pada bulan target.
+- **Kompleksitas Ruang**: `O(N)` untuk mendeserialisasi daftar JSON menjadi objek `Expense` dan menyimpan hasil penyaringan bulanan.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `argparse` di `cli.py`**: Menerima argumen `--data-path` dan `--month` melalui modul bawaan `argparse` mengubah blok `__main__` menjadi utilitas CLI penuh tanpa mengubah `run_monthly_report()`.
+- **Memakai `Protocol` untuk lapisan penyimpanan**: Mendefinisikan `ExpenseRepository` `Protocol` memungkinkan penggantian penyimpanan JSON dengan SQLite atau fake in-memory saat unit testing tanpa mengubah `cli.py`.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menyatukan seluruh 200+ baris ke dalam satu skrip `tracker.py`**: Mencampur I/O file, validasi, agregasi, dan pencetakan CLI—mempersulit penggunaan ulang dan mendorong munculnya state global.
+- **Mengimpor `storage.py` di dalam `analytics.py`**: Mengikat perhitungan murni pada filesystem dan memicu *circular import* begitu `storage.py` membutuhkan fungsi dari `analytics.py`.
+- **Menjalankan `run_monthly_report()` langsung di tingkat atas modul tanpa `if __name__ == "__main__":`**: Menyebabkan impor `expense_tracker.cli` di dalam test atau skrip lain langsung membaca/menulis file dan mencetak teks secara tak terduga.

@@ -1,0 +1,55 @@
+---
+title: Editorial — Reference Solutions & Quiz Answer Keys
+description: Instructor reference solutions for Phase 01 exercises and full quiz answer keys with explanations, complexity notes, and design trade-offs.
+---
+
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="mistake" title="Stop Before Reading Solutions Prematurely">
+  This section contains complete **instructor reference solutions** and **quiz answer keys** for Phase 01. Opening a solution before genuinely attempting the problem yourself removes the mental struggle that actually builds programming skill. Attempt the exercise in your own local `uv` sandbox, write tests for edge cases, and consult the built-in collapsible hints first.
+</Callout>
+
+## What Lives in the Editorial Section
+
+The Editorial section is intentionally separated from the student exercises and quizzes so you can work independently without accidentally seeing answers while reading a prompt.
+
+Every editorial document goes beyond simply showing "code that works." Each exercise solution includes:
+
+1. **The intended approach** — how to decompose the problem before writing code.
+2. **Why the approach works** — the invariants, data-structure guarantees, and failure boundaries behind the design.
+3. **Step-by-step typed Python 3.12+ implementation** — following all Phase 01 standards (explicit type annotations and explicit keyword arguments).
+4. **Time and space complexity** — practical Big-O analysis so you understand scaling behavior.
+5. **Common alternative approaches** — valid variations you may have written yourself.
+6. **Why certain approaches are less suitable** — subtle bugs, aliasing traps, or maintainability issues to watch out for.
+
+## Available Editorial Guides
+
+| Resource | Covers | Link |
+| --- | --- | --- |
+| **Basic Exercise Solutions** | Syntax, control flow, basic collections, simple functions, and foundational I/O | [Open Basic Solutions](/learning-ai/01-python-fundamental/editorial/exercises/basic-solutions/) |
+| **Intermediate Exercise Solutions** | Nested structures, string & file processing, OOP, error handling, modules, and typing | [Open Intermediate Solutions](/learning-ai/01-python-fundamental/editorial/exercises/intermediate-solutions/) |
+| **Challenge Exercise Solutions** | Integrative multi-concept problems (`EX-C01` through `EX-C04`) | [Open Challenge Solutions](/learning-ai/01-python-fundamental/editorial/exercises/challenge-solutions/) |
+| **Quiz Answer Key** | Complete answer key and conceptual explanations for Phase 01 quizzes | [Open Quiz Answer Key](/learning-ai/01-python-fundamental/editorial/quizzes/answer-key/) |
+
+## How to Review Solutions Like an Engineer
+
+<Callout variant="tip" title="Compare Design Decisions, Not Just Output">
+  Your solution does not need to match the reference line for line to be correct. When comparing your code against an editorial solution, ask: *Did I handle every edge case? Did I separate pure logic from file I/O? Are my data structures chosen intentionally? Does my code pass `uv run ruff check .`, `uv run pyright`, and `uv run pytest`?*
+</Callout>
+
+1. **Finish your own working attempt first** — even an imperfect or slow draft gives you concrete context when reading the editorial.
+2. **Run your own edge-case tests** — verify empty inputs, malformed records, boundary limits, and error paths before checking the reference.
+3. **Audit typing and readability** — check that every user-defined function and method has explicit parameter and return annotations, and that user-defined calls use explicit keyword arguments.
+4. **Refactor after reading** — if the editorial reveals a cleaner abstraction or a missed bug, close the editorial page and refactor your own solution from understanding rather than copy-pasting.
+
+<CompletionChecklist
+  client:visible
+  title="Before Opening Any Editorial Solution"
+  items={[
+    'I attempted the exercise or quiz independently in my own practice workspace.',
+    'I read the problem constraints and tested at least two edge cases on my own.',
+    'I checked the collapsible hints on the exercise card before jumping to the full solution.',
+    'I am ready to compare trade-offs and refactor my own code rather than copy-pasting.',
+  ]}
+/>

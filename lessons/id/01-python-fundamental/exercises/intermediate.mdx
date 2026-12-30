@@ -1,0 +1,384 @@
+---
+title: Latihan Menengah (EX-I01 – EX-I05)
+description: Lima latihan Python 3.12+ tingkat menengah yang mencakup struktur data bersarang, parsing string, pemrosesan file CSV/JSON dengan pathlib, penanganan error, OOP dengan dataclass, organisasi modul, dan anotasi tipe.
+---
+
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+
+Lima latihan ini memadukan **Modul 03 hingga Modul 10** (struktur data bersarang, fungsi, OOP dan dataclass, penanganan pengecualian, I/O file `pathlib` + CSV/JSON, organisasi modul, dan *static typing*). Setiap soal dirancang menyerupai tugas rekayasa perangkat lunak nyata dalam skala yang pas untuk Fase 01.
+
+<Callout variant="note" title="Standar Kode & Lokasi Solusi Editorial" lang="id">
+  Implementasikan setiap latihan di dalam ruang kerja `uv` pribadimu. Setiap fungsi, method, dan dataclass buatan sendiri wajib bertipe ketat (tanpa `Any` maupun `# type: ignore`), setiap pemanggilan fungsi/method/kelas buatan sendiri wajib menggunakan argumen kata kunci eksplisit, dan seluruh path file wajib memakai `pathlib.Path` tanpa path absolut yang di-hardcode. Solusi sengaja dipisahkan—tinjau setelah kamu mencoba mandiri di [Editorial: Solusi Latihan Menengah](/learning-ai/id/01-python-fundamental/editorial/exercises/intermediate-solutions/).
+</Callout>
+
+---
+
+## EX-I01 — Agregator Buku Nilai Kelas Bersarang
+
+<ExerciseCard
+  lang="id"
+  id="EX-I01"
+  title="Agregator Buku Nilai Kelas Bersarang"
+  difficulty="intermediate"
+  prerequisites={[
+    'Modul 03 — Struktur Data Python',
+    'Modul 04 — Fungsi',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Menelusuri dan mengagregasi dictionary bersarang multi-level tanpa memodifikasi data masukan.',
+    'Memodelkan struktur kembalian secara ketat memakai TypedDict dan tipe union (float | None).',
+    'Memecah validasi, perhitungan nilai siswa, dan agregasi kelas menjadi fungsi murni yang mudah diuji.',
+  ]}
+  acceptanceCriteria={[
+    'compute_student_average(scores=...) mengembalikan None untuk list kosong dan memunculkan ValueError jika ada nilai di luar rentang 0.0 sampai 100.0.',
+    'summarize_gradebook(gradebook=...) mengembalikan GradebookReport TypedDict bertipe ketat yang berisi ringkasan tiap kohort dan siswa terbaik keseluruhan.',
+    'Siswa dengan list nilai kosong dikecualikan dari rata-rata kohort dan peringkat tanpa memicu ZeroDivisionError.',
+    'Seri pada siswa terbaik (per kohort maupun keseluruhan) diputuskan secara deterministik berdasarkan urutan alfabetis nama.',
+    'Siswa dengan rata-rata kurang dari 60.0 muncul di needs_review secara terurut alfabetis; data masukan tidak pernah diubah.',
+  ]}
+  hints={[
+    'Definisikan dua kelas TypedDict (CohortSummary dan GradebookReport) agar Pyright dapat memverifikasi setiap kunci dictionary secara statis.',
+    'Buat fungsi pembantu compute_student_average(scores: list[float]) -> float | None dan panggil memakai argumen kata kunci eksplisit dari summarize_gradebook().',
+    'Untuk memilih siswa terbaik dengan pemecah seri alfabetis, urutkan siswa yang memiliki nilai memakai key=lambda item: (-item[1], item[0]) lalu ambil indeks 0.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Sebuah platform pembelajaran menyimpan hasil ujian dalam struktur bersarang 3 tingkat yang memetakan `cohort_name -> student_name -> list[float]`. Bangun dua fungsi bertipe yang didukung model `TypedDict`:
+  1. `compute_student_average(scores: list[float]) -> float | None` memvalidasi setiap nilai dan mengembalikan rata-rata dibulatkan 2 desimal (atau `None` jika `scores` kosong).
+  2. `summarize_gradebook(gradebook: dict[str, dict[str, list[float]]]) -> GradebookReport` menghitung statistik per kohort serta menentukan peraih nilai tertinggi di seluruh kohort.
+
+  **Deskripsi Input**
+
+  - `gradebook`: `dict[str, dict[str, list[float]]]` yang memetakan nama kohort ke dictionary berisi nama siswa dan daftar nilai ujiannya.
+
+  **Deskripsi Output**
+
+  Kembalikan `GradebookReport` `TypedDict` berisi:
+  - `"cohorts"`: `dict[str, CohortSummary]` di mana setiap `CohortSummary` memiliki:
+    - `"graded_count"`: `int` (jumlah siswa yang memiliki minimal satu nilai)
+    - `"cohort_average"`: `float | None` (rata-rata dari nilai rata-rata siswa yang dinilai, dibulatkan 2 desimal, atau `None` jika belum ada siswa dinilai)
+    - `"top_student"`: `str | None` (siswa dengan rata-rata tertinggi di kohort tersebut; seri dipecahkan secara alfabetis; `None` jika kosong)
+    - `"needs_review"`: `list[str]` (daftar nama siswa terurut alfabetis yang rata-ratanya `< 60.0`)
+  - `"overall_top_student"`: `tuple[str, str, float] | None` berisi `(cohort_name, student_name, average)` untuk rata-rata tertinggi lintas kohort (seri dipecahkan secara alfabetis berdasarkan `student_name`, lalu `cohort_name`), atau `None` jika tidak ada siswa yang memiliki nilai.
+
+  **Batasan**
+
+  - Setiap nilai harus memenuhi `0.0 <= score <= 100.0`; selain itu munculkan `ValueError`.
+  - Jangan memodifikasi `gradebook` maupun dictionary/list di dalamnya.
+  - Gunakan anotasi `TypedDict` eksplisit; hindari `Any`.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `gradebook = {}` → `{"cohorts": {}, "overall_top_student": None}`.
+  - Kohort berisi `{}` atau siswa dengan nilai `[]` → `graded_count = 0`, `cohort_average = None`, `top_student = None`, `needs_review = []`.
+  - Siswa dengan nilai `[59.5, 60.0]` memiliki rata-rata `59.75` (`< 60.0`) sehingga masuk ke `needs_review`.
+  - Nilai `105.0` atau `-1.0` langsung memunculkan `ValueError`.
+  - Dua siswa sama-sama memiliki rata-rata `92.5` → `"Alya"` menang seri atas `"Budi"`.
+</ExerciseCard>
+
+---
+
+## EX-I02 — Parser Log Aplikasi Terstruktur & Ekstraktor Insiden
+
+<ExerciseCard
+  lang="id"
+  id="EX-I02"
+  title="Parser Log Aplikasi Terstruktur & Ekstraktor Insiden"
+  difficulty="intermediate"
+  prerequisites={[
+    'Modul 03 — Struktur Data Python',
+    'Modul 05 — Pemrograman Berorientasi Objek',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Mem-parsing baris teks berpemisah secara aman meski isi pesan juga mengandung karakter pemisah.',
+    'Mendefinisikan custom exception dan frozen slotted dataclass untuk catatan hasil parsing.',
+    'Menerapkan pemrosesan batch yang tangguh dengan mengisolasi baris rusak tanpa menghentikan keseluruhan proses.',
+  ]}
+  acceptanceCriteria={[
+    'LogFormatError adalah custom exception turunan ValueError yang menyimpan line_number dan reason.',
+    'LogEntry dan LogAnalysis adalah @dataclass(frozen=True, slots=True) dengan tipe Literal untuk tingkat log.',
+    'parse_log_line(line_number=..., raw_line=...) menjaga karakter "|" di dalam pesan memakai maxsplit=3.',
+    'analyze_logs(lines=...) melewati baris kosong, mem-parsing baris valid, mencatat baris rusak sebagai (line_number, reason), dan menghitung insiden ERROR/CRITICAL per layanan.',
+    'Timestamp tidak valid (diverifikasi dengan datetime.strptime) atau level log tidak dikenal memunculkan LogFormatError.',
+  ]}
+  hints={[
+    'Gunakan raw_line.split("|", maxsplit=3) agar tanda "|" tambahan di dalam pesan tetap utuh.',
+    'Validasi string timestamp memakai datetime.strptime(timestamp_text, "%Y-%m-%d %H:%M:%S") di dalam blok try/except ValueError.',
+    'Definisikan LogLevel = Literal["INFO", "WARNING", "ERROR", "CRITICAL"] lalu persempit tipe string hasil parsing secara aman lewat pencabangan eksplisit.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Layanan backend menghasilkan log berbasis baris dengan format:
+  `YYYY-MM-DD HH:MM:SS | LEVEL | service_name | message`
+
+  Bangun parser log yang tangguh beserta ringkasan insidennya:
+  1. Custom exception `LogFormatError(ValueError)`
+  2. Model `@dataclass(frozen=True, slots=True)` bernama `LogEntry` dan `LogAnalysis`
+  3. `parse_log_line(line_number: int, raw_line: str) -> LogEntry`
+  4. `analyze_logs(lines: list[str]) -> LogAnalysis`
+
+  **Deskripsi Input**
+
+  - `lines`: `list[str]` berisi baris log mentah (nomor baris berbasis 1 sesuai `enumerate(lines, start=1)`).
+
+  **Deskripsi Output**
+
+  - `parse_log_line` mengembalikan `LogEntry(line_number, timestamp, level, service, message)` dengan `level` bertipe `Literal["INFO", "WARNING", "ERROR", "CRITICAL"]`.
+  - `analyze_logs` mengembalikan dataclass `LogAnalysis` berisi:
+    - `entries`: `tuple[LogEntry, ...]` seluruh entri valid sesuai urutan asli
+    - `malformed`: `tuple[tuple[int, str], ...]` pasangan `(line_number, error_reason)` untuk setiap baris tidak kosong yang rusak
+    - `level_counts`: `dict[str, int]` jumlah kemunculan tiap level valid
+    - `incidents_by_service`: `dict[str, int]` jumlah entri `"ERROR"` dan `"CRITICAL"` per `service`
+
+  **Batasan**
+
+  - Baris kosong atau hanya spasi harus dilewati begitu saja (tidak dicatat sebagai `malformed`).
+  - Timestamp wajib sesuai `"%Y-%m-%d %H:%M:%S"` secara ketat (misalnya bulan `13` tidak valid).
+  - `service` dan `message` tidak boleh kosong setelah `.strip()`.
+  - Pesan boleh mengandung karakter `"|"` (misalnya `"Retry failed | attempt=3"`).
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `"2026-03-10 08:15:00 | ERROR | auth-api | Token expired | user=42"` ter-parse rapi dengan `message == "Token expired | user=42"`.
+  - `"2026-02-30 12:00:00 | INFO | billing | OK"` gagal validasi tanggal dan masuk ke `malformed`.
+  - `"2026-03-10 09:00:00 | DEBUG | auth-api | Trace"` gagal validasi level dan masuk ke `malformed`.
+  - `lines = []` atau `lines = ["", "   "]` mengembalikan tuple kosong dan dictionary kosong tanpa error.
+</ExerciseCard>
+
+---
+
+## EX-I03 — Validator Buku Penjualan CSV & Pengekspor Ringkasan JSON
+
+<ExerciseCard
+  lang="id"
+  id="EX-I03"
+  title="Validator Buku Penjualan CSV & Pengekspor Ringkasan JSON"
+  difficulty="intermediate"
+  prerequisites={[
+    'Modul 05 — Pemrograman Berorientasi Objek',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 07 — Pemrosesan File',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Membaca file CSV berenkoding UTF-8 secara aman memakai pathlib.Path, context manager, dan csv.DictReader.',
+    'Memvalidasi baris data mentah, mengisolasi baris rusak, dan mengagregasi metrik bersih.',
+    'Menulis laporan JSON UTF-8 deterministik sambil memastikan direktori induk tersedia.',
+  ]}
+  acceptanceCriteria={[
+    'Menggunakan pathlib.Path sepenuhnya untuk path input dan output dengan encoding UTF-8 tanpa path absolut hardcode.',
+    'File CSV yang hilang memunculkan FileNotFoundError; kolom header wajib yang hilang memunculkan ValueError.',
+    'Hanya pesanan berstatus "completed" yang dihitung ke revenue_by_category dan total_revenue; "cancelled" dan "refunded" tetap dicatat di status_counts.',
+    'Baris dengan unit_price non-numerik, quantity non-integer, nilai negatif, kategori kosong, atau status tak dikenal dikumpulkan ke invalid_rows beserta nomor baris tanpa membuat program crash.',
+    'export_sales_report(summary=..., output_path=...) membuat folder induk yang belum ada lewat mkdir(parents=True, exist_ok=True) dan menulis JSON terformat rapi.',
+  ]}
+  hints={[
+    'Buka file dengan csv_path.open(mode="r", encoding="utf-8", newline="") lalu bungkus dengan csv.DictReader.',
+    'Periksa required_columns = {"order_id", "category", "unit_price", "quantity", "status"} terhadap set(reader.fieldnames or []).',
+    'Gunakan enumerate(reader, start=2) agar nomor baris yang dilaporkan sesuai baris spreadsheet (baris 1 adalah header).',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Tim e-commerce menerima ekspor CSV UTF-8 harian yang sesekali mengandung baris kotor. Bangun pipeline pemrosesan file dua tahap:
+  1. `load_and_validate_sales(csv_path: Path) -> SalesSummary` membaca serta memvalidasi buku penjualan CSV dan mengagregasi pendapatan pesanan selesai per kategori.
+  2. `export_sales_report(summary: SalesSummary, output_path: Path) -> Path` menserialisasi dataclass ringkasan ke file JSON UTF-8 terformat dan mengembalikan `output_path`.
+
+  **Deskripsi Input**
+
+  - `csv_path`: `pathlib.Path` menuju file CSV UTF-8 dengan kolom header wajib:
+    `order_id,category,unit_price,quantity,status`
+  - `output_path`: `pathlib.Path` tujuan laporan JSON (misalnya `Path("reports/daily_summary.json")`).
+
+  **Deskripsi Output**
+
+  - `SalesSummary` (`@dataclass(frozen=True, slots=True)`) berisi:
+    - `valid_rows`: `int`
+    - `invalid_rows`: `tuple[tuple[int, str], ...]` (nomor baris file CSV berbasis 1 dan alasan)
+    - `status_counts`: `dict[str, int]` (jumlah pesanan `"completed"`, `"cancelled"`, `"refunded"`)
+    - `revenue_by_category`: `dict[str, float]` (terurut alfabetis berdasarkan kategori, dibulatkan 2 desimal)
+    - `total_revenue`: `float` (dibulatkan 2 desimal)
+  - File JSON ditulis dengan `indent=2`, `ensure_ascii=False`, dan akhiran baris baru.
+
+  **Batasan**
+
+  - Status valid (tidak peka huruf besar/kecil setelah di-strip): `"completed"`, `"cancelled"`, `"refunded"`.
+  - `unit_price` valid harus bisa diubah menjadi `float` dan bernilai `>= 0.0`.
+  - `quantity` valid harus bisa diubah menjadi `int` dan bernilai `>= 1`.
+  - `order_id` dan `category` tidak boleh kosong setelah di-strip.
+  - Jangan pernah membiarkan file terbuka; selalu gunakan context manager `with`.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - `csv_path` tidak ditemukan → memunculkan `FileNotFoundError` dengan pesan jelas yang memuat path.
+  - CSV hanya berisi header (nol baris data) → berhasil dengan `valid_rows = 0`, `invalid_rows = ()`, `total_revenue = 0.0`.
+  - CSV kehilangan kolom `"status"` → memunculkan `ValueError`.
+  - Baris 4 memiliki `unit_price = "N/A"` → dicatat sebagai `(4, "...")` di `invalid_rows`, sementara baris valid 2, 3, dan 5 tetap terproses rapi.
+  - Kategori non-ASCII seperti `"Café & Tea"` terjaga rapi di JSON (`ensure_ascii=False`).
+</ExerciseCard>
+
+---
+
+## EX-I04 — Model Domain Inventaris Perpustakaan & Peminjaman Anggota
+
+<ExerciseCard
+  lang="id"
+  id="EX-I04"
+  title="Model Domain Inventaris Perpustakaan & Peminjaman Anggota"
+  difficulty="intermediate"
+  prerequisites={[
+    'Modul 05 — Pemrograman Berorientasi Objek',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Membedakan value object immutable (@dataclass(frozen=True, slots=True)) dari kelas pengelola yang ber-state.',
+    'Menegakkan invarian domain di dalam __post_init__ dan melindungi state internal melalui enkapsulasi.',
+    'Merancang hierarki custom domain exception yang terarah agar penanganan error dapat diprediksi.',
+  ]}
+  acceptanceCriteria={[
+    'Book dan LoanRecord adalah @dataclass(frozen=True, slots=True) dengan validasi di __post_init__.',
+    'Custom exception LibraryError, DuplicateBookError, BookNotFoundError, BookUnavailableError, DuplicateLoanError, dan LoanNotFoundError membentuk hierarki yang rapi.',
+    'LibraryCatalog menyimpan buku dan peminjaman aktif secara privat agar pemanggil tidak dapat merusak stok secara langsung.',
+    'Satu anggota tidak boleh meminjam dua eksemplar ISBN yang sama bersamaan, dan stok tersedia tidak pernah kurang dari 0 maupun melebihi total_copies.',
+    'list_member_loans(member_id=...) mengembalikan list[Book] terurut berdasarkan judul lalu ISBN tanpa membocorkan referensi internal mutable.',
+  ]}
+  hints={[
+    'Simpan buku di self._books: dict[str, Book] dan peminjam aktif per ISBN di self._loans_by_isbn: dict[str, set[str]].',
+    'available_copies(isbn=...) menjadi perhitungan O(1) yang bersih: book.total_copies - len(self._loans_by_isbn[isbn]).',
+    'Validasi string kosong dan total_copies < 1 di dalam Book.__post_init__() agar objek Book tidak valid mustahil tercipta.',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Modelkan katalog perpustakaan komunitas menggunakan OOP Python yang bersih:
+  - Exception dasar `LibraryError(Exception)` beserta subkelas khususnya: `DuplicateBookError`, `BookNotFoundError`, `BookUnavailableError`, `DuplicateLoanError`, dan `LoanNotFoundError`.
+  - Objek nilai immutable:
+    - `Book(isbn: str, title: str, author: str, total_copies: int)`
+    - `LoanRecord(isbn: str, member_id: str)`
+  - Kelas pengelola ber-state `LibraryCatalog` yang menyediakan:
+    - `register_book(self, book: Book) -> None`
+    - `available_copies(self, isbn: str) -> int`
+    - `checkout_book(self, isbn: str, member_id: str) -> LoanRecord`
+    - `return_book(self, isbn: str, member_id: str) -> None`
+    - `list_member_loans(self, member_id: str) -> list[Book]`
+
+  **Deskripsi Input**
+
+  - Atribut `Book` (`isbn`, `title`, `author`, `total_copies`) serta operasi katalog yang menerima `isbn: str` dan `member_id: str`.
+
+  **Deskripsi Output**
+
+  - `available_copies` mengembalikan bilangan bulat non-negatif jumlah eksemplar yang tersedia di rak.
+  - `checkout_book` mencatat peminjaman dan mengembalikan `LoanRecord` yang *frozen*.
+  - `list_member_loans` mengembalikan `list[Book]` baru yang terurut alfabetis berdasarkan `(book.title, book.isbn)`.
+
+  **Batasan**
+
+  - `Book` mensyaratkan `isbn`, `title`, dan `author` tidak kosong (setelah `.strip()`) serta `total_copies >= 1`; nilai tidak valid memunculkan `ValueError`.
+  - `LoanRecord` mensyaratkan `isbn` dan `member_id` tidak kosong; nilai tidak valid memunculkan `ValueError`.
+  - `register_book` memunculkan `DuplicateBookError` jika `book.isbn` sudah terdaftar.
+  - Operasi terhadap ISBN yang tidak terdaftar memunculkan `BookNotFoundError`.
+  - `checkout_book` memunculkan `DuplicateLoanError` jika `member_id` sudah meminjam ISBN tersebut, atau `BookUnavailableError` jika `available_copies == 0`.
+  - `return_book` memunculkan `LoanNotFoundError` jika `member_id` tidak sedang meminjam ISBN tersebut.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - Mendaftarkan buku dengan `total_copies=1`: Anggota A meminjamnya (`available_copies` menjadi `0`); Anggota B mencoba meminjam lalu mendapat `BookUnavailableError`; Anggota A mencoba meminjam kedua kali ISBN yang sama lalu mendapat `DuplicateLoanError`.
+  - Setelah Anggota A mengembalikan buku, `available_copies` kembali `1` dan Anggota B dapat meminjamnya.
+  - Mengembalikan buku yang sama untuk kedua kalinya memunculkan `LoanNotFoundError` (stok tidak pernah melebihi `total_copies`).
+  - Memanggil `list_member_loans(member_id="M-999")` untuk anggota tanpa pinjaman mengembalikan `[]`.
+</ExerciseCard>
+
+---
+
+## EX-I05 — Desain Paket Pelacak Pengeluaran Multi-Modul & Pipeline
+
+<ExerciseCard
+  lang="id"
+  id="EX-I05"
+  title="Desain Paket Pelacak Pengeluaran Multi-Modul & Pipeline"
+  difficulty="intermediate"
+  prerequisites={[
+    'Modul 05 — Pemrograman Berorientasi Objek',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 07 — Pemrosesan File',
+    'Modul 08 — Modul dan Paket',
+    'Modul 09 — Struktur Proyek Python',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Memisahkan model domain, penyimpanan JSON, analitik murni, dan orkestrasi CLI ke dalam modul berbeda.',
+    'Menjaga graf dependensi satu arah tanpa circular import.',
+    'Menggabungkan dataclass, pathlib, custom exception, dan titik masuk if __name__ == "__main__":.',
+  ]}
+  acceptanceCriteria={[
+    'Paket expense_tracker/ memisahkan tanggung jawab ke __init__.py, models.py, storage.py, analytics.py, dan cli.py.',
+    'analytics.py hanya mengimpor dari models.py dan sama sekali tidak melakukan operasi file maupun print().',
+    'storage.py mengembalikan [] saat file JSON belum ada dan memunculkan StorageError untuk JSON rusak atau skema tidak valid.',
+    'Expense memvalidasi amount > 0.0, category/expense_id tidak kosong, dan tanggal ISO YYYY-MM-DD di __post_init__.',
+    'cli.py menyediakan run_monthly_report(data_path=..., year_month=...) serta melindungi eksekusi langsung dengan if __name__ == "__main__":.',
+  ]}
+  hints={[
+    'Gambar graf impor sebelum menulis kode: cli -> (storage, analytics) -> models. Jangan pernah biarkan models mengimpor storage atau analytics.',
+    'Validasi tanggal YYYY-MM-DD memakai datetime.date.fromisoformat(self.date_iso) di dalam Expense.__post_init__().',
+    'Validasi year_month ("YYYY-MM") dengan mengecek len == 7, year_month[4] == "-", dan memverifikasi date.fromisoformat(f"{year_month}-01").',
+  ]}
+>
+  **Deskripsi Masalah**
+
+  Rancang dan implementasikan paket Python 4-modul bernama `expense_tracker` (di dalam folder latihan `uv` pribadimu) yang memuat catatan pengeluaran dari JSON, menyaring berdasarkan bulan, menjumlahkan total per kategori, dan memformat laporan bulanan:
+
+  ```text
+  expense_tracker/
+      __init__.py
+      models.py      # Dataclass Expense + ExpenseValidationError
+      storage.py     # Load/save JSON memakai pathlib + StorageError
+      analytics.py   # Penyaringan & agregasi kategori murni
+      cli.py         # Pemformatan laporan + titik masuk __main__
+  ```
+
+  **Deskripsi Input**
+
+  - `data_path`: `pathlib.Path` menuju file JSON yang menyimpan daftar objek pengeluaran (`[{"expense_id": "...", "date_iso": "YYYY-MM-DD", "category": "...", "amount": 45.5, "note": "..."}]`).
+  - `year_month`: `str` berformat `"YYYY-MM"` (misalnya `"2026-04"`).
+
+  **Deskripsi Output**
+
+  - `models.py`: `Expense` (`@dataclass(frozen=True, slots=True)`) dan `ExpenseValidationError(ValueError)`.
+  - `storage.py`: `StorageError(Exception)`, `load_expenses(file_path: Path) -> list[Expense]`, dan `save_expenses(expenses: list[Expense], file_path: Path) -> None`.
+  - `analytics.py`: `filter_by_month(expenses: list[Expense], year_month: str) -> list[Expense]` dan `summarize_by_category(expenses: list[Expense]) -> dict[str, float]` (terurut alfabetis, dibulatkan 2 desimal).
+  - `cli.py`: `run_monthly_report(data_path: Path, year_month: str) -> str` yang mengembalikan laporan multi-baris (atau pesan `"No expenses recorded for YYYY-MM."` saat kosong).
+
+  **Batasan**
+
+  - Impor satu arah yang ketat:
+    - `models.py`: hanya standard library
+    - `analytics.py`: hanya mengimpor `models` (+ stdlib)
+    - `storage.py`: hanya mengimpor `models` (+ stdlib)
+    - `cli.py`: mengorkestrasi `storage` dan `analytics`
+  - Tolak `amount <= 0.0`, tanggal ISO tidak valid (misalnya `"2026-02-30"`), atau `category` / `expense_id` kosong dengan `ExpenseValidationError`.
+  - Tolak format `year_month` tidak valid (misalnya `"2026-13"` atau `"2026/04"`) dengan `ValueError`.
+  - Bungkus `json.JSONDecodeError`, root JSON bukan list, atau field yang hilang/tidak valid ke dalam `StorageError`.
+
+  **Perilaku yang Diharapkan & Edge Case**
+
+  - Eksekusi pertama saat `data_path` belum ada → `load_expenses(file_path=data_path)` mengembalikan `[]` dan `run_monthly_report` menghasilkan `"No expenses recorded for 2026-04."`.
+  - File JSON rusak (misalnya `"{bad json"`) → `load_expenses` memunculkan `StorageError` (mempertahankan penyebab awal dengan `raise StorageError(...) from exc`).
+  - Pengeluaran dengan `amount = 0.0` atau `-10.0` → memunculkan `ExpenseValidationError`.
+  - Normalisasi kategori (misalnya `" Food "` dan `"food"`): bersihkan spasi pinggir dan ubah ke huruf kecil di `summarize_by_category` agar `"Food"` dan `"food"` teragregasi rapi di bawah `"food"`.
+  - Mengimpor `expense_tracker.cli` TIDAK boleh langsung memicu file I/O atau `print()`; hanya menjalankan `python -m expense_tracker.cli` yang mengeksekusi blok `__main__`.
+</ExerciseCard>
+
+---
+
+## Siap Membandingkan Solusimu?
+
+Setelah kamu membangun dan memverifikasi implementasimu untuk `EX-I01` hingga `EX-I05` memakai `ruff` dan `pyright`, bandingkan arsitektur, penanganan error, dan kompromi desainmu dengan [Editorial: Solusi Latihan Menengah](/learning-ai/id/01-python-fundamental/editorial/exercises/intermediate-solutions/).

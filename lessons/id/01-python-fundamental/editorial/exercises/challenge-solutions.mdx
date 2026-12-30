@@ -1,0 +1,1352 @@
+---
+title: Solusi Latihan Tantangan (Editorial)
+description: Solusi referensi instruktur untuk Latihan Tantangan Fase 01 (EX-C01 hingga EX-C04), lengkap dengan alasan arsitektur, kode Python 3.12+ bertipe, analisis kompleksitas, dan perbandingan desain.
+---
+
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+
+<Callout variant="note" title="Cara Menggunakan Solusi Referensi Ini" lang="id">
+  Setiap pembahasan editorial di bawah ini berkorespondensi 1-ke-1 dengan [Latihan Tantangan Python](/learning-ai/id/01-python-fundamental/exercises/challenge/). Pelajari bagian **Pendekatan yang Dimaksud** dan **Mengapa Beberapa Pendekatan Kurang Cocok** dengan saksama—memahami *mengapa* suatu desain mencegah bug halus sama pentingnya dengan membaca kode akhirnya.
+</Callout>
+
+---
+
+## EX-C01 — Agregator Buku Pengeluaran CSV-ke-JSON yang Tangguh
+
+### 1. Pendekatan yang Dimaksud (*Intended Approach*)
+
+Pisahkan masalah menjadi empat lapisan bersih agar setiap bagian mudah dipahami dan diuji secara terisolasi:
+
+1. **Model domain & custom exception fatal**: Definisikan frozen dataclass (`ExpenseRecord`, `RowError`, `CategorySummary`, `LedgerReport`) serta hierarki exception kecil (`LedgerError` → `LedgerFileError`, `LedgerHeaderError`) untuk error fatal saat pemrosesan tidak dapat dilanjutkan secara bermakna.
+2. **Validasi per baris (`parse_expense_row`)**: Perlakukan setiap baris CSV sebagai input tidak tepercaya. Pangkas spasi, normalkan huruf besar/kecil, periksa seluruh batasan (termasuk `math.isfinite`), lalu kembalikan `ExpenseRecord` yang valid atau `RowError` terstruktur.
+3. **Agregasi murni (`aggregate_rows`)**: Terima sembarang `Iterable` pemetaan baris, perbarui statistik berjalan (`count`, `total`, `min_amount`, `max_amount`) per `(currency, category)` dalam satu lintasan (*single pass*), lalu urutkan kunci secara deterministik saat membangun `LedgerReport` akhir.
+4. **Pembungkus I/O tipis (`process_ledger_csv`)**: Buka CSV lewat `pathlib.Path`, verifikasi kolom header wajib, delegasikan ke `aggregate_rows()`, buat folder induk output jika belum ada, lalu tulis JSON terformat.
+
+### 2. Mengapa Pendekatan Ini Bekerja
+
+- **Batas error yang tegas**: File hilang dan kolom header wajib yang hilang merupakan kegagalan struktural sehingga gagal cepat (*fail fast*) lewat custom exception adalah perilaku paling aman. Sebaliknya, baris data rusak lazim muncul pada spreadsheet yang diedit manual, sehingga mengembalikan `RowError` memungkinkan pipeline melaporkan *semua* baris bermasalah dalam satu eksekusi.
+- **Mencegah kerusakan data diam-diam**: Memeriksa `math.isfinite(amount)` mencegah nilai Python `float("nan")` dan `float("inf")` meracuni total serta rata-rata.
+- **Output deterministik**: Mengurutkan kode mata uang dan nama kategori sebelum menyusun dictionary akhir menjamin output JSON selalu identik lintas eksekusi, sehingga memudahkan pengujian `pytest` dan perbandingan diff.
+- **Mudah diuji (*testability*)**: Karena `parse_expense_row()` dan `aggregate_rows()` adalah fungsi murni, unit test dapat mengirim dictionary di memori tanpa menyentuh disk, sementara tes integrasi kecil menguji `process_ledger_csv()` dengan fixture `tmp_path` dari `pytest`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="EX-C01 — Implementasi Referensi (expense_ledger.py)"
+  badge="Python 3.12+"
+  expectedOutput={`Valid rows: 3, Invalid rows: 3\nUSD food summary: count=2, total=20.0, avg=10.0\nFirst row error: line 5 -> Category must not be empty.`}
+  explanation="Langkah 1 mendefinisikan custom exception dan frozen dataclass. Langkah 2 mengimplementasikan validasi murni serta agregasi satu lintasan. Langkah 3 membungkus pembacaan CSV dan penulisan JSON dengan pathlib. Seluruh fungsi, method, dan kelas buatan sendiri memakai anotasi tipe eksplisit dan dipanggil menggunakan explicit keyword arguments."
+>
+```python
+from collections.abc import Iterable, Mapping
+import csv
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+
+REQUIRED_COLUMNS: frozenset[str] = frozenset(
+    {"date", "category", "amount", "currency"}
+)
+
+
+class LedgerError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class LedgerFileError(LedgerError):
+    pass
+
+
+class LedgerHeaderError(LedgerError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class ExpenseRecord:
+    date: str
+    category: str
+    amount: float
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
+class RowError:
+    line_number: int
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class CategorySummary:
+    count: int
+    total: float
+    min_amount: float
+    max_amount: float
+    average: float
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerReport:
+    valid_rows: int
+    invalid_rows: int
+    summaries: dict[str, dict[str, CategorySummary]]
+    errors: tuple[RowError, ...]
+
+
+@dataclass(slots=True)
+class _CategoryAccumulator:
+    count: int
+    total: float
+    min_amount: float
+    max_amount: float
+
+
+def _is_valid_currency(code: str) -> bool:
+    return len(code) == 3 and code.isascii() and code.isalpha()
+
+
+def parse_expense_row(
+    row: Mapping[str | None, str | None],
+    line_number: int,
+) -> ExpenseRecord | RowError:
+    raw_date = (row.get("date") or "").strip()
+    if not raw_date:
+        return RowError(
+            line_number=line_number,
+            reason="Date must not be empty.",
+        )
+
+    raw_category = (row.get("category") or "").strip().lower()
+    if not raw_category:
+        return RowError(
+            line_number=line_number,
+            reason="Category must not be empty.",
+        )
+
+    raw_currency = (row.get("currency") or "").strip().upper()
+    if not _is_valid_currency(code=raw_currency):
+        return RowError(
+            line_number=line_number,
+            reason=f"Invalid currency code '{raw_currency}'. Expected 3 ASCII letters.",
+        )
+
+    raw_amount = (row.get("amount") or "").strip()
+    try:
+        amount = float(raw_amount)
+    except ValueError:
+        return RowError(
+            line_number=line_number,
+            reason=f"Amount '{raw_amount}' is not a valid number.",
+        )
+
+    if not math.isfinite(amount) or amount <= 0.0:
+        return RowError(
+            line_number=line_number,
+            reason=f"Amount '{raw_amount}' must be a finite number greater than 0.",
+        )
+
+    return ExpenseRecord(
+        date=raw_date,
+        category=raw_category,
+        amount=amount,
+        currency=raw_currency,
+    )
+
+
+def aggregate_rows(
+    rows: Iterable[Mapping[str | None, str | None]],
+) -> LedgerReport:
+    accumulators: dict[str, dict[str, _CategoryAccumulator]] = {}
+    errors: list[RowError] = []
+    valid_count = 0
+
+    for line_number, row in enumerate(rows, start=2):
+        parsed = parse_expense_row(row=row, line_number=line_number)
+        if isinstance(parsed, RowError):
+            errors.append(parsed)
+            continue
+
+        valid_count += 1
+        currency_bucket = accumulators.setdefault(parsed.currency, {})
+        existing = currency_bucket.get(parsed.category)
+        if existing is None:
+            currency_bucket[parsed.category] = _CategoryAccumulator(
+                count=1,
+                total=parsed.amount,
+                min_amount=parsed.amount,
+                max_amount=parsed.amount,
+            )
+        else:
+            existing.count += 1
+            existing.total += parsed.amount
+            if parsed.amount < existing.min_amount:
+                existing.min_amount = parsed.amount
+            if parsed.amount > existing.max_amount:
+                existing.max_amount = parsed.amount
+
+    sorted_summaries: dict[str, dict[str, CategorySummary]] = {}
+    for currency in sorted(accumulators.keys()):
+        categories = accumulators[currency]
+        sorted_summaries[currency] = {
+            category: CategorySummary(
+                count=acc.count,
+                total=round(acc.total, 2),
+                min_amount=round(acc.min_amount, 2),
+                max_amount=round(acc.max_amount, 2),
+                average=round(acc.total / acc.count, 2),
+            )
+            for category, acc in sorted(categories.items())
+        }
+
+    return LedgerReport(
+        valid_rows=valid_count,
+        invalid_rows=len(errors),
+        summaries=sorted_summaries,
+        errors=tuple(errors),
+    )
+
+
+def report_to_json_dict(report: LedgerReport) -> dict[str, object]:
+    serialized_summaries: dict[str, dict[str, dict[str, int | float]]] = {}
+    for currency, categories in report.summaries.items():
+        serialized_summaries[currency] = {
+            category: {
+                "count": summary.count,
+                "total": summary.total,
+                "min_amount": summary.min_amount,
+                "max_amount": summary.max_amount,
+                "average": summary.average,
+            }
+            for category, summary in categories.items()
+        }
+
+    return {
+        "valid_rows": report.valid_rows,
+        "invalid_rows": report.invalid_rows,
+        "summaries": serialized_summaries,
+        "errors": [
+            {"line_number": err.line_number, "reason": err.reason}
+            for err in report.errors
+        ],
+    }
+
+
+def process_ledger_csv(
+    input_path: Path,
+    output_path: Path,
+) -> LedgerReport:
+    if not input_path.exists():
+        raise LedgerFileError(
+            message=f"Input CSV file does not exist: {input_path}"
+        )
+
+    try:
+        with input_path.open(mode="r", encoding="utf-8", newline="") as csv_file:
+            reader = csv.DictReader(csv_file)
+            if reader.fieldnames is None:
+                raise LedgerHeaderError(
+                    message="CSV file is empty and missing required header."
+                )
+
+            normalized_headers = {
+                name.strip() for name in reader.fieldnames if name is not None
+            }
+            missing_columns = sorted(REQUIRED_COLUMNS - normalized_headers)
+            if missing_columns:
+                raise LedgerHeaderError(
+                    message=f"Missing required CSV columns: {', '.join(missing_columns)}"
+                )
+
+            report = aggregate_rows(rows=reader)
+    except OSError as exc:
+        raise LedgerFileError(
+            message=f"Failed to read input CSV '{input_path}': {exc}"
+        ) from exc
+
+    payload = report_to_json_dict(report=report)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        json.dumps(payload, indent=2),
+        encoding="utf-8",
+    )
+    return report
+
+
+# Contoh verifikasi cepat di memori (jalankan di folder latihan pribadimu)
+sample_rows: list[dict[str | None, str | None]] = [
+    {"date": "2026-03-01", "category": " Food ", "amount": "12.50", "currency": "usd"},
+    {"date": "2026-03-02", "category": "food", "amount": "7.50", "currency": "USD"},
+    {"date": "2026-03-02", "category": "transport", "amount": "45000", "currency": "idr"},
+    {"date": "2026-03-03", "category": "", "amount": "15.00", "currency": "USD"},
+    {"date": "2026-03-04", "category": "lodging", "amount": "-20.00", "currency": "USD"},
+    {"date": "2026-03-05", "category": "tools", "amount": "nan", "currency": "USD"},
+]
+sample_report = aggregate_rows(rows=sample_rows)
+usd_food = sample_report.summaries["USD"]["food"]
+print(f"Valid rows: {sample_report.valid_rows}, Invalid rows: {sample_report.invalid_rows}")
+print(f"USD food summary: count={usd_food.count}, total={usd_food.total}, avg={usd_food.average}")
+print(
+    f"First row error: line {sample_report.errors[0].line_number} -> {sample_report.errors[0].reason}"
+)
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas waktu**: `O(R + G log G)` dengan `R` adalah jumlah baris CSV dan `G` adalah jumlah kelompok unik `(currency, category)`. Setiap baris divalidasi dan diagregasi dalam `O(1)`; pengurutan kunci mata uang dan kategori di akhir memakan `O(G log G)`.
+- **Kompleksitas ruang**: `O(G + E)` dengan `E` adalah jumlah baris tidak valid. Karena `_CategoryAccumulator` menyimpan statistik berjalan (*running stats*) alih-alih menyimpan seluruh angka ke dalam list, pemakaian memori tetap sangat kecil meski file CSV berisi jutaan baris.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `decimal.Decimal` untuk akuntansi presisi tinggi**: Pada sistem keuangan di mana selisih pembulatan biner (`0.1 + 0.2 == 0.30000000000000004`) sangat krusial, `decimal.Decimal` dari pustaka standar memberi aritmetika basis-10 eksak (tetap periksa `amount.is_finite()`).
+- **Mengumpulkan `list[float]` per kategori**: Menyimpan `dict[str, dict[str, list[float]]]` lalu memanggil `sum()`, `min()`, dan `max()` di akhir menghasilkan kode lebih singkat untuk file kecil, dengan konsekuensi memori `O(R)`.
+- **Memakai `dataclasses.asdict()` untuk ekspor JSON**: Praktis untuk dataclass bersarang sederhana, tetapi fungsi serialisasi eksplisit seperti `report_to_json_dict()` menjaga kontrak skema JSON tetap jelas dan aman dari perubahan nama atribut internal.
+
+### 6. Mengapa Beberapa Pendekatan Kurang Cocok
+
+- **Memecah baris CSV secara manual dengan `line.split(",")`**: Langsung rusak begitu kolom `note` memuat tanda koma di dalam tanda kutip (mis. `"Makan siang, rapat klien"`). Selalu gunakan modul `csv`.
+- **Memakai `except:` kosong di seluruh loop**: Menyembunyikan bug nyata seperti `KeyError` atau `AttributeError` di kodemu sendiri, alih-alih hanya menangkap kegagalan konversi yang diharapkan (`ValueError`).
+- **Melupakan `math.isfinite()`**: Di Python, `float("nan") <= 0.0` bernilai `False`! Tanpa `math.isfinite()`, string `"nan"` akan lolos pemeriksaan `amount <= 0` dan merusak seluruh perhitungan `total` dan `average` menjadi `NaN`.
+
+---
+
+## EX-C02 — Perencana Prasyarat Mata Kuliah & Pendeteksi Siklus
+
+### 1. Pendekatan yang Dimaksud (*Intended Approach*)
+
+Modelkan katalog mata kuliah sebagai graf ketergantungan berarah menggunakan dictionary dan set standar, lalu selesaikan penjadwalan dalam tiga tahap terpisah:
+
+1. **Validasi katalog (`_build_validated_catalog`)**: Pastikan setiap kode mata kuliah tidak kosong dan unik, setiap bobot SKS bernilai positif, dan setiap prasyarat merujuk pada mata kuliah yang ada di katalog. Deduplikasi prasyarat yang tercatat ganda pada satu mata kuliah.
+2. **Resolusi subset target (`_collect_required_codes`)**: Jika `target_codes` diberikan, verifikasi semua target ada di katalog lalu lakukan penelusuran BFS mundur dengan `collections.deque` dan `set` `visited` untuk menarik seluruh prasyarat transitifnya.
+3. **Penjadwalan topologis per semester (`build_study_plan`)**:
+   - Pastikan setiap mata kuliah wajib muat dalam `max_credits_per_term` agar loop tidak mungkin macet.
+   - Bangun peta `in_degree` (jumlah prasyarat tersisa per mata kuliah) dan peta `dependents` (mata kuliah apa saja yang terbuka ketika suatu prasyarat selesai).
+   - Ulangi per semester: kumpulkan seluruh mata kuliah siap (`in_degree == 0`) secara terurut alfabetis, pilih secara greedy yang muat pada sisa SKS semester, catat `TermPlan`, dan **baru setelah semester selesai** kurangi `in_degree` dari mata kuliah yang bergantung padanya.
+   - Jika `in_degree` belum kosong saat `ready` kosong, mata kuliah tersisa terjebak siklus—lempar `PrerequisiteCycleError`.
+
+### 2. Mengapa Pendekatan Ini Bekerja
+
+- **Jaminan semester lebih awal**: Karena pengurangan `in_degree` dilakukan *setelah* pemilihan mata kuliah satu semester selesai, mata kuliah yang prasyaratnya selesai di Semester `k` baru bisa masuk daftar `ready` pada Semester `k + 1`.
+- **Jaminan berhenti (*termination*)**: Validasi `course.credits <= max_credits_per_term` di awal menjamin bahwa selama `ready` tidak kosong, setidaknya `ready[0]` pasti muat di semester kosong. Artinya setiap iterasi selalu menjadwalkan minimal satu mata kuliah atau mendeteksi siklus dan melempar `PrerequisiteCycleError`.
+- **Deteksi siklus seragam**: Pada algoritma Kahn, simpul mana pun yang berada dalam siklus (atau bergantung pada siklus) tidak akan pernah mencapai `in_degree == 0`. Memeriksa `not ready` saat masih ada entri di `in_degree` menangkap *self-loop* (`A -> A`) maupun siklus panjang (`A -> B -> C -> A`) secara seragam.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="EX-C02 — Implementasi Referensi (course_planner.py)"
+  badge="Python 3.12+"
+  expectedOutput={`Total courses: 4, Total credits: 15\nTerm 1: ('CS101',) (3 credits)\nTerm 2: ('CS102',) (4 credits)\nTerm 3: ('MATH101',) (4 credits)\nTerm 4: ('CS201',) (4 credits)`}
+  explanation="Perencana memvalidasi integritas katalog lebih dulu, mengumpulkan prasyarat transitif lewat BFS berbasis deque ketika target_codes diberikan, lalu menjalankan penjadwalan Kahn berlapis per semester dengan penentu urutan alfabetis."
+>
+```python
+from collections import deque
+from dataclasses import dataclass
+
+
+class CurriculumError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class DuplicateCourseError(CurriculumError):
+    pass
+
+
+class UnknownCourseError(CurriculumError):
+    pass
+
+
+class InvalidCreditLimitError(CurriculumError):
+    pass
+
+
+class PrerequisiteCycleError(CurriculumError):
+    def __init__(self, blocked_courses: tuple[str, ...]) -> None:
+        self.blocked_courses = blocked_courses
+        joined = ", ".join(blocked_courses)
+        super().__init__(f"Prerequisite cycle detected involving: {joined}")
+
+
+@dataclass(frozen=True, slots=True)
+class Course:
+    code: str
+    credits: int
+    prerequisites: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class TermPlan:
+    term_number: int
+    course_codes: tuple[str, ...]
+    total_credits: int
+
+
+@dataclass(frozen=True, slots=True)
+class StudyPlan:
+    terms: tuple[TermPlan, ...]
+    total_courses: int
+    total_credits: int
+
+
+def _build_validated_catalog(courses: list[Course]) -> dict[str, Course]:
+    catalog: dict[str, Course] = {}
+
+    for course in courses:
+        clean_code = course.code.strip()
+        if not clean_code:
+            raise UnknownCourseError(message="Course code must not be empty.")
+        if clean_code in catalog:
+            raise DuplicateCourseError(
+                message=f"Duplicate course code in catalog: '{clean_code}'."
+            )
+        if course.credits <= 0:
+            raise InvalidCreditLimitError(
+                message=f"Course '{clean_code}' must have positive credits, got {course.credits}."
+            )
+
+        deduped_prereqs = tuple(
+            dict.fromkeys(prereq.strip() for prereq in course.prerequisites)
+        )
+        catalog[clean_code] = Course(
+            code=clean_code,
+            credits=course.credits,
+            prerequisites=deduped_prereqs,
+        )
+
+    for course in catalog.values():
+        for prereq in course.prerequisites:
+            if prereq not in catalog:
+                raise UnknownCourseError(
+                    message=f"Course '{course.code}' requires unknown prerequisite '{prereq}'."
+                )
+
+    return catalog
+
+
+def _collect_required_codes(
+    catalog: dict[str, Course],
+    target_codes: list[str] | None,
+) -> set[str]:
+    if target_codes is None:
+        return set(catalog.keys())
+
+    required: set[str] = set()
+    queue: deque[str] = deque()
+
+    for raw_code in target_codes:
+        clean_code = raw_code.strip()
+        if clean_code not in catalog:
+            raise UnknownCourseError(
+                message=f"Target course '{clean_code}' does not exist in catalog."
+            )
+        if clean_code not in required:
+            required.add(clean_code)
+            queue.append(clean_code)
+
+    while queue:
+        current = queue.popleft()
+        for prereq in catalog[current].prerequisites:
+            if prereq not in required:
+                required.add(prereq)
+                queue.append(prereq)
+
+    return required
+
+
+def build_study_plan(
+    courses: list[Course],
+    max_credits_per_term: int,
+    target_codes: list[str] | None = None,
+) -> StudyPlan:
+    if max_credits_per_term <= 0:
+        raise InvalidCreditLimitError(
+            message=f"max_credits_per_term must be positive, got {max_credits_per_term}."
+        )
+
+    catalog = _build_validated_catalog(courses=courses)
+    required_codes = _collect_required_codes(
+        catalog=catalog,
+        target_codes=target_codes,
+    )
+
+    if not required_codes:
+        return StudyPlan(terms=(), total_courses=0, total_credits=0)
+
+    for code in sorted(required_codes):
+        if catalog[code].credits > max_credits_per_term:
+            raise InvalidCreditLimitError(
+                message=(
+                    f"Course '{code}' requires {catalog[code].credits} credits, "
+                    f"which exceeds max_credits_per_term ({max_credits_per_term})."
+                )
+            )
+
+    in_degree: dict[str, int] = {code: 0 for code in required_codes}
+    dependents: dict[str, list[str]] = {code: [] for code in required_codes}
+
+    for code in required_codes:
+        for prereq in catalog[code].prerequisites:
+            in_degree[code] += 1
+            dependents[prereq].append(code)
+
+    terms: list[TermPlan] = []
+    term_number = 1
+
+    while in_degree:
+        ready = sorted(code for code, degree in in_degree.items() if degree == 0)
+        if not ready:
+            raise PrerequisiteCycleError(
+                blocked_courses=tuple(sorted(in_degree.keys()))
+            )
+
+        chosen: list[str] = []
+        term_credits = 0
+        for code in ready:
+            course_credits = catalog[code].credits
+            if term_credits + course_credits <= max_credits_per_term:
+                chosen.append(code)
+                term_credits += course_credits
+
+        terms.append(
+            TermPlan(
+                term_number=term_number,
+                course_codes=tuple(chosen),
+                total_credits=term_credits,
+            )
+        )
+
+        for code in chosen:
+            del in_degree[code]
+            for dependent in dependents[code]:
+                if dependent in in_degree:
+                    in_degree[dependent] -= 1
+
+        term_number += 1
+
+    total_credits = sum(term.total_credits for term in terms)
+    return StudyPlan(
+        terms=tuple(terms),
+        total_courses=len(required_codes),
+        total_credits=total_credits,
+    )
+
+
+# Demonstrasi sesuai contoh pada soal latihan
+demo_courses = [
+    Course(code="CS101", credits=3, prerequisites=()),
+    Course(code="MATH101", credits=4, prerequisites=()),
+    Course(code="CS102", credits=4, prerequisites=("CS101",)),
+    Course(code="CS201", credits=4, prerequisites=("CS102", "MATH101")),
+    Course(code="ART101", credits=2, prerequisites=()),
+]
+plan = build_study_plan(
+    courses=demo_courses,
+    max_credits_per_term=6,
+    target_codes=["CS201"],
+)
+print(f"Total courses: {plan.total_courses}, Total credits: {plan.total_credits}")
+for term in plan.terms:
+    print(f"Term {term.term_number}: {term.course_codes} ({term.total_credits} credits)")
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas waktu**: Misalkan `V` adalah jumlah mata kuliah di katalog, `E` total relasi prasyarat, dan `T` jumlah semester yang terbentuk (`T <= V`).
+  - Validasi katalog dan BFS mundur berjalan dalam `O(V + E)`.
+  - Setiap semester memindai sisa `in_degree` dan mengurutkan daftar mata kuliah siap: kasus terburuk `O(T * V log V + E)`, yang berlangsung sangat cepat untuk katalog mata kuliah nyata.
+- **Kompleksitas ruang**: `O(V + E)` untuk menyimpan `catalog`, `required_codes`, `in_degree`, dan `dependents`.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `heapq` (min-heap) untuk antrean mata kuliah siap**: Menyimpan mata kuliah siap dalam priority queue menghindari pemindaian ulang seluruh `in_degree` pada setiap semester saat jumlah mata kuliah sangat besar.
+- **DFS rekursif tiga warna untuk deteksi siklus**: DFS dengan status `unvisited`, `visiting`, dan `visited` juga dapat mendeteksi siklus sekaligus melacak lintasan siklus persisnya. Namun pendekatan iteratif BFS + Kahn terhindar dari batas kedalaman rekursi Python pada rantai panjang.
+- **Penjadwalan berbasis prioritas jalur kritis (*critical path*)**: Alih-alih urutan alfabetis ketat, sebagian perencana memprioritaskan mata kuliah yang membuka rantai prasyarat terpanjang demi meminimalkan jumlah total semester.
+
+### 6. Mengapa Beberapa Pendekatan Kurang Cocok
+
+- **Mengurangi `in_degree` langsung di dalam loop pemilihan semester yang sama**: Bug klasik yang halus—jika `in_degree` milik `CS102` langsung dikurangi begitu `CS101` masuk Semester 1 lalu dicek lagi pada semester yang sama, mahasiswa bisa dijadwalkan mengambil `CS101` dan `CS102` secara bersamaan!
+- **Lupa mendeduplikasi `course.prerequisites`**: Jika suatu mata kuliah mencantumkan `("CS101", "CS101")`, nilai `in_degree` menjadi `2`, dan bila pengurangan hanya dilakukan sekali maka `in_degree` tersisa `1` sehingga memicu error siklus palsu.
+- **Mencari prasyarat dengan loop bersarang berulang di list `courses`**: Mengubah pencarian menjadi `O(V)` per prasyarat alih-alih `O(1)` di dictionary, membuat kode lebih lambat sekaligus lebih sulit dibaca.
+
+---
+
+## EX-C03 — Penganalisis Log Komposabel & Pipeline Peringatan Sliding-Window
+
+### 1. Pendekatan yang Dimaksud (*Intended Approach*)
+
+Rancang pipeline berlandaskan **komposisi daripada pewarisan** (*composition over inheritance*) serta **I/O streaming**:
+
+1. **Model log bertipe & `Protocol` `AlertRule`**: Definisikan `LogLevel` dengan `Literal`, `LogEntry` dan `Alert` sebagai frozen dataclass, serta `AlertRule` sebagai `typing.Protocol` yang hanya mensyaratkan `evaluate(self, entry: LogEntry) -> Alert | None`.
+2. **Parser baris defensif (`parse_log_line`)**: Pecah setiap baris dengan `maxsplit=3` agar karakter `|` di dalam `MESSAGE` tetap utuh, urai timestamp ISO lewat `datetime.fromisoformat()`, dan petakan level melalui kamus bertipe (`VALID_LEVELS: dict[str, LogLevel]`) agar Pyright melakukan *type narrowing* bersih tanpa `cast()`.
+3. **Implementasi aturan komposabel**:
+   - `CriticalSeverityRule` memeriksa keanggotaan level pada tuple severitas terkonfigurasi.
+   - `ErrorBurstRule` memelihara `collections.deque[datetime]` per layanan untuk kedaluwarsa jendela geser `O(1)` teramortisasi, ditambah peta terpisah `_last_seen: dict[str, datetime]` untuk mendeteksi timestamp mundur bahkan tepat setelah jendela di-reset pasca-burst.
+4. **Mesin streaming murni (`analyze_lines`) + pembungkus `pathlib` (`analyze_log_file`)**: Terima sembarang `Iterable[str]` di fungsi inti agar file besar mengalir baris demi baris dengan pemakaian memori konstan untuk baris, sementara unit test cukup mengirim list Python kecil.
+
+### 2. Mengapa Pendekatan Ini Bekerja
+
+- **Mudah diperluas**: Menambah aturan baru (misalnya `SlowResponseRule` atau `KeywordMatchRule`) cukup dengan membuat kelas kecil yang memiliki method `evaluate(self, entry: LogEntry) -> Alert | None` tanpa perlu menyentuh kode `analyze_lines()`.
+- **Type safety tanpa `cast()`**: Memanggil `VALID_LEVELS.get(...)` menghasilkan `LogLevel | None`, lalu pemeriksaan `if level is None: return None` mempersempit tipenya menjadi `LogLevel` secara otomatis di bawah Pyright ketat.
+- **Jendela burst akurat + invarian monotonik**: Memisahkan `_last_seen` dari `_windows` memastikan pengosongan deque setelah alert burst tidak pernah mengaburkan deteksi timestamp mundur pada baris berikutnya.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="EX-C03 — Implementasi Referensi (log_analyzer.py)"
+  badge="Python 3.12+"
+  expectedOutput={`Lines: 6, Parsed: 5, Malformed: (5,)\nErrors by service: {'billing': 3, 'database': 1}\nAlerts (2):\n- [error_burst] billing @ 2026-03-15 10:00:35: 3 error events within 30s\n- [critical_severity] database @ 2026-03-15 10:01:00: CRITICAL event: Primary connection pool exhausted`}
+  explanation="parse_log_line mempertahankan tanda pipa tambahan dengan maxsplit=3, ErrorBurstRule memakai deque per layanan untuk sliding window O(1) teramortisasi, dan analyze_lines memproses sembarang Iterable[str] sedangkan analyze_log_file membungkus I/O file pathlib."
+>
+```python
+from collections import defaultdict, deque
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Literal, Protocol
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+VALID_LEVELS: dict[str, LogLevel] = {
+    "DEBUG": "DEBUG",
+    "INFO": "INFO",
+    "WARNING": "WARNING",
+    "ERROR": "ERROR",
+    "CRITICAL": "CRITICAL",
+}
+
+ERROR_LEVELS: frozenset[LogLevel] = frozenset({"ERROR", "CRITICAL"})
+
+
+class LogAnalysisError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class OutOfOrderTimestampError(LogAnalysisError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class LogEntry:
+    line_number: int
+    timestamp: datetime
+    level: LogLevel
+    service: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class Alert:
+    rule_name: str
+    service: str
+    timestamp: datetime
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisReport:
+    total_lines: int
+    parsed_entries: int
+    malformed_lines: tuple[int, ...]
+    counts_by_level: dict[LogLevel, int]
+    errors_by_service: dict[str, int]
+    alerts: tuple[Alert, ...]
+
+
+class AlertRule(Protocol):
+    def evaluate(self, entry: LogEntry) -> Alert | None: ...
+
+
+class CriticalSeverityRule:
+    def __init__(self, levels: tuple[LogLevel, ...] = ("CRITICAL",)) -> None:
+        self._levels: frozenset[LogLevel] = frozenset(levels)
+
+    def evaluate(self, entry: LogEntry) -> Alert | None:
+        if entry.level not in self._levels:
+            return None
+        return Alert(
+            rule_name="critical_severity",
+            service=entry.service,
+            timestamp=entry.timestamp,
+            description=f"{entry.level} event: {entry.message}",
+        )
+
+
+class ErrorBurstRule:
+    def __init__(self, threshold: int, window_seconds: int) -> None:
+        if threshold <= 0:
+            raise ValueError(f"threshold must be positive, got {threshold}.")
+        if window_seconds < 0:
+            raise ValueError(
+                f"window_seconds must be non-negative, got {window_seconds}."
+            )
+        self._threshold = threshold
+        self._window_seconds = window_seconds
+        self._windows: dict[str, deque[datetime]] = defaultdict(deque)
+        self._last_seen: dict[str, datetime] = {}
+
+    def evaluate(self, entry: LogEntry) -> Alert | None:
+        if entry.level not in ERROR_LEVELS:
+            return None
+
+        previous_ts = self._last_seen.get(entry.service)
+        if previous_ts is not None and entry.timestamp < previous_ts:
+            raise OutOfOrderTimestampError(
+                message=(
+                    f"Out-of-order timestamp for service '{entry.service}' "
+                    f"on line {entry.line_number}: {entry.timestamp} < {previous_ts}"
+                )
+            )
+        self._last_seen[entry.service] = entry.timestamp
+
+        window = self._windows[entry.service]
+        window.append(entry.timestamp)
+
+        while (
+            window
+            and (entry.timestamp - window[0]).total_seconds() > self._window_seconds
+        ):
+            window.popleft()
+
+        if len(window) >= self._threshold:
+            window.clear()
+            return Alert(
+                rule_name="error_burst",
+                service=entry.service,
+                timestamp=entry.timestamp,
+                description=(
+                    f"{self._threshold} error events within {self._window_seconds}s"
+                ),
+            )
+        return None
+
+
+def parse_log_line(raw_line: str, line_number: int) -> LogEntry | None:
+    stripped = raw_line.strip()
+    if not stripped:
+        return None
+
+    parts = stripped.split("|", maxsplit=3)
+    if len(parts) != 4:
+        return None
+
+    raw_ts = parts[0].strip()
+    raw_level = parts[1].strip().upper()
+    service = parts[2].strip()
+    message = parts[3].strip()
+
+    if not service or not message:
+        return None
+
+    level = VALID_LEVELS.get(raw_level)
+    if level is None:
+        return None
+
+    try:
+        timestamp = datetime.fromisoformat(raw_ts)
+    except ValueError:
+        return None
+
+    return LogEntry(
+        line_number=line_number,
+        timestamp=timestamp,
+        level=level,
+        service=service,
+        message=message,
+    )
+
+
+def analyze_lines(
+    lines: Iterable[str],
+    rules: Sequence[AlertRule],
+) -> AnalysisReport:
+    counts_by_level: dict[LogLevel, int] = {
+        "DEBUG": 0,
+        "INFO": 0,
+        "WARNING": 0,
+        "ERROR": 0,
+        "CRITICAL": 0,
+    }
+    errors_by_service: dict[str, int] = {}
+    malformed_lines: list[int] = []
+    alerts: list[Alert] = []
+    total_lines = 0
+    parsed_entries = 0
+
+    for line_number, raw_line in enumerate(lines, start=1):
+        total_lines += 1
+        entry = parse_log_line(raw_line=raw_line, line_number=line_number)
+        if entry is None:
+            malformed_lines.append(line_number)
+            continue
+
+        parsed_entries += 1
+        counts_by_level[entry.level] += 1
+        if entry.level in ERROR_LEVELS:
+            errors_by_service[entry.service] = (
+                errors_by_service.get(entry.service, 0) + 1
+            )
+
+        for rule in rules:
+            alert = rule.evaluate(entry=entry)
+            if alert is not None:
+                alerts.append(alert)
+
+    return AnalysisReport(
+        total_lines=total_lines,
+        parsed_entries=parsed_entries,
+        malformed_lines=tuple(malformed_lines),
+        counts_by_level=counts_by_level,
+        errors_by_service=dict(sorted(errors_by_service.items())),
+        alerts=tuple(alerts),
+    )
+
+
+def analyze_log_file(
+    file_path: Path,
+    rules: Sequence[AlertRule],
+) -> AnalysisReport:
+    with file_path.open(mode="r", encoding="utf-8") as handle:
+        return analyze_lines(lines=handle, rules=rules)
+
+
+# Demonstrasi sesuai contoh pada soal latihan
+demo_logs = [
+    "2026-03-15 10:00:00 | INFO | auth | User login succeeded",
+    "2026-03-15 10:00:05 | ERROR | billing | Gateway timeout | retry=1",
+    "2026-03-15 10:00:20 | ERROR | billing | Gateway timeout | retry=2",
+    "2026-03-15 10:00:35 | ERROR | billing | Gateway timeout | retry=3",
+    "corrupted line without delimiters",
+    "2026-03-15 10:01:00 | CRITICAL | database | Primary connection pool exhausted",
+]
+active_rules: list[AlertRule] = [
+    ErrorBurstRule(threshold=3, window_seconds=30),
+    CriticalSeverityRule(),
+]
+demo_report = analyze_lines(lines=demo_logs, rules=active_rules)
+print(
+    f"Lines: {demo_report.total_lines}, Parsed: {demo_report.parsed_entries}, "
+    f"Malformed: {demo_report.malformed_lines}"
+)
+print(f"Errors by service: {demo_report.errors_by_service}")
+print(f"Alerts ({len(demo_report.alerts)}):")
+for emitted in demo_report.alerts:
+    print(f"- [{emitted.rule_name}] {emitted.service} @ {emitted.timestamp}: {emitted.description}")
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas waktu**: `O(N * K)` dengan `N` adalah jumlah baris log dan `K` adalah jumlah aturan aktif. Di dalam `ErrorBurstRule`, setiap timestamp error dimasukkan sekali dan dibuang paling banyak sekali, sehingga pembersihan jendela berjalan dalam `O(1)` teramortisasi per entri!
+- **Kompleksitas ruang**: `O(S * W + M + A)` dengan `S` jumlah layanan unik, `W <= threshold` ukuran deque per layanan, `M` jumlah nomor baris rusak, dan `A` jumlah alert yang terbit. Yang terpenting, file log mentah tidak pernah ditampung seluruhnya di memori (`O(1)` buffer baris).
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Aturan berbasis fungsi tanpa state (`Callable[[LogEntry], Alert | None]`)**: Aturan sederhana seperti `CriticalSeverityRule` dapat ditulis sebagai fungsi biasa atau closure. Namun aturan yang menyimpan riwayat seperti `ErrorBurstRule` jauh lebih jelas sebagai kelas kecil yang memenuhi `Protocol`.
+- **Peredaman berbasis masa tenang (*cooldown*)**: Alih-alih mengosongkan deque segera setelah alert terbit, alternatif lain menyimpan timestamp `cooldown_until` per layanan agar alert baru ditahan selama durasi tertentu.
+- **Regular expression (`re.compile`) untuk parsing**: Berguna ketika format log sangat kompleks (mis. tanda kurung bersarang atau field key-value opsional), sementara `split("|", maxsplit=3)` lebih sederhana, cepat, dan mudah dibaca untuk format pemisah pipa tetap.
+
+### 6. Mengapa Beberapa Pendekatan Kurang Cocok
+
+- **Memakai `list.pop(0)` alih-alih `collections.deque.popleft()`**: Menghapus elemen pertama dari `list` Python menggeser seluruh elemen di belakangnya dalam waktu `O(n)`, membuat jendela geser besar menjadi `O(N * threshold)`.
+- **Membaca file dengan `file_path.read_text().splitlines()`**: Memuat seluruh file log ke RAM sekaligus, yang berisiko menghabiskan memori pada log produksi berukuran gigabita.
+- **Menulis seluruh logika alert secara keras (*hardcoded*) di dalam `analyze_lines()` dengan `if/elif`**: Mengikat erat parser log dengan setiap kebijakan alert sehingga sulit diperluas atau diuji terpisah.
+- **Memecah dengan `stripped.split("|")` tanpa `maxsplit=3`**: Gagal setiap kali pesan log memuat karakter `|` (seperti `Gateway timeout | retry=1`).
+
+---
+
+## EX-C04 — Penyimpanan Inventaris Atomik & Persistensi JSON Tervalidasi
+
+### 1. Pendekatan yang Dimaksud (*Intended Approach*)
+
+Lindungi invarian inventaris melalui tiga pola rekayasa yang disengaja:
+
+1. **Rekaman nilai immutable + penyimpanan terenkapsulasi**: Simpan `Product` dan `OrderReceipt` sebagai `@dataclass(frozen=True, slots=True)` di dalam dictionary privat (`self._products`, `self._receipts`). Mengembalikan frozen dataclass dan tuple dari method inspeksi membuat mutasi eksternal yang tidak disengaja menjadi mustahil.
+2. **Eksekusi pesanan atomik dua fase (`process_order`)**:
+   - **Fase 1 (Validasi & Agregasi)**: Validasi `order_id`, cek duplikat, tolak `items` kosong, gabungkan total kuantitas yang diminta per SKU di seluruh `OrderLine`, lalu verifikasi setiap SKU terdaftar dan stoknya mencukupi. **Tidak ada perubahan state apa pun pada Fase 1.**
+   - **Fase 2 (Commit)**: Setelah seluruh pemeriksaan lolos, kurangi stok dengan mengganti objek frozen `Product`, bangun `OrderReceipt`, lalu simpan. Karena seluruh prasyarat sudah pasti terpenuhi, Fase 2 tidak mungkin gagal di tengah jalan.
+3. **Validasi runtime JSON ketat (`save_to_json` / `load_from_json`)**: Anotasi tipe statis tidak berjalan otomatis saat membaca JSON dari disk. Parse JSON ke tipe `object`, validasi setiap kunci dan tipe secara eksplisit (termasuk menolak `bool` yang menyamar sebagai `int`), serta tulis lewat file sementara di folder yang sama + `Path.replace()` agar penyimpanan ke disk pun atomik.
+
+### 2. Mengapa Pendekatan Ini Bekerja
+
+- **Atomisitas *all-or-nothing* sejati**: Bahkan ketika satu pesanan menyebut SKU yang sama di beberapa baris (mis. `3 + 4 = 7` padahal stok hanya `5`), agregasi `demand_by_sku` pada Fase 1 langsung mendeteksi kekurangan sebelum menyentuh satu pun kuantitas produk.
+- **Bebas kebocoran aliasing**: Karena `Product` bersifat frozen serta `list_products()` dan `list_receipts()` mengembalikan tuple, pemanggil tidak dapat merusak `self._products` atau `self._receipts` dengan memodifikasi koleksi hasil kembalian.
+- **Aman dari jebakan `bool`-adalah-`int` di Python**: Di Python, `issubclass(bool, int)` bernilai `True`. Pemeriksaan `isinstance(value, bool) or not isinstance(value, int)` mencegah JSON rusak seperti `{"quantity": true}` diam-diam berubah menjadi angka `1`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="EX-C04 — Implementasi Referensi (inventory_store.py)"
+  badge="Python 3.12+"
+  expectedOutput={`Blocked over-demand order: Insufficient stock for SKU 'KB-01': requested 7, available 5\nStock unchanged after failed order: 5\nReceipt ORD-100: total=150.0, remaining KB-01 stock=3`}
+  explanation="process_order menggabungkan permintaan per SKU dan memvalidasi seluruh batasan sebelum memutasi satu field pun. load_from_json memvalidasi JSON tak tepercaya bertipe object memakai pemeriksaan runtime ketat tanpa boolean, tanpa Any, dan tanpa cast()."
+>
+```python
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+
+SCHEMA_VERSION: int = 1
+
+
+class InventoryError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class InvalidProductError(InventoryError):
+    pass
+
+
+class DuplicateProductError(InventoryError):
+    pass
+
+
+class UnknownProductError(InventoryError):
+    pass
+
+
+class InvalidOrderError(InventoryError):
+    pass
+
+
+class DuplicateOrderError(InventoryError):
+    pass
+
+
+class InsufficientStockError(InventoryError):
+    def __init__(self, sku: str, requested: int, available: int) -> None:
+        self.sku = sku
+        self.requested = requested
+        self.available = available
+        super().__init__(
+            f"Insufficient stock for SKU '{sku}': requested {requested}, available {available}"
+        )
+
+
+class InventoryStorageError(InventoryError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Product:
+    sku: str
+    name: str
+    unit_price: float
+    quantity: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLine:
+    sku: str
+    quantity: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptLine:
+    sku: str
+    quantity: int
+    unit_price: float
+    line_total: float
+
+
+@dataclass(frozen=True, slots=True)
+class OrderReceipt:
+    order_id: str
+    lines: tuple[ReceiptLine, ...]
+    total_amount: float
+
+
+def _require_non_empty_str(value: object, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise InventoryStorageError(
+            message=f"Field '{field_name}' must be a non-empty string."
+        )
+    return value.strip()
+
+
+def _require_int(value: object, field_name: str, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise InventoryStorageError(
+            message=f"Field '{field_name}' must be an integer >= {minimum}."
+        )
+    return value
+
+
+def _require_non_negative_float(value: object, field_name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise InventoryStorageError(
+            message=f"Field '{field_name}' must be a non-negative finite number."
+        )
+    float_value = float(value)
+    if not math.isfinite(float_value) or float_value < 0.0:
+        raise InventoryStorageError(
+            message=f"Field '{field_name}' must be a non-negative finite number."
+        )
+    return float_value
+
+
+def _validate_product(product: Product) -> Product:
+    clean_sku = product.sku.strip()
+    clean_name = product.name.strip()
+    if not clean_sku:
+        raise InvalidProductError(message="Product SKU must not be empty.")
+    if not clean_name:
+        raise InvalidProductError(message="Product name must not be empty.")
+    if (
+        isinstance(product.unit_price, bool)
+        or not math.isfinite(product.unit_price)
+        or product.unit_price < 0.0
+    ):
+        raise InvalidProductError(
+            message=f"Invalid unit_price for SKU '{clean_sku}': {product.unit_price}."
+        )
+    if isinstance(product.quantity, bool) or product.quantity < 0:
+        raise InvalidProductError(
+            message=f"Invalid quantity for SKU '{clean_sku}': {product.quantity}."
+        )
+    return Product(
+        sku=clean_sku,
+        name=clean_name,
+        unit_price=round(float(product.unit_price), 2),
+        quantity=product.quantity,
+    )
+
+
+class InventoryStore:
+    def __init__(self) -> None:
+        self._products: dict[str, Product] = {}
+        self._receipts: dict[str, OrderReceipt] = {}
+
+    def add_product(self, product: Product) -> None:
+        validated = _validate_product(product=product)
+        if validated.sku in self._products:
+            raise DuplicateProductError(
+                message=f"Product with SKU '{validated.sku}' already exists."
+            )
+        self._products[validated.sku] = validated
+
+    def get_product(self, sku: str) -> Product:
+        clean_sku = sku.strip()
+        product = self._products.get(clean_sku)
+        if product is None:
+            raise UnknownProductError(message=f"Unknown product SKU: '{clean_sku}'.")
+        return product
+
+    def list_products(self) -> tuple[Product, ...]:
+        return tuple(self._products[sku] for sku in sorted(self._products.keys()))
+
+    def list_receipts(self) -> tuple[OrderReceipt, ...]:
+        return tuple(self._receipts.values())
+
+    def restock(self, sku: str, quantity: int) -> Product:
+        if isinstance(quantity, bool) or quantity <= 0:
+            raise InvalidProductError(
+                message=f"Restock quantity must be positive, got {quantity}."
+            )
+        existing = self.get_product(sku=sku)
+        updated = Product(
+            sku=existing.sku,
+            name=existing.name,
+            unit_price=existing.unit_price,
+            quantity=existing.quantity + quantity,
+        )
+        self._products[existing.sku] = updated
+        return updated
+
+    def process_order(
+        self,
+        order_id: str,
+        items: list[OrderLine],
+    ) -> OrderReceipt:
+        # Fase 1: Validasi seluruh syarat sebelum memutasi state apa pun
+        clean_order_id = order_id.strip()
+        if not clean_order_id:
+            raise InvalidOrderError(message="order_id must not be empty.")
+        if clean_order_id in self._receipts:
+            raise DuplicateOrderError(
+                message=f"Order '{clean_order_id}' has already been processed."
+            )
+        if not items:
+            raise InvalidOrderError(
+                message="Order must contain at least one OrderLine."
+            )
+
+        normalized_lines: list[OrderLine] = []
+        demand_by_sku: dict[str, int] = {}
+
+        for line in items:
+            clean_sku = line.sku.strip()
+            if not clean_sku:
+                raise InvalidOrderError(message="OrderLine SKU must not be empty.")
+            if isinstance(line.quantity, bool) or line.quantity <= 0:
+                raise InvalidOrderError(
+                    message=(
+                        f"OrderLine quantity for SKU '{clean_sku}' must be positive, "
+                        f"got {line.quantity}."
+                    )
+                )
+            normalized_lines.append(OrderLine(sku=clean_sku, quantity=line.quantity))
+            demand_by_sku[clean_sku] = demand_by_sku.get(clean_sku, 0) + line.quantity
+
+        for sku, requested_qty in demand_by_sku.items():
+            product = self._products.get(sku)
+            if product is None:
+                raise UnknownProductError(message=f"Unknown product SKU: '{sku}'.")
+            if product.quantity < requested_qty:
+                raise InsufficientStockError(
+                    sku=sku,
+                    requested=requested_qty,
+                    available=product.quantity,
+                )
+
+        # Fase 2: Commit secara atomik (seluruh prasyarat telah terverifikasi)
+        receipt_lines: list[ReceiptLine] = []
+        for line in normalized_lines:
+            product = self._products[line.sku]
+            line_total = round(product.unit_price * line.quantity, 2)
+            receipt_lines.append(
+                ReceiptLine(
+                    sku=line.sku,
+                    quantity=line.quantity,
+                    unit_price=product.unit_price,
+                    line_total=line_total,
+                )
+            )
+
+        for sku, requested_qty in demand_by_sku.items():
+            current = self._products[sku]
+            self._products[sku] = Product(
+                sku=current.sku,
+                name=current.name,
+                unit_price=current.unit_price,
+                quantity=current.quantity - requested_qty,
+            )
+
+        total_amount = round(sum(line.line_total for line in receipt_lines), 2)
+        receipt = OrderReceipt(
+            order_id=clean_order_id,
+            lines=tuple(receipt_lines),
+            total_amount=total_amount,
+        )
+        self._receipts[clean_order_id] = receipt
+        return receipt
+
+    def save_to_json(self, file_path: Path) -> None:
+        payload: dict[str, object] = {
+            "schema_version": SCHEMA_VERSION,
+            "products": [
+                {
+                    "sku": product.sku,
+                    "name": product.name,
+                    "unit_price": product.unit_price,
+                    "quantity": product.quantity,
+                }
+                for product in self.list_products()
+            ],
+            "receipts": [
+                {
+                    "order_id": receipt.order_id,
+                    "total_amount": receipt.total_amount,
+                    "lines": [
+                        {
+                            "sku": line.sku,
+                            "quantity": line.quantity,
+                            "unit_price": line.unit_price,
+                            "line_total": line.line_total,
+                        }
+                        for line in receipt.lines
+                    ],
+                }
+                for receipt in self.list_receipts()
+            ],
+        }
+        try:
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = file_path.with_name(f"{file_path.name}.tmp")
+            temp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            temp_path.replace(file_path)
+        except OSError as exc:
+            raise InventoryStorageError(
+                message=f"Failed to save inventory snapshot to '{file_path}': {exc}"
+            ) from exc
+
+    @classmethod
+    def load_from_json(cls, file_path: Path) -> "InventoryStore":
+        if not file_path.exists():
+            raise InventoryStorageError(
+                message=f"Inventory file does not exist: '{file_path}'."
+            )
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+            raw_data: object = json.loads(raw_text)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise InventoryStorageError(
+                message=f"Failed to read or parse JSON '{file_path}': {exc}"
+            ) from exc
+
+        if not isinstance(raw_data, dict):
+            raise InventoryStorageError(message="Root JSON value must be an object.")
+
+        version = _require_int(
+            value=raw_data.get("schema_version"),
+            field_name="schema_version",
+            minimum=1,
+        )
+        if version != SCHEMA_VERSION:
+            raise InventoryStorageError(
+                message=f"Unsupported schema_version: {version}."
+            )
+
+        raw_products = raw_data.get("products")
+        raw_receipts = raw_data.get("receipts")
+        if not isinstance(raw_products, list) or not isinstance(raw_receipts, list):
+            raise InventoryStorageError(
+                message="Fields 'products' and 'receipts' must be JSON lists."
+            )
+
+        store = cls()
+        for raw_item in raw_products:
+            if not isinstance(raw_item, dict):
+                raise InventoryStorageError(
+                    message="Each product entry must be a JSON object."
+                )
+            product = Product(
+                sku=_require_non_empty_str(
+                    value=raw_item.get("sku"), field_name="product.sku"
+                ),
+                name=_require_non_empty_str(
+                    value=raw_item.get("name"), field_name="product.name"
+                ),
+                unit_price=_require_non_negative_float(
+                    value=raw_item.get("unit_price"), field_name="product.unit_price"
+                ),
+                quantity=_require_int(
+                    value=raw_item.get("quantity"),
+                    field_name="product.quantity",
+                    minimum=0,
+                ),
+            )
+            try:
+                store.add_product(product=product)
+            except InventoryError as exc:
+                raise InventoryStorageError(message=str(exc)) from exc
+
+        for raw_receipt in raw_receipts:
+            if not isinstance(raw_receipt, dict):
+                raise InventoryStorageError(
+                    message="Each receipt entry must be a JSON object."
+                )
+            order_id = _require_non_empty_str(
+                value=raw_receipt.get("order_id"), field_name="receipt.order_id"
+            )
+            if order_id in store._receipts:
+                raise InventoryStorageError(
+                    message=f"Duplicate order_id '{order_id}' in snapshot."
+                )
+            raw_lines = raw_receipt.get("lines")
+            if not isinstance(raw_lines, list) or not raw_lines:
+                raise InventoryStorageError(
+                    message=f"Receipt '{order_id}' must contain a non-empty lines list."
+                )
+
+            parsed_lines: list[ReceiptLine] = []
+            for raw_line in raw_lines:
+                if not isinstance(raw_line, dict):
+                    raise InventoryStorageError(
+                        message="Each receipt line must be a JSON object."
+                    )
+                parsed_lines.append(
+                    ReceiptLine(
+                        sku=_require_non_empty_str(
+                            value=raw_line.get("sku"), field_name="line.sku"
+                        ),
+                        quantity=_require_int(
+                            value=raw_line.get("quantity"),
+                            field_name="line.quantity",
+                            minimum=1,
+                        ),
+                        unit_price=_require_non_negative_float(
+                            value=raw_line.get("unit_price"),
+                            field_name="line.unit_price",
+                        ),
+                        line_total=_require_non_negative_float(
+                            value=raw_line.get("line_total"),
+                            field_name="line.line_total",
+                        ),
+                    )
+                )
+
+            total_amount = _require_non_negative_float(
+                value=raw_receipt.get("total_amount"),
+                field_name="receipt.total_amount",
+            )
+            store._receipts[order_id] = OrderReceipt(
+                order_id=order_id,
+                lines=tuple(parsed_lines),
+                total_amount=round(total_amount, 2),
+            )
+
+        return store
+
+
+# Demonstrasi memverifikasi rollback atomik saat permintaan SKU duplikat melampaui stok
+store = InventoryStore()
+store.add_product(
+    product=Product(sku="KB-01", name="Mechanical Keyboard", unit_price=75.0, quantity=5)
+)
+
+try:
+    store.process_order(
+        order_id="ORD-FAIL",
+        items=[
+            OrderLine(sku="KB-01", quantity=3),
+            OrderLine(sku="KB-01", quantity=4),
+        ],
+    )
+except InsufficientStockError as error:
+    print(f"Blocked over-demand order: {error}")
+
+print(f"Stock unchanged after failed order: {store.get_product(sku='KB-01').quantity}")
+
+receipt = store.process_order(
+    order_id="ORD-100",
+    items=[OrderLine(sku="KB-01", quantity=2)],
+)
+print(
+    f"Receipt {receipt.order_id}: total={receipt.total_amount}, "
+    f"remaining KB-01 stock={store.get_product(sku='KB-01').quantity}"
+)
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas waktu**:
+  - `add_product`, `get_product`, `restock`: rata-rata `O(1)` pencarian dictionary.
+  - `process_order`: `O(L)` dengan `L` adalah jumlah entri `OrderLine` pada pesanan.
+  - `list_products`: `O(P log P)` karena pengurutan berdasarkan SKU.
+  - `save_to_json` / `load_from_json`: `O(P log P + R_total)` dengan `P` jumlah produk dan `R_total` jumlah seluruh baris kuitansi tersimpan.
+- **Kompleksitas ruang**: `O(P + R_total)` untuk penyimpanan di memori, ditambah `O(L)` dictionary permintaan sementara per pesanan.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Rollback berbasis snapshot (`copy.deepcopy`)**: Menyalin `self._products` sebelum mutasi lalu mengembalikannya jika terjadi exception. Berfungsi, tetapi memboroskan waktu dan memori `O(P)` pada setiap pesanan meskipun pesanan hanya berisi 2 baris.
+- **Menyimpan harga dalam satuan terkecil integer (sen/rupiah utuh)**: Memakai `unit_price_cents: int` menghindari pembulatan *floating-point* sepenuhnya dan sangat umum dipakai pada sistem keuangan produksi.
+- **Buku besar berbasis event (*event sourcing*)**: Menyimpan daftar event immutable yang hanya bertambah (`ProductAdded`, `Restocked`, `OrderPlaced`) lalu menghitung stok dengan memutar ulang event—sangat kuat untuk audit, meski lebih berat dari kebutuhan Fase 01.
+
+### 6. Mengapa Beberapa Pendekatan Kurang Cocok
+
+- **Mengurangi stok di dalam loop validasi**: Sumber bug mutasi parsial klasik. Jika baris 1 berhasil lalu baris 2 melempar `InsufficientStockError`, data inventaris rusak permanen.
+- **Memeriksa setiap `OrderLine` secara terpisah tanpa menggabungkan SKU duplikat**: Jika stok `5` dan pesanan meminta `3` dan `4` untuk SKU yang sama, keduanya lolos syarat `<= 5` secara individual, lalu Fase 2 menghasilkan stok negatif (`-2`)!
+- **Membuka `self.products` sebagai dictionary publik yang mutable**: Memungkinkan pemanggil menulis `store.products["KB-01"] = ...` sehingga melewati seluruh aturan validasi.
+- **Memakai `pickle` alih-alih JSON untuk persistensi**: `pickle` dapat mengeksekusi kode sembarangan saat memuat file tidak tepercaya dan rentan rusak bila lokasi modul kelas berubah. JSON tervalidasi jauh lebih transparan, portabel, dan aman.

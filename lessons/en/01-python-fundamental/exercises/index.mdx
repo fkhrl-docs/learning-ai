@@ -1,0 +1,77 @@
+---
+title: Phase 01 — Exercise Track Overview
+description: Progressive Python 3.12+ practice exercises organized across Basic, Intermediate, and Challenge tiers with clear acceptance criteria and separated editorial solutions.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  estimatedTime="6–10 hours total (across all tiers)"
+  prerequisites={[
+    'Local Python 3.12+ practice workspace initialized with uv',
+    'Completed the corresponding core modules listed in each exercise',
+  ]}
+  items={[
+    'Translate written specifications and edge cases into clean, typed Python 3.12+ functions and classes.',
+    'Practice defensive input validation, structured data transformations, and safe file I/O with pathlib.',
+    'Verify your work against explicit acceptance criteria before consulting editorial reference solutions.',
+    'Compare multiple problem-solving strategies and evaluate time, space, and readability trade-offs.',
+  ]}
+/>
+
+## How the Exercise System Works
+
+Reading lessons builds familiarity, but solving problems from a specification builds true programming fluency. Each tier in this exercise track targets a clear stage of Phase 01:
+
+```mermaid
+flowchart LR
+    B["Basic (EX-B01 to EX-B05)<br/>Modules 01–04"] --> I["Intermediate (EX-I01 to EX-I05)<br/>Modules 03–10"]
+    I --> C["Challenge<br/>Cross-Module Synthesis"]
+    B -. "After attempting" .-> EB["Editorial: Basic Solutions"]
+    I -. "After attempting" .-> EI["Editorial: Intermediate Solutions"]
+    C -. "After attempting" .-> EC["Editorial: Challenge Solutions"]
+```
+
+| Tier | Exercise IDs | Core Focus | Recommended After |
+| --- | --- | --- | --- |
+| **[Basic Exercises](/learning-ai/01-python-fundamental/exercises/basic/)** | `EX-B01` – `EX-B05` | Syntax, variables, conditionals, loops, simple collections, basic typed functions, straightforward I/O | Modules 01 – 04 |
+| **[Intermediate Exercises](/learning-ai/01-python-fundamental/exercises/intermediate/)** | `EX-I01` – `EX-I05` | Nested data structures, string parsing, CSV/JSON file processing (`pathlib`), error handling, OOP (`@dataclass`), module organization, type annotations | Modules 05 – 10 |
+| **[Challenge Exercises](/learning-ai/01-python-fundamental/exercises/challenge/)** | `EX-C01`+ | Multi-concept synthesis requiring careful decomposition and testing | Modules 01 – 12 |
+
+## Recommended Workflow for Every Exercise
+
+<Callout variant="tip" title="Solve First in Your Personal uv Practice Folder">
+  Create a personal practice folder outside this curriculum repository (for example, `~/python-practice/phase01-exercises`) with `uv init`. Write your solution there, test edge cases manually or with `pytest`, check formatting with `uv run ruff check .`, and verify types with `uv run pyright`.
+</Callout>
+
+1. **Read the entire specification carefully** — pay special attention to **Constraints** and **Expected Behavior & Edge Cases**.
+2. **Design function signatures first** — decide explicit parameter types and return types before writing the body.
+3. **Follow Phase 01 code standards**:
+   - Annotate every user-defined function and method (parameters and return type).
+   - Call user-defined functions, methods, and classes using explicit keyword arguments (for example, `audit_password(password="Secure#2026")`).
+   - Use `pathlib.Path` instead of hardcoded string paths when working with files.
+4. **Use Hints progressively** — only open hints if you are genuinely stuck after trying on your own.
+5. **Compare against the Editorial Solution** — once your solution satisfies every acceptance criterion, review the matching entry in the separated Editorial section to compare design trade-offs, complexity, and alternative approaches.
+
+<Callout variant="note" title="Where Are the Solutions?">
+  Solutions are intentionally omitted from the exercise pages so you can practice genuine problem solving. When you are ready to compare your work, visit the separated Editorial section:
+  - [Basic Exercise Solutions (`EX-B01` – `EX-B05`)](/learning-ai/01-python-fundamental/editorial/exercises/basic-solutions/)
+  - [Intermediate Exercise Solutions (`EX-I01` – `EX-I05`)](/learning-ai/01-python-fundamental/editorial/exercises/intermediate-solutions/)
+  - [Challenge Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/challenge-solutions/)
+</Callout>
+
+## Exercise Track Checklist
+
+<CompletionChecklist
+  client:visible
+  title="Exercise Track Progress"
+  items={[
+    'Completed EX-B01 through EX-B05 and verified every listed edge case.',
+    'Reviewed Basic Editorial Solutions to compare complexity and alternative designs.',
+    'Completed EX-I01 through EX-I05 using pathlib, dataclasses, custom exceptions, and clean modules.',
+    'Verified all personal solutions with uv run ruff check . and uv run pyright.',
+    'Reviewed Intermediate Editorial Solutions and documented key takeaways.',
+  ]}
+/>

@@ -1,0 +1,379 @@
+---
+title: Intermediate Exercises (EX-I01 – EX-I05)
+description: Five intermediate Python 3.12+ exercises covering nested data structures, string parsing, CSV/JSON file processing with pathlib, error handling, OOP with dataclasses, module organization, and type annotations.
+---
+
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+
+These five exercises integrate **Modules 03 through 10** (nested collections, functions, OOP and dataclasses, exception handling, `pathlib` + CSV/JSON file I/O, module organization, and static typing). Each exercise mimics a real-world engineering task scaled cleanly for Phase 01.
+
+<Callout variant="note" title="Standards & Editorial Solutions">
+  Implement each exercise inside your personal `uv` practice workspace. Every user-defined function, method, and dataclass must be strictly typed (no `Any` or `# type: ignore`), every call to your own functions/methods/classes must use explicit keyword arguments, and file paths must use `pathlib.Path` rather than hardcoded absolute paths. Solutions are intentionally separated—review them after attempting each problem in [Editorial: Intermediate Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/intermediate-solutions/).
+</Callout>
+
+---
+
+## EX-I01 — Nested Classroom Gradebook Aggregator
+
+<ExerciseCard
+  id="EX-I01"
+  title="Nested Classroom Gradebook Aggregator"
+  difficulty="intermediate"
+  prerequisites={[
+    'Module 03 — Python Data Structures',
+    'Module 04 — Functions',
+    'Module 06 — Error Handling and Debugging',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Traverse and aggregate multi-level nested dictionaries without mutating input data.',
+    'Model structured return shapes cleanly with TypedDict and union types (float | None).',
+    'Decompose validation, student scoring, and cohort aggregation into testable pure functions.',
+  ]}
+  acceptanceCriteria={[
+    'compute_student_average(scores=...) returns None for an empty list and raises ValueError if any score is outside 0.0 to 100.0.',
+    'summarize_gradebook(gradebook=...) returns a strongly typed GradebookReport TypedDict containing per-cohort summaries and overall top performer.',
+    'Students with empty score lists are excluded from cohort averages and top-student rankings without causing ZeroDivisionError.',
+    'Ties for top student (within a cohort or overall) are broken deterministically by alphabetical name.',
+    'Students whose average is strictly below 60.0 appear in needs_review sorted alphabetically; input data is never mutated.',
+  ]}
+  hints={[
+    'Define two TypedDict classes (CohortSummary and GradebookReport) so Pyright can verify every dictionary key statically.',
+    'Write a dedicated helper compute_student_average(scores: list[float]) -> float | None and call it with explicit keyword arguments from summarize_gradebook().',
+    'To pick the top performer with alphabetical tie-breaking, sort scored students by key=lambda item: (-item[1], item[0]) and take index 0.',
+  ]}
+>
+  **Problem Description**
+
+  An education platform stores exam results in a 3-level nested structure mapping `cohort_name -> student_name -> list[float]`. Build two typed functions backed by `TypedDict` return models:
+  1. `compute_student_average(scores: list[float]) -> float | None` validates every score and returns the rounded 2-decimal average (or `None` when `scores` is empty).
+  2. `summarize_gradebook(gradebook: dict[str, dict[str, list[float]]]) -> GradebookReport` computes per-cohort statistics and identifies the overall top performer across all cohorts.
+
+  **Input Description**
+
+  - `gradebook`: `dict[str, dict[str, list[float]]]` mapping each cohort name to a dictionary of student names and their list of numeric exam scores.
+
+  **Output Description**
+
+  Return a `GradebookReport` `TypedDict` with:
+  - `"cohorts"`: `dict[str, CohortSummary]` where each `CohortSummary` has:
+    - `"graded_count"`: `int` (number of students with at least one score)
+    - `"cohort_average"`: `float | None` (mean of graded students' averages, rounded to 2 decimals, or `None` if no graded students)
+    - `"top_student"`: `str | None` (highest-average student in that cohort; alphabetical tie-break; `None` if none graded)
+    - `"needs_review"`: `list[str]` (alphabetically sorted students whose average is `< 60.0`)
+  - `"overall_top_student"`: `tuple[str, str, float] | None` containing `(cohort_name, student_name, average)` for the highest average across all cohorts (tie-break alphabetically by `student_name`, then `cohort_name`), or `None` if no student has scores.
+
+  **Constraints**
+
+  - Every score must satisfy `0.0 <= score <= 100.0`; raise `ValueError` otherwise.
+  - Do not mutate `gradebook` or any nested dictionaries/lists inside it.
+  - Use explicit `TypedDict` annotations; avoid `Any`.
+
+  **Expected Behavior & Edge Cases**
+
+  - `gradebook = {}` → `{"cohorts": {}, "overall_top_student": None}`.
+  - A cohort containing `{}` or students with `[]` scores → `graded_count = 0`, `cohort_average = None`, `top_student = None`, `needs_review = []`.
+  - A student with scores `[59.5, 60.0]` has average `59.75` (`< 60.0`) and appears in `needs_review`.
+  - A score of `105.0` or `-1.0` raises `ValueError` immediately.
+  - Two students both averaging `92.5` → `"Alya"` wins the tie over `"Budi"`.
+</ExerciseCard>
+
+---
+
+## EX-I02 — Structured Application Log Parser & Incident Extractor
+
+<ExerciseCard
+  id="EX-I02"
+  title="Structured Application Log Parser & Incident Extractor"
+  difficulty="intermediate"
+  prerequisites={[
+    'Module 03 — Python Data Structures',
+    'Module 05 — Object-Oriented Programming',
+    'Module 06 — Error Handling and Debugging',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Parse delimited text lines safely when payload messages themselves contain the delimiter.',
+    'Define custom domain exceptions and frozen slotted dataclasses for parsed records.',
+    'Implement resilient batch processing that isolates malformed lines instead of crashing.',
+  ]}
+  acceptanceCriteria={[
+    'LogFormatError is a custom exception subclassing ValueError that records line_number and reason.',
+    'LogEntry and LogAnalysis are @dataclass(frozen=True, slots=True) with explicit Literal severity typing.',
+    'parse_log_line(line_number=..., raw_line=...) preserves "|" characters inside the message field using maxsplit=3.',
+    'analyze_logs(lines=...) skips blank lines, parses valid lines, records malformed lines as (line_number, reason), and counts ERROR/CRITICAL events per service.',
+    'Invalid timestamps (verified with datetime.strptime) or unsupported log levels raise LogFormatError.',
+  ]}
+  hints={[
+    'Use raw_line.split("|", maxsplit=3) so extra pipes inside the message stay intact.',
+    'Validate the timestamp string using datetime.strptime(timestamp_text, "%Y-%m-%d %H:%M:%S") inside a try/except ValueError block.',
+    'Define LogLevel = Literal["INFO", "WARNING", "ERROR", "CRITICAL"] and narrow the parsed string safely against a valid set or explicit branches.',
+  ]}
+>
+  **Problem Description**
+
+  Microservices emit line-oriented logs in the format:
+  `YYYY-MM-DD HH:MM:SS | LEVEL | service_name | message`
+
+  Build a resilient parser and incident summarizer with:
+  1. Custom exception `LogFormatError(ValueError)`
+  2. `@dataclass(frozen=True, slots=True)` models `LogEntry` and `LogAnalysis`
+  3. `parse_log_line(line_number: int, raw_line: str) -> LogEntry`
+  4. `analyze_logs(lines: list[str]) -> LogAnalysis`
+
+  **Input Description**
+
+  - `lines`: a `list[str]` representing raw lines read from a log stream (1-based line numbers correspond to `enumerate(lines, start=1)`).
+
+  **Output Description**
+
+  - `parse_log_line` returns a `LogEntry(line_number, timestamp, level, service, message)` where `level` has type `Literal["INFO", "WARNING", "ERROR", "CRITICAL"]`.
+  - `analyze_logs` returns a `LogAnalysis` dataclass containing:
+    - `entries`: `tuple[LogEntry, ...]` of all valid entries in original order
+    - `malformed`: `tuple[tuple[int, str], ...]` of `(line_number, error_reason)` for every invalid non-blank line
+    - `level_counts`: `dict[str, int]` counting occurrences of each valid level present
+    - `incidents_by_service`: `dict[str, int]` counting `"ERROR"` and `"CRITICAL"` entries per `service`
+
+  **Constraints**
+
+  - Blank or whitespace-only lines must be ignored silently (not recorded as malformed).
+  - Timestamp must match `"%Y-%m-%d %H:%M:%S"` strictly (for example, month `13` is invalid).
+  - `service` and `message` must be non-empty after `.strip()`.
+  - Messages may legally contain `"|"` characters (for example, `"Retry failed | attempt=3"`).
+
+  **Expected Behavior & Edge Cases**
+
+  - `"2026-03-10 08:15:00 | ERROR | auth-api | Token expired | user=42"` parses cleanly with `message == "Token expired | user=42"`.
+  - `"2026-02-30 12:00:00 | INFO | billing | OK"` fails timestamp validation and lands in `malformed`.
+  - `"2026-03-10 09:00:00 | DEBUG | auth-api | Trace"` fails level validation and lands in `malformed`.
+  - `lines = []` or `lines = ["", "   "]` returns empty tuples and empty dictionaries without error.
+</ExerciseCard>
+
+---
+
+## EX-I03 — CSV Sales Ledger Validator & JSON Summary Exporter
+
+<ExerciseCard
+  id="EX-I03"
+  title="CSV Sales Ledger Validator & JSON Summary Exporter"
+  difficulty="intermediate"
+  prerequisites={[
+    'Module 05 — Object-Oriented Programming',
+    'Module 06 — Error Handling and Debugging',
+    'Module 07 — File Processing',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Read UTF-8 CSV files safely using pathlib.Path, context managers, and csv.DictReader.',
+    'Validate untrusted row data, isolate malformed records, and aggregate clean metrics.',
+    'Write deterministic, UTF-8 formatted JSON reports while ensuring parent directories exist.',
+  ]}
+  acceptanceCriteria={[
+    'Uses pathlib.Path exclusively for input and output paths with UTF-8 encoding and no hardcoded absolute paths.',
+    'Missing CSV file raises FileNotFoundError; missing required CSV headers raise ValueError.',
+    'Only "completed" orders contribute to revenue_by_category and total_revenue; "cancelled" and "refunded" orders are tracked in status_counts.',
+    'Rows with non-numeric unit_price, non-integer quantity, negative values, blank category, or unknown status are collected in invalid_rows with row numbers rather than crashing.',
+    'export_sales_report(summary=..., output_path=...) creates missing parent folders via mkdir(parents=True, exist_ok=True) and writes valid pretty-printed JSON.',
+  ]}
+  hints={[
+    'Open files with csv_path.open(mode="r", encoding="utf-8", newline="") and wrap with csv.DictReader.',
+    'Check required_columns = {"order_id", "category", "unit_price", "quantity", "status"} against set(reader.fieldnames or []).',
+    'Use enumerate(reader, start=2) so reported row numbers match spreadsheet line numbers (row 1 is the header).',
+  ]}
+>
+  **Problem Description**
+
+  An e-commerce team receives daily UTF-8 CSV exports that occasionally contain dirty rows. Build a two-step file processing pipeline:
+  1. `load_and_validate_sales(csv_path: Path) -> SalesSummary` reads and validates a CSV ledger and aggregates completed revenue by category.
+  2. `export_sales_report(summary: SalesSummary, output_path: Path) -> Path` serializes the summary dataclass to a formatted UTF-8 JSON file and returns `output_path`.
+
+  **Input Description**
+
+  - `csv_path`: a `pathlib.Path` pointing to a UTF-8 CSV file with required header columns:
+    `order_id,category,unit_price,quantity,status`
+  - `output_path`: a `pathlib.Path` for the destination JSON report (for example, `Path("reports/daily_summary.json")`).
+
+  **Output Description**
+
+  - `SalesSummary` (`@dataclass(frozen=True, slots=True)`) containing:
+    - `valid_rows`: `int`
+    - `invalid_rows`: `tuple[tuple[int, str], ...]` (1-based CSV file row number and reason)
+    - `status_counts`: `dict[str, int]` (counts for `"completed"`, `"cancelled"`, `"refunded"`)
+    - `revenue_by_category`: `dict[str, float]` (sorted alphabetically by category, values rounded to 2 decimals)
+    - `total_revenue`: `float` (rounded to 2 decimals)
+  - JSON file written with `indent=2`, `ensure_ascii=False`, and trailing newline.
+
+  **Constraints**
+
+  - Valid statuses (case-insensitive after stripping): `"completed"`, `"cancelled"`, `"refunded"`.
+  - Valid `unit_price` must parse as `float` and be `>= 0.0`.
+  - Valid `quantity` must parse as `int` and be `>= 1`.
+  - `order_id` and `category` must be non-empty after stripping.
+  - Never leave file handles open; always use `with` context managers.
+
+  **Expected Behavior & Edge Cases**
+
+  - Non-existent `csv_path` → raises `FileNotFoundError` with a clear message including the path.
+  - Header-only CSV (zero data rows) → succeeds with `valid_rows = 0`, `invalid_rows = ()`, `total_revenue = 0.0`.
+  - CSV missing the `"status"` column → raises `ValueError`.
+  - Row 4 has `unit_price = "N/A"` → recorded as `(4, "...")` in `invalid_rows`, while valid rows 2, 3, and 5 still process cleanly.
+  - Non-ASCII category like `"Café & Tea"` is preserved cleanly in JSON (`ensure_ascii=False`).
+</ExerciseCard>
+
+---
+
+## EX-I04 — Library Inventory & Member Loan Domain Model
+
+<ExerciseCard
+  id="EX-I04"
+  title="Library Inventory & Member Loan Domain Model"
+  difficulty="intermediate"
+  prerequisites={[
+    'Module 05 — Object-Oriented Programming',
+    'Module 06 — Error Handling and Debugging',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Distinguish immutable value objects (@dataclass(frozen=True, slots=True)) from stateful manager classes.',
+    'Enforce domain invariants in __post_init__ and protect internal state through encapsulation.',
+    'Design a focused hierarchy of custom domain exceptions for predictable error handling.',
+  ]}
+  acceptanceCriteria={[
+    'Book and LoanRecord are @dataclass(frozen=True, slots=True) with validation in __post_init__.',
+    'Custom exceptions LibraryError, DuplicateBookError, BookNotFoundError, BookUnavailableError, DuplicateLoanError, and LoanNotFoundError form a clean hierarchy.',
+    'LibraryCatalog tracks books and active member loans privately so callers cannot corrupt inventory counts directly.',
+    'A member cannot hold two simultaneous loans of the same ISBN, and available copies can never drop below 0 or exceed total_copies.',
+    'list_member_loans(member_id=...) returns a sorted list[Book] ordered by title then ISBN without exposing mutable internal references.',
+  ]}
+  hints={[
+    'Store books in self._books: dict[str, Book] and active borrowers per ISBN in self._loans_by_isbn: dict[str, set[str]].',
+    'available_copies(isbn=...) becomes a clean O(1) calculation: book.total_copies - len(self._loans_by_isbn[isbn]).',
+    'Validate empty strings and total_copies < 1 inside Book.__post_init__() so an invalid Book can never be constructed.',
+  ]}
+>
+  **Problem Description**
+
+  Model a small community library catalog using clean Python OOP:
+  - Base exception `LibraryError(Exception)` and specialized subclasses: `DuplicateBookError`, `BookNotFoundError`, `BookUnavailableError`, `DuplicateLoanError`, and `LoanNotFoundError`.
+  - Immutable value objects:
+    - `Book(isbn: str, title: str, author: str, total_copies: int)`
+    - `LoanRecord(isbn: str, member_id: str)`
+  - Stateful service/aggregate class `LibraryCatalog` exposing:
+    - `register_book(self, book: Book) -> None`
+    - `available_copies(self, isbn: str) -> int`
+    - `checkout_book(self, isbn: str, member_id: str) -> LoanRecord`
+    - `return_book(self, isbn: str, member_id: str) -> None`
+    - `list_member_loans(self, member_id: str) -> list[Book]`
+
+  **Input Description**
+
+  - `Book` fields (`isbn`, `title`, `author`, `total_copies`) and catalog operations taking `isbn: str` and `member_id: str`.
+
+  **Output Description**
+
+  - `available_copies` returns the non-negative `int` count of copies currently on the shelf.
+  - `checkout_book` records the loan and returns a frozen `LoanRecord`.
+  - `list_member_loans` returns a fresh `list[Book]` sorted alphabetically by `(book.title, book.isbn)`.
+
+  **Constraints**
+
+  - `Book` requires non-empty `isbn`, `title`, and `author` (after `.strip()`) and `total_copies >= 1`; invalid values raise `ValueError`.
+  - `LoanRecord` requires non-empty `isbn` and `member_id`; invalid values raise `ValueError`.
+  - `register_book` raises `DuplicateBookError` if `book.isbn` is already registered.
+  - Operations on an unregistered ISBN raise `BookNotFoundError`.
+  - `checkout_book` raises `DuplicateLoanError` if `member_id` already holds that ISBN, or `BookUnavailableError` if `available_copies == 0`.
+  - `return_book` raises `LoanNotFoundError` if `member_id` does not currently hold that ISBN.
+
+  **Expected Behavior & Edge Cases**
+
+  - Registering a book with `total_copies=1`: Member A checks it out (`available_copies` becomes `0`); Member B attempting checkout receives `BookUnavailableError`; Member A attempting a second checkout of the same ISBN receives `DuplicateLoanError`.
+  - After Member A returns the book, `available_copies` returns to `1` and Member B can check it out.
+  - Returning the same book a second time raises `LoanNotFoundError` (inventory never exceeds `total_copies`).
+  - Calling `list_member_loans(member_id="M-999")` for a member with no loans returns `[]`.
+</ExerciseCard>
+
+---
+
+## EX-I05 — Multi-Module Expense Tracker Package Design & Pipeline
+
+<ExerciseCard
+  id="EX-I05"
+  title="Multi-Module Expense Tracker Package Design & Pipeline"
+  difficulty="intermediate"
+  prerequisites={[
+    'Module 05 — Object-Oriented Programming',
+    'Module 06 — Error Handling and Debugging',
+    'Module 07 — File Processing',
+    'Module 08 — Modules and Packages',
+    'Module 09 — Python Project Structure',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Separate domain models, JSON storage, pure analytics, and CLI orchestration into distinct modules.',
+    'Enforce a one-way dependency graph with zero circular imports.',
+    'Combine dataclasses, pathlib, custom exceptions, and an if __name__ == "__main__": entry point.',
+  ]}
+  acceptanceCriteria={[
+    'Package expense_tracker/ separates responsibilities cleanly into __init__.py, models.py, storage.py, analytics.py, and cli.py.',
+    'analytics.py imports only from models.py and contains zero filesystem or print() calls.',
+    'storage.py returns [] when the JSON file does not exist yet and raises StorageError on corrupted JSON or invalid schemas.',
+    'Expense validates positive amount (> 0.0), non-empty category/expense_id, and ISO date YYYY-MM-DD in __post_init__.',
+    'cli.py exposes run_monthly_report(data_path=..., year_month=...) and guards direct execution with if __name__ == "__main__":.',
+  ]}
+  hints={[
+    'Draw the import graph before writing code: cli -> (storage, analytics) -> models. Never let models import storage or analytics.',
+    'Validate YYYY-MM-DD dates with datetime.date.fromisoformat(self.date_iso) inside Expense.__post_init__().',
+    'Validate year_month ("YYYY-MM") by checking len == 7, year_month[4] == "-", and verifying date.fromisoformat(f"{year_month}-01").',
+  ]}
+>
+  **Problem Description**
+
+  Design and implement a 4-module Python package named `expense_tracker` (inside your personal `uv` practice folder) that loads personal expenses from JSON, filters by month, aggregates totals per category, and formats a monthly summary report:
+
+  ```text
+  expense_tracker/
+      __init__.py
+      models.py      # Expense dataclass + ExpenseValidationError
+      storage.py     # JSON load/save with pathlib + StorageError
+      analytics.py   # Pure filtering & category aggregation
+      cli.py         # Report formatting + __main__ entry point
+  ```
+
+  **Input Description**
+
+  - `data_path`: a `pathlib.Path` pointing to a JSON file storing a list of expense objects (`[{"expense_id": "...", "date_iso": "YYYY-MM-DD", "category": "...", "amount": 45.5, "note": "..."}]`).
+  - `year_month`: a `str` formatted as `"YYYY-MM"` (for example, `"2026-04"`).
+
+  **Output Description**
+
+  - `models.py`: `Expense` (`@dataclass(frozen=True, slots=True)`) and `ExpenseValidationError(ValueError)`.
+  - `storage.py`: `StorageError(Exception)`, `load_expenses(file_path: Path) -> list[Expense]`, and `save_expenses(expenses: list[Expense], file_path: Path) -> None`.
+  - `analytics.py`: `filter_by_month(expenses: list[Expense], year_month: str) -> list[Expense]` and `summarize_by_category(expenses: list[Expense]) -> dict[str, float]` (sorted alphabetically, values rounded to 2 decimals).
+  - `cli.py`: `run_monthly_report(data_path: Path, year_month: str) -> str` returning a formatted multi-line report (or a clear `"No expenses recorded for YYYY-MM."` message when empty).
+
+  **Constraints**
+
+  - Strict one-way imports:
+    - `models.py`: standard library only
+    - `analytics.py`: imports only `models` (+ stdlib)
+    - `storage.py`: imports only `models` (+ stdlib)
+    - `cli.py`: orchestrates `storage` and `analytics`
+  - Reject `amount <= 0.0`, invalid ISO dates (e.g., `"2026-02-30"`), or blank `category` / `expense_id` with `ExpenseValidationError`.
+  - Reject invalid `year_month` values (e.g., `"2026-13"` or `"2026/04"`) with `ValueError`.
+  - Wrap `json.JSONDecodeError`, non-list JSON roots, or missing/invalid fields inside `StorageError`.
+
+  **Expected Behavior & Edge Cases**
+
+  - First run when `data_path` does not exist → `load_expenses(file_path=data_path)` returns `[]` and `run_monthly_report` outputs `"No expenses recorded for 2026-04."`.
+  - Corrupted JSON file (e.g., `"{bad json"`) → `load_expenses` raises `StorageError` (preserving root cause with `raise StorageError(...) from exc`).
+  - Expense with `amount = 0.0` or `-10.0` → raises `ExpenseValidationError`.
+  - Category casing/whitespace normalization (e.g., `" Food "` and `"food"`): preserve or normalize consistently by trimming and lowercasing category in `summarize_by_category` so `"Food"` and `"food"` aggregate cleanly under `"food"`.
+  - Importing `expense_tracker.cli` must NOT trigger file I/O or `print()` automatically; only running `python -m expense_tracker.cli` executes the `__main__` block.
+</ExerciseCard>
+
+---
+
+## Ready to Compare Your Solutions?
+
+Once you have built and verified your implementations for `EX-I01` through `EX-I05` with `ruff` and `pyright`, compare your architecture, exception handling, and trade-offs against [Editorial: Intermediate Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/intermediate-solutions/).

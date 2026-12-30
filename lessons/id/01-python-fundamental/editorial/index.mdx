@@ -1,0 +1,56 @@
+---
+title: Editorial — Solusi Referensi & Kunci Jawaban Kuis
+description: Solusi referensi instruktur untuk latihan Fase 01 serta kunci jawaban kuis lengkap dengan penjelasan, analisis kompleksitas, dan perbandingan desain.
+---
+
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="mistake" title="Jangan Membuka Solusi Terlalu Cepat" lang="id">
+  Bagian ini berisi **solusi referensi instruktur** dan **kunci jawaban kuis** lengkap untuk Fase 01. Membuka solusi sebelum benar-benar mencoba memecahkan masalah sendiri menghilangkan proses berpikir yang justru membangun kemampuan pemrograman. Kerjakan latihan di folder latihan `uv` pribadimu, uji kasus-kasus tepi (*edge cases*), dan gunakan petunjuk tersembunyi (*hints*) terlebih dahulu.
+</Callout>
+
+## Apa Isi Bagian Editorial
+
+Bagian Editorial sengaja dipisahkan dari halaman latihan dan kuis agar kamu bisa berlatih secara mandiri tanpa tidak sengaja melihat jawaban saat membaca soal.
+
+Setiap dokumen editorial dirancang melampaui sekadar "kode yang bisa jalan." Setiap solusi latihan membahas:
+
+1. **Pendekatan yang dimaksud (*intended approach*)** — cara memecah masalah sebelum mulai menulis kode.
+2. **Mengapa pendekatan tersebut bekerja** — invarian, jaminan struktur data, dan batasan error di balik desainnya.
+3. **Implementasi Python 3.12+ bertipe langkah demi langkah** — mematuhi seluruh standar Fase 01 (anotasi tipe eksplisit dan *explicit keyword arguments*).
+4. **Kompleksitas waktu dan ruang** — analisis Big-O praktis agar kamu memahami skala kinerja solusi.
+5. **Pendekatan alternatif yang umum** — variasi valid yang mungkin juga kamu tulis.
+6. **Mengapa beberapa pendekatan kurang cocok** — bug halus, jebakan mutasi/aliasing, atau masalah pemeliharaan yang perlu dihindari.
+
+## Daftar Panduan Editorial
+
+| Sumber | Cakupan | Tautan |
+| --- | --- | --- |
+| **Solusi Latihan Dasar** | Sintaks, alur kontrol, koleksi dasar, fungsi sederhana, dan I/O fundamental | [Buka Solusi Dasar](/learning-ai/id/01-python-fundamental/editorial/exercises/basic-solutions/) |
+| **Solusi Latihan Menengah** | Struktur data bersarang, pemrosesan string & file, OOP, penanganan error, modul, dan typing | [Buka Solusi Menengah](/learning-ai/id/01-python-fundamental/editorial/exercises/intermediate-solutions/) |
+| **Solusi Latihan Tantangan** | Masalah integratif lintas konsep (`EX-C01` hingga `EX-C04`) | [Buka Solusi Tantangan](/learning-ai/id/01-python-fundamental/editorial/exercises/challenge-solutions/) |
+| **Kunci Jawaban Kuis** | Kunci jawaban lengkap beserta pembahasan konseptual kuis Fase 01 | [Buka Kunci Jawaban Kuis](/learning-ai/id/01-python-fundamental/editorial/quizzes/answer-key/) |
+
+## Cara Meninjau Solusi Seperti Seorang Engineer
+
+<Callout variant="tip" title="Bandingkan Keputusan Desain, Bukan Hanya Output" lang="id">
+  Solusimu tidak harus sama baris demi baris dengan referensi untuk dianggap benar. Saat membandingkan kodemu dengan solusi editorial, tanyakan: *Apakah seluruh edge case sudah tertangani? Apakah logika murni sudah dipisahkan dari I/O file? Apakah struktur data dipilih secara sadar? Apakah kode lolos `uv run ruff check .`, `uv run pyright`, dan `uv run pytest`?*
+</Callout>
+
+1. **Selesaikan percobaanmu sendiri terlebih dahulu** — bahkan draf yang belum sempurna atau masih lambat memberimu konteks nyata saat membaca editorial.
+2. **Jalankan pengujian *edge case* buatanmu** — periksa input kosong, data rusak, batas nilai, dan jalur error sebelum membuka referensi.
+3. **Audit anotasi tipe dan keterbacaan** — pastikan setiap fungsi dan method buatan sendiri memiliki anotasi parameter dan tipe kembalian eksplisit, serta dipanggil menggunakan *explicit keyword arguments*.
+4. **Refaktor setelah membaca** — jika editorial menunjukkan abstraksi yang lebih bersih atau bug yang terlewat, tutup halaman editorial lalu perbaiki kodemu sendiri berdasarkan pemahaman, bukan menyalin mentah-mentah.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Sebelum Membuka Solusi Editorial"
+  items={[
+    'Saya sudah mencoba mengerjakan latihan atau kuis secara mandiri di ruang latihan pribadi.',
+    'Saya sudah membaca batasan soal dan menguji minimal dua edge case secara mandiri.',
+    'Saya sudah melihat petunjuk (hints) pada kartu latihan sebelum membuka solusi penuh.',
+    'Saya siap membandingkan trade-off desain dan merefaktor kode saya sendiri daripada menyalin langsung.',
+  ]}
+/>
