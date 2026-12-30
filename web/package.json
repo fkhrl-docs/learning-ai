@@ -1,0 +1,31 @@
+{
+  "name": "learning-ai-web",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "sync:lessons": "bun scripts/sync-lessons.mjs",
+    "dev": "bun run sync:lessons && astro dev",
+    "start": "bun run sync:lessons && astro dev",
+    "build": "bun run sync:lessons && astro build && bun ./node_modules/pagefind/lib/runner/bin.cjs --site dist",
+    "preview": "astro preview",
+    "check": "bun run sync:lessons && astro check",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@astrojs/react": "^4.2.1",
+    "@astrojs/starlight": "^0.32.5",
+    "astro": "^5.5.4",
+    "astro-mermaid": "^1.0.2",
+    "mermaid": "^11.4.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sharp": "^0.33.5",
+    "typescript": "^5.8.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4"
+  }
+}
