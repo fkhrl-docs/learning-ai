@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" role="img" aria-label="Python try, except, else, finally and Context Manager Execution Flow">
+  <defs>
+    <marker id="ar4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 18px Inter, system-ui, sans-serif; fill: #0f172a; }
+      .mono { font: 700 13px 'JetBrains Mono', monospace; fill: #0f172a; }
+      .small { font: 500 12px Inter, system-ui, sans-serif; fill: #475569; }
+      .lbl { font: 700 11px Inter, system-ui, sans-serif; fill: #334155; }
+    </style>
+  </defs>
+  <rect width="880" height="340" rx="16" fill="#ffffff"/>
+  <text x="440" y="34" text-anchor="middle" class="title">Exception Handling (try / except / else / finally) &amp; with Cleanup</text>
+
+  <!-- Step 1: Enter -->
+  <rect x="28" y="132" width="160" height="72" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="108" y="162" text-anchor="middle" class="mono">try: / with</text>
+  <text x="108" y="184" text-anchor="middle" class="small">Run risky I/O code</text>
+
+  <!-- Decision diamond-like box -->
+  <rect x="234" y="132" width="142" height="72" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+  <text x="305" y="162" text-anchor="middle" class="mono">Exception</text>
+  <text x="305" y="184" text-anchor="middle" class="small">raised?</text>
+
+  <!-- Top branch: Yes -> except -->
+  <rect x="438" y="68" width="186" height="72" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="2"/>
+  <text x="531" y="98" text-anchor="middle" class="mono">except SpecificError:</text>
+  <text x="531" y="120" text-anchor="middle" class="small">Recover or log cleanly</text>
+
+  <!-- Bottom branch: No -> else -->
+  <rect x="438" y="196" width="186" height="72" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+  <text x="531" y="226" text-anchor="middle" class="mono">else:</text>
+  <text x="531" y="248" text-anchor="middle" class="small">Runs ONLY if try succeeded</text>
+
+  <!-- Final: finally / __exit__ -->
+  <rect x="676" y="124" width="176" height="88" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="2.2"/>
+  <text x="764" y="154" text-anchor="middle" class="mono">finally / __exit__</text>
+  <text x="764" y="176" text-anchor="middle" class="small">ALWAYS runs:</text>
+  <text x="764" y="194" text-anchor="middle" class="small">closes files safely</text>
+
+  <!-- Arrows -->
+  <line x1="188" y1="168" x2="230" y2="168" stroke="#334155" stroke-width="2" marker-end="url(#ar4)"/>
+  <path d="M376 150 L434 108" stroke="#ef4444" stroke-width="2.2" marker-end="url(#ar4)"/>
+  <text x="394" y="116" class="lbl" fill="#b91c1c">YES</text>
+  <path d="M376 186 L434 228" stroke="#10b981" stroke-width="2.2" marker-end="url(#ar4)"/>
+  <text x="394" y="224" class="lbl" fill="#047857">NO</text>
+
+  <path d="M624 104 L672 152" stroke="#334155" stroke-width="2" marker-end="url(#ar4)"/>
+  <path d="M624 232 L672 184" stroke="#334155" stroke-width="2" marker-end="url(#ar4)"/>
+
+  <text x="440" y="314" text-anchor="middle" class="small">Prefer `with path.open(...) as handle:` so cleanup happens automatically even when exceptions occur.</text>
+</svg>

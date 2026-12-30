@@ -1,0 +1,575 @@
+---
+title: 03 — Python Data Structures
+description: Choose and use lists, tuples, sets, dictionaries, comprehensions, iteration helpers, stacks, queues, collections utilities, and Big-O complexity reasoning in Python 3.12+.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="90–120 minutes"
+  prerequisites={[
+    'Module 02 completed: variables, basic types, loops, mutability, and equality vs identity',
+  ]}
+  items={[
+    'Choose appropriately among list, tuple, set, and dict based on ordering, mutability, uniqueness, and lookup needs.',
+    'Master indexing, slicing, nested structures, and core list, dictionary, and set operations.',
+    'Write concise, readable list, dictionary, and set comprehensions.',
+    'Use enumerate(), zip(), sorted(), reversed(), map(), and filter() idiomatically.',
+    'Implement stacks and queues properly using list and collections.deque, and simplify aggregation with Counter and defaultdict.',
+    'Reason about basic Big-O time complexity to justify data structure trade-offs.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Choosing the right data structure often decides whether your program finishes in 2 milliseconds or stalls for 20 minutes—and whether your code reads like clean English or tangled spaghetti. Searching for a username inside a `list` of 1,000,000 items scans item by item, whereas looking it up in a `set` or `dict` jumps straight to the answer in constant time. This module teaches both the **mechanics** and the **engineering trade-offs** behind Python's core data structures.
+
+## 1. The Four Core Built-in Collections
+
+<Callout variant="intuition" title="Four Everyday Containers">
+  - **`list`**: an ordered, editable shopping list where duplicates are allowed.
+  - **`tuple`**: a sealed shipping label (e.g., latitude and longitude) whose fields stay fixed.
+  - **`set`**: a guest badge scanner that tracks unique visitors with instant lookup.
+  - **`dict`**: a real dictionary mapping unique words (keys) directly to definitions (values).
+</Callout>
+
+| Structure | Literal Syntax | Ordered? | Mutable? | Unique? | Typical Use Case |
+| --- | --- | --- | --- | --- | --- |
+| `list` | `[1, 2, 3]` | Yes | Yes | No | Dynamic ordered sequences, stacks, growing collections |
+| `tuple` | `(1, 2)` | Yes | No | No | Fixed records, dict keys, returning multiple values |
+| `set` | `{1, 2, 3}` | No | Yes | Yes | Deduplication, fast membership checks, set math |
+| `dict` | `{"a": 1}` | Insertion-ordered | Yes | Unique keys | Fast key-to-value lookup, structured records, indexing |
+
+<Callout variant="note" title="Watch Out for Empty Braces">
+  `{}` creates an **empty dictionary**, not an empty set! Always use `set()` to create an empty set. Similarly, a single-element tuple requires a trailing comma: `(42,)` is a `tuple`, whereas `(42)` is just the integer `42`.
+</Callout>
+
+### 1.1 Lists (`list`)
+
+A `list` is a mutable, dynamic array storing references to objects in order. Because elements live in a contiguous array of pointers, accessing by index (`items[0]`) is instant, and appending to the end (`items.append(x)`) is amortized constant time.
+
+### 1.2 Tuples (`tuple`)
+
+A `tuple` is an immutable ordered sequence. Because it cannot grow or shrink after creation, Python stores tuples more compactly than lists, and tuples containing only hashable elements (like `(lat, lon)`) can be used as `dict` keys or elements inside a `set`. Tuples also shine for **unpacking**:
+
+```python
+point: tuple[float, float] = (-6.2088, 106.8456)
+latitude, longitude = point
+```
+
+### 1.3 Sets (`set`) and Hash Tables
+
+A `set` stores **unique, hashable** elements backed by a **hash table**. When you check `"alice" in active_users`, Python computes `hash("alice")` to jump directly to its bucket rather than scanning every item.
+
+### 1.4 Dictionaries (`dict`)
+
+A `dict` maps unique, hashable keys to arbitrary values (also backed by a hash table, preserving insertion order since Python 3.7).
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/7/7d/Hash_table_3_1_1_0_1_0_0_SP.svg"
+  alt="Diagram of a hash table mapping keys through a hash function directly to array buckets"
+  caption="Both dict and set use hash tables under the hood: a hash function converts keys into bucket indices for O(1) average lookup."
+  lightSurface={true}
+/>
+
+## 2. Indexing, Slicing, and Nested Data Structures
+
+### 2.1 Indexing and Slicing
+
+Sequences (`list`, `tuple`, `str`) support zero-based **positive indexing** (`0` is first) and **negative indexing** (`-1` is last). **Slicing** uses `sequence[start:stop:step]`, where `start` is inclusive and `stop` is exclusive, and always produces a new shallow copy:
+
+<CodeExample
+  title="Indexing, Negative Indexing, and Slicing"
+  badge="Python 3.12+"
+  expectedOutput={`First: Mon, Last: Sun\nWorkdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']\nEvery other day: ['Mon', 'Wed', 'Fri', 'Sun']\nReversed copy: ['Sun', 'Sat', 'Fri', 'Thu', 'Wed', 'Tue', 'Mon']`}
+  explanation="Positive index 0 accesses the first item and -1 accesses the last. Slicing [:5] takes indices 0..4, [::2] steps by 2, and [::-1] builds a reversed copy without mutating days."
+>
+```python
+days: list[str] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+print(f"First: {days[0]}, Last: {days[-1]}")
+print(f"Workdays: {days[:5]}")
+print(f"Every other day: {days[::2]}")
+print(f"Reversed copy: {days[::-1]}")
+```
+</CodeExample>
+
+### 2.2 Nested Data Structures
+
+Real-world data is rarely flat. You will frequently combine lists and dictionaries—such as a `list[dict[str, str | int]]` representing API records or a 2D grid (`list[list[int]]`):
+
+<CodeExample
+  title="Working with Nested Lists and Dictionaries"
+  badge="Python 3.12+"
+  expectedOutput={`Top student: Citra (92)\n2D grid center: 5`}
+  explanation="Chain brackets from outer container to inner container: students[1]['name'] selects the second dictionary and then looks up the 'name' key."
+>
+```python
+students: list[dict[str, str | int]] = [
+    {"name": "Alya", "score": 88},
+    {"name": "Citra", "score": 92},
+]
+
+top = students[1]
+print(f"Top student: {top['name']} ({top['score']})")
+
+grid: list[list[int]] = [
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9],
+]
+print(f"2D grid center: {grid[1][1]}")
+```
+</CodeExample>
+
+<CodeExample
+  title="Incorrect Example: Creating a 2D Grid with List Multiplication"
+  badge="Incorrect Example"
+  expectedOutput={`Broken grid: [[9, 0, 0], [9, 0, 0], [9, 0, 0]]\nFixed grid: [[9, 0, 0], [0, 0, 0], [0, 0, 0]]`}
+  explanation="[[0] * 3] * 3 duplicates the reference to the SAME inner row three times! Mutating broken_grid[0][0] alters all three rows. Use a list comprehension to allocate independent rows."
+>
+```python
+# INCORRECT: all three rows reference the same inner list object
+broken_grid: list[list[int]] = [[0] * 3] * 3
+broken_grid[0][0] = 9
+print(f"Broken grid: {broken_grid}")
+
+# CORRECT: each row is an independent list
+fixed_grid: list[list[int]] = [[0] * 3 for _ in range(3)]
+fixed_grid[0][0] = 9
+print(f"Fixed grid: {fixed_grid}")
+```
+</CodeExample>
+
+## 3. Core Methods: Lists, Dictionaries, and Sets
+
+### 3.1 Essential List Methods
+
+- `append(x)`: adds one element to the end (`O(1)` amortized).
+- `extend(iterable)`: appends all elements from another iterable.
+- `insert(i, x)`: inserts at index `i`, shifting right-hand elements (`O(n)`).
+- `pop(i=-1)`: removes and returns the element at index `i` (default: last, `O(1)`).
+- `remove(x)`: removes the first matching value `x` (`O(n)`, raises `ValueError` if absent).
+- `sort()`: sorts the list **in place** and returns `None`.
+- `copy()`: creates a shallow copy of the list.
+
+### 3.2 Essential Dictionary Methods
+
+- `d.get(key, default)`: returns value if key exists, otherwise `default` (avoids `KeyError`).
+- `d.keys()`, `d.values()`, `d.items()`: dynamic views for iterating over keys, values, or `(key, value)` pairs.
+- `d.update(other)` / `d1 | d2`: merges dictionaries (`|` returns a new merged dict in Python 3.9+).
+- `d.pop(key, default)`: removes key and returns its value safely.
+- `d.setdefault(key, default)`: returns existing value or inserts and returns `default`.
+
+### 3.3 Set Operations
+
+Sets implement mathematical set algebra directly:
+- **Union (`|`)**: elements in either set.
+- **Intersection (`&`)**: elements in both sets.
+- **Difference (`-`)**: elements in the left set but not the right.
+- **Symmetric difference (`^`)**: elements in one set or the other, but not both.
+- **Modification**: `.add(x)`, `.discard(x)` (safe if absent), `.remove(x)` (raises `KeyError` if absent).
+
+<CodeExample
+  title="Practical List, Dictionary, and Set Operations"
+  badge="Python 3.12+"
+  expectedOutput={`Tasks after pop: ['clean', 'train', 'evaluate'] (removed: 'deploy')\nModel lr: 0.001, batch_size: 32\nCommon skills: {'python', 'sql'}\nMissing skills: {'docker'}`}
+  explanation="List .append/.extend/.pop mutate in place; dict .get() provides safe defaults and | merges configs cleanly; set & and - compute shared and missing skills in O(min(len(a), len(b))) / O(len(a))."
+>
+```python
+tasks: list[str] = ["clean"]
+tasks.extend(["train", "evaluate", "deploy"])
+last_task = tasks.pop()
+print(f"Tasks after pop: {tasks} (removed: '{last_task}')")
+
+defaults: dict[str, float | int] = {"lr": 0.001, "batch_size": 32}
+overrides: dict[str, float | int] = {"batch_size": 64}
+merged = defaults | overrides
+print(f"Model lr: {merged.get('lr')}, batch_size: {defaults.get('batch_size')}")
+
+required_skills: set[str] = {"python", "sql", "docker"}
+candidate_skills: set[str] = {"python", "sql", "git"}
+print(f"Common skills: {required_skills & candidate_skills}")
+print(f"Missing skills: {required_skills - candidate_skills}")
+```
+</CodeExample>
+
+## 4. Comprehensions (List, Dict, and Set)
+
+**Comprehensions** express transformation and filtering in a single readable expression, often faster and clearer than manual `.append()` loops:
+
+- **List comprehension**: `[expression for item in iterable if condition]`
+- **Dict comprehension**: `{key_expr: val_expr for item in iterable if condition}`
+- **Set comprehension**: `{expression for item in iterable if condition}`
+
+<CodeExample
+  title="List, Dictionary, and Set Comprehensions"
+  badge="Python 3.12+"
+  expectedOutput={`Passing scores: [82, 95, 76]\nNormalized map: {'alya': 82, 'bima': 58, 'citra': 95}\nUnique domains: {'example.com', 'school.edu'}`}
+  explanation="Each comprehension builds a new collection declaratively. Keep comprehensions simple—if a comprehension needs nested loops with complex conditions, prefer a normal for loop for readability."
+>
+```python
+scores: list[int] = [82, 58, 95, 41, 76]
+passing_scores: list[int] = [s for s in scores if s >= 70]
+print(f"Passing scores: {passing_scores}")
+
+raw_grades: dict[str, int] = {"  Alya ": 82, "BIMA": 58, "Citra": 95}
+normalized: dict[str, int] = {
+    name.strip().lower(): score for name, score in raw_grades.items()
+}
+print(f"Normalized map: {normalized}")
+
+emails: list[str] = ["a@example.com", "b@school.edu", "c@example.com"]
+unique_domains: set[str] = {email.split("@")[1] for email in emails}
+print(f"Unique domains: {unique_domains}")
+```
+</CodeExample>
+
+## 5. Built-in Iteration Helpers
+
+Python provides expressive built-in helpers that eliminate clunky index counters (`range(len(items))`):
+
+- **`enumerate(iterable, start=0)`**: yields `(index, value)` pairs cleanly.
+- **`zip(a, b, strict=True)`**: pairs items across multiple iterables in parallel. Always pass `strict=True` (Python 3.10+) when lengths must match so mismatched data raises `ValueError` instead of silently truncating!
+- **`sorted(iterable, key=..., reverse=False)`**: returns a **new** sorted list from any iterable without mutating the original.
+- **`reversed(sequence)`**: returns a memory-efficient reverse iterator without copying the whole sequence.
+- **`map(func, iterable)`**: lazily applies a function to every element.
+- **`filter(func, iterable)`**: lazily keeps elements where `func(item)` is truthy.
+
+<CodeExample
+  title="Using enumerate, zip, sorted, reversed, map, and filter"
+  badge="Python 3.12+"
+  expectedOutput={`1. Alya -> 88\n2. Bima -> 95\n3. Citra -> 79\nSorted by length: ['go', 'rust', 'python']\nReversed order: ['Citra', 'Bima', 'Alya']\nParsed positive ints: [12, 45, 7]`}
+  explanation="zip(..., strict=True) pairs names and scores safely while enumerate(..., start=1) adds 1-based numbering. map(int, ...) and filter(str.isdigit, ...) process raw strings lazily; wrapping in list() materializes the result."
+>
+```python
+names: list[str] = ["Alya", "Bima", "Citra"]
+scores: list[int] = [88, 95, 79]
+
+for rank, (name, score) in enumerate(zip(names, scores, strict=True), start=1):
+    print(f"{rank}. {name} -> {score}")
+
+languages: list[str] = ["python", "go", "rust"]
+print(f"Sorted by length: {sorted(languages, key=len)}")
+print(f"Reversed order: {list(reversed(names))}")
+
+raw_tokens: list[str] = ["12", "bad", "45", "-3", "7"]
+numeric_tokens = filter(str.isdigit, raw_tokens)
+parsed_ints: list[int] = list(map(int, numeric_tokens))
+print(f"Parsed positive ints: {parsed_ints}")
+```
+</CodeExample>
+
+<Callout variant="note" title="Comprehensions vs. map() and filter()">
+  In everyday Python, comprehensions like `[int(t) for t in raw_tokens if t.isdigit()]` are often easier to read than chaining `map()` and `filter()`. Use `map()` and `filter()` when passing an existing function directly (like `int`, `str.strip`, or `str.isdigit`) or when you want lazy iteration over large streams.
+</Callout>
+
+## 6. Stacks, Queues, and `collections` Power Tools
+
+### 6.1 Stack Concept (LIFO)
+
+A **stack** follows **LIFO** (*Last In, First Out*)—like a stack of plates. You push onto the top and pop from the top. Use cases include browser back-history, undo/redo, expression parsing, and Python's own function call stack. In Python, a plain `list` is an efficient stack using `.append()` (`O(1)`) and `.pop()` (`O(1)`).
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Lifo_stack.svg"
+  alt="Diagram of a LIFO stack illustrating push and pop operations on the top of the stack"
+  caption="A stack pushes and pops from the same end (LIFO). Python's list.append() and list.pop() do this in O(1) time."
+  lightSurface={true}
+/>
+
+### 6.2 Queue Concept (FIFO) and `collections.deque`
+
+A **queue** follows **FIFO** (*First In, First Out*)—like a ticket counter line. Items enter at the back and leave from the front. Use cases include print spoolers, task schedulers, and breadth-first search (BFS).
+
+Never implement a queue with `list.pop(0)`: removing index `0` forces Python to shift every remaining element left (`O(n)`). Instead, use **`collections.deque`** (*double-ended queue*), which supports `O(1)` `append()`, `appendleft()`, `pop()`, and `popleft()`.
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Data_Queue.svg"
+  alt="Diagram of a FIFO queue illustrating enqueue at the back and dequeue from the front"
+  caption="A queue enqueues at the back and dequeues from the front (FIFO). Use collections.deque.popleft() for O(1) performance."
+  lightSurface={true}
+/>
+
+### 6.3 `collections.Counter` and `collections.defaultdict`
+
+- **`Counter`**: counts hashable items in one line and provides `.most_common(n)`.
+- **`defaultdict(factory)`**: automatically initializes missing keys (e.g., `defaultdict(list)` for grouping items) without repetitive `if key not in groups:` checks.
+
+<CodeExample
+  title="Stack, deque Queue, Counter, and defaultdict in Action"
+  badge="Python 3.12+"
+  expectedOutput={`Undo action: delete_line\nNext job: job_1, Remaining: ['job_2', 'job_3']\nTop 2 words: [('python', 3), ('data', 2)]\nGrouped by role: {'eng': ['Alya', 'Citra'], 'design': ['Bima']}`}
+  explanation="list serves as an O(1) stack, deque serves as an O(1) FIFO queue, Counter tallies frequencies cleanly, and defaultdict(list) groups records without KeyError boilerplate."
+>
+```python
+from collections import Counter, defaultdict, deque
+
+# Stack (LIFO) with list
+undo_stack: list[str] = ["type_title", "insert_table", "delete_line"]
+print(f"Undo action: {undo_stack.pop()}")
+
+# Queue (FIFO) with deque
+job_queue: deque[str] = deque(["job_1", "job_2", "job_3"])
+next_job = job_queue.popleft()
+print(f"Next job: {next_job}, Remaining: {list(job_queue)}")
+
+# Frequency counting with Counter
+words: list[str] = ["python", "data", "python", "ai", "data", "python"]
+word_counts = Counter(words)
+print(f"Top 2 words: {word_counts.most_common(2)}")
+
+# Grouping with defaultdict
+members: list[tuple[str, str]] = [("eng", "Alya"), ("design", "Bima"), ("eng", "Citra")]
+grouped: defaultdict[str, list[str]] = defaultdict(list)
+for role, person in members:
+    grouped[role].append(person)
+print(f"Grouped by role: {dict(grouped)}")
+```
+</CodeExample>
+
+## 7. Basic Big-O Complexity & Choosing the Right Structure
+
+**Big-O notation** describes how an operation's runtime grows as the number of elements `n` increases—independent of hardware speed.
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/8/89/Big-O-notation.png"
+  alt="Chart comparing Big-O growth rates: O(1), O(log n), O(n), O(n log n), O(n^2), O(2^n), and O(n!)"
+  caption="Growth curves of common Big-O classes. Replacing an O(n) scan inside a loop with an O(1) hash lookup drops O(n²) work down to O(n)."
+  lightSurface={true}
+/>
+
+### Time Complexity Summary (Average Case in CPython)
+
+| Operation | `list` | `tuple` | `set` | `dict` | `deque` |
+| --- | --- | --- | --- | --- | --- |
+| Access by index / key | `O(1)` | `O(1)` | N/A | `O(1)` | `O(n)` middle, `O(1)` ends |
+| Membership (`x in c`) | `O(n)` | `O(n)` | `O(1)` | `O(1)` (keys) | `O(n)` |
+| Append at end | `O(1)` | N/A | `O(1)` (`add`) | `O(1)` (`d[k]=v`) | `O(1)` |
+| Insert/remove at front | `O(n)` | N/A | N/A | N/A | `O(1)` (`appendleft`/`popleft`) |
+| Sort (`sorted()`) | `O(n log n)` | `O(n log n)` | `O(n log n)` | `O(n log n)` | `O(n log n)` |
+
+### Decision Flowchart: Which Structure Should I Pick?
+
+```mermaid
+flowchart TD
+    A["What data pattern do you need?"] --> B{"Map unique keys to values?"}
+    B -- "Yes" --> C["Use dict (or defaultdict / Counter)"]
+    B -- "No" --> D{"Need unique items + fast 'in' checks?"}
+    D -- "Yes" --> E["Use set"]
+    D -- "No" --> F{"Frequent add/remove at BOTH ends (Queue)?"}
+    F -- "Yes" --> G["Use collections.deque"]
+    F -- "No" --> H{"Should the sequence stay fixed (immutable)?"}
+    H -- "Yes" --> I["Use tuple"]
+    H -- "No" --> J["Use list (Sequence or Stack)"]
+```
+
+<ConceptComparison
+  title="Trade-off Example: Membership Testing on 100,000 IDs"
+  leftTitle="list (Linear Scan — O(n))"
+  rightTitle="set (Hash Lookup — O(1))"
+  rows={[
+    {
+      aspect: 'Single lookup (x in ids)',
+      left: 'Checks up to 100,000 items one by one',
+      right: 'Hashes x and checks one bucket immediately',
+    },
+    {
+      aspect: 'Checking 10,000 queries',
+      left: 'Up to 1,000,000,000 comparisons (seconds)',
+      right: '~10,000 hash lookups (milliseconds)',
+    },
+    {
+      aspect: 'Memory & ordering trade-off',
+      left: 'Lower memory per item; keeps order & duplicates',
+      right: 'Higher memory overhead for hash table; unordered & unique only',
+    },
+  ]}
+/>
+
+## 8. Common Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Assigning the Return Value of list.sort() or list.append()">
+  Methods that mutate a list in place (`items.sort()`, `items.append(x)`, `items.reverse()`) return `None`. Writing `sorted_items = items.sort()` sets `sorted_items` to `None`! Use `sorted(items)` if you want a new sorted list.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Using a List for Repeated Membership Checks or FIFO Queues">
+  Calling `if user_id in big_list:` inside a loop creates hidden `O(n²)` slowness, and calling `queue.pop(0)` shifts the entire list on every removal. Convert to a `set` for fast lookups and use `collections.deque` for queues.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Mutating a List or Dict While Iterating Over It">
+  Removing elements from a list while looping directly over that same list skips items and causes subtle bugs. Build a filtered list with a comprehension instead (`[x for x in items if keep(x)]`).
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Using Mutable Objects (list, dict, set) as Dict Keys">
+  Dictionary keys and set elements must be **hashable** (immutable). Using a `list` as a dict key raises `TypeError: unhashable type: 'list'`. Use a `tuple` instead.
+</Callout>
+
+## 9. Practical Exercises
+
+<ExerciseCard
+  id="M03-EX1"
+  title="Inventory Deduplicator & Category Aggregator"
+  difficulty="basic"
+  prerequisites={['list, set, dict, comprehensions, Counter, defaultdict']}
+  objectives={[
+    'Use set operations to compare expected vs. received inventory SKUs.',
+    'Use defaultdict(list) and Counter to group and tally items cleanly.',
+  ]}
+  acceptanceCriteria={[
+    'Computes missing SKUs and unexpected SKUs using set difference.',
+    'Groups items by category using defaultdict(list).',
+    'Finds the top 2 most frequent categories using Counter.most_common(2).',
+    'Uses explicit Python 3.12+ type annotations for variables.',
+  ]}
+  hints={[
+    'Convert lists of SKUs to set[str] before computing expected - received and received - expected.',
+    'Loop over (category, sku) tuples to append into grouped[category].',
+  ]}
+>
+  Given `expected_skus = ["A1", "B2", "C3", "D4"]`, `received_skus = ["B2", "C3", "C3", "E5"]`, and `shipments = [("books", "B2"), ("tech", "C3"), ("tech", "E5"), ("books", "A1"), ("tech", "F6")]`, write a script that identifies missing and extra SKUs via set operations, groups SKUs by category using `defaultdict(list)`, and prints the top 2 categories by shipment count using `Counter`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M03-EX2"
+  title="Support Ticket Queue & Priority Analytics"
+  difficulty="challenge"
+  prerequisites={['M03-EX1', 'deque, sorted, zip, enumerate, Big-O reasoning']}
+  objectives={[
+    'Simulate an O(1) FIFO ticket queue with collections.deque.',
+    'Combine zip(..., strict=True), enumerate(), and dict comprehensions to produce clean summaries.',
+  ]}
+  acceptanceCriteria={[
+    'Processes tickets in FIFO order with deque.popleft() without using list.pop(0).',
+    'Pairs ticket IDs and durations using zip(..., strict=True).',
+    'Builds a dict comprehension of tickets taking > 15 minutes.',
+    'Includes a brief comment explaining the Big-O complexity of queue popleft vs list.pop(0).',
+  ]}
+  hints={[
+    'Initialize queue: deque[tuple[str, int]] = deque(zip(ticket_ids, minutes, strict=True)).',
+    'Use a while queue: loop calling queue.popleft() until empty.',
+  ]}
+>
+  Given `ticket_ids = ["T-101", "T-102", "T-103", "T-104"]` and `durations_min = [12, 28, 9, 45]`, load them into a `collections.deque` using `zip(..., strict=True)`. Process every ticket in FIFO order while printing its processing step (1-indexed via `enumerate` or a counter), record slow tickets (`> 15` minutes) using a dictionary comprehension, and print the slow ticket IDs sorted from longest to shortest duration.
+</ExerciseCard>
+
+## 10. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 03 Knowledge Check"
+  questions={[
+    {
+      id: 'M03-Q1',
+      prompt: 'You need to check whether each of 50,000 incoming email addresses appears on a blocklist of 200,000 addresses. Which structure should store the blocklist?',
+      options: [
+        {
+          label: 'A list, because lists preserve insertion order.',
+          explanation: 'Each `email in blocklist` scan on a list is O(n), causing billions of comparisons overall.',
+        },
+        {
+          label: 'A set, because hash-table membership checks run in O(1) average time.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'A tuple, because tuples are immutable and therefore O(1) to search.',
+          explanation: 'Immutability does not create a hash index; searching a tuple is still O(n).',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Sets use hash tables, turning O(n) linear scans into O(1) average lookups.',
+    },
+    {
+      id: 'M03-Q2',
+      prompt: 'Why should you use `collections.deque.popleft()` instead of `list.pop(0)` for a FIFO queue?',
+      options: [
+        {
+          label: 'list.pop(0) is O(n) because it must shift every remaining element left, whereas deque.popleft() is O(1).',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'list does not support removing the first element.',
+          explanation: 'list.pop(0) works syntactically, but degrades badly as the queue grows.',
+        },
+        {
+          label: 'deque automatically sorts elements before popping them.',
+          explanation: 'deque preserves insertion order; it is not a priority queue or sorted container.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'deque is implemented as a doubly-linked list of blocks, enabling O(1) operations at both ends.',
+    },
+    {
+      id: 'M03-Q3',
+      prompt: 'What is the value of `result` after running `nums = [3, 1, 2]; result = nums.sort()`?',
+      options: [
+        {
+          label: '[1, 2, 3]',
+          explanation: 'list.sort() sorts in place and returns None, not the sorted list.',
+        },
+        {
+          label: 'None',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'A TypeError is raised.',
+          explanation: 'list.sort() succeeds and mutates nums to [1, 2, 3], returning None.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'In Python, mutating methods like .sort() return None as a reminder that the list was modified in place. Use sorted(nums) to return a new sorted list.',
+    },
+    {
+      id: 'M03-Q4',
+      prompt: 'Why is `zip(names, scores, strict=True)` preferred when two lists are expected to have equal length?',
+      options: [
+        {
+          label: 'It automatically pads the shorter list with None.',
+          explanation: 'Padding is done by itertools.zip_longest(), not strict=True.',
+        },
+        {
+          label: 'It raises a ValueError immediately if the iterables have different lengths instead of silently dropping extra items.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It sorts both lists before pairing them.',
+          explanation: 'zip() pairs items strictly by position without sorting.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Without strict=True, zip() silently stops at the shortest iterable, which can hide subtle data-alignment bugs.',
+    },
+  ]}
+/>
+
+## 11. Summary
+
+- Pick **`list`** for mutable ordered sequences and LIFO stacks; **`tuple`** for fixed immutable records and hashable keys; **`set`** for unique items and `O(1)` membership; **`dict`** for `O(1)` key-value lookups.
+- Master indexing, slicing (`start:stop:step`), safe nested initialization (never `[[0]*3]*3`), and core collection methods.
+- Prefer **comprehensions** for clean transformations and built-in helpers (`enumerate`, `zip(..., strict=True)`, `sorted`, `reversed`, `map`, `filter`) for clear iteration.
+- Use **`collections.deque`** for `O(1)` FIFO queues, **`Counter`** for frequency tallies, and **`defaultdict`** for clean grouping.
+- Always evaluate **Big-O trade-offs** before placing a lookup or removal inside a loop.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can compare list, tuple, set, and dict on mutability, ordering, uniqueness, and Big-O lookup cost.',
+    'I can use indexing, slicing, nested structures, and list/dict/set methods without aliasing pitfalls.',
+    'I can write list, dict, and set comprehensions and use enumerate, zip(strict=True), sorted, reversed, map, and filter.',
+    'I understand stack (LIFO) vs queue (FIFO) and use deque, Counter, and defaultdict appropriately.',
+    'I completed both exercises and verified edge cases.',
+  ]}
+/>
+
+## 12. Further Reading & Official References
+
+- [Official Python Tutorial — Data Structures](https://docs.python.org/3/tutorial/datastructures.html)
+- [Python Documentation — collections Container Datatypes](https://docs.python.org/3/library/collections.html)
+- [Python Wiki — TimeComplexity of Built-in Operations](https://wiki.python.org/moin/TimeComplexity)
+- [Python Documentation — Built-in Functions (enumerate, zip, sorted, map, filter)](https://docs.python.org/3/library/functions.html)

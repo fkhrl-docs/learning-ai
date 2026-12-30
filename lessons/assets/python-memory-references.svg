@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 390" role="img" aria-label="Python Variables as Object References: Equality (==) vs Identity (is)">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <style>
+      .title { font: 700 18px Inter, system-ui, sans-serif; fill: #0f172a; }
+      .sub { font: 700 14px Inter, system-ui, sans-serif; fill: #1e293b; }
+      .mono { font: 600 13px 'JetBrains Mono', monospace; fill: #0f172a; }
+      .small { font: 500 12px Inter, system-ui, sans-serif; fill: #475569; }
+      .ok { font: 700 12px 'JetBrains Mono', monospace; fill: #065f46; }
+      .warn { font: 700 12px 'JetBrains Mono', monospace; fill: #9a3412; }
+    </style>
+  </defs>
+  <rect width="860" height="390" rx="16" fill="#ffffff"/>
+  <text x="430" y="34" text-anchor="middle" class="title">Python Object References: Equality (==) vs. Identity (is)</text>
+
+  <!-- Case 1: Two equal objects -->
+  <rect x="28" y="56" width="804" height="142" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="48" y="82" class="sub">Case 1: Same Values, Two Separate Objects</text>
+  <rect x="52" y="100" width="76" height="34" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="90" y="122" text-anchor="middle" class="mono">a</text>
+  <rect x="52" y="148" width="76" height="34" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="90" y="170" text-anchor="middle" class="mono">b</text>
+
+  <line x1="128" y1="117" x2="236" y2="117" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="128" y1="165" x2="236" y2="165" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <rect x="246" y="98" width="210" height="38" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="2"/>
+  <text x="351" y="122" text-anchor="middle" class="mono">list [1, 2, 3]  # id 0x100</text>
+  <rect x="246" y="146" width="210" height="38" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="2"/>
+  <text x="351" y="170" text-anchor="middle" class="mono">list [1, 2, 3]  # id 0x200</text>
+
+  <rect x="492" y="98" width="316" height="86" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="512" y="124" class="ok">a == b  →  True  (equal contents)</text>
+  <text x="512" y="148" class="warn">a is b  →  False (different memory objects)</text>
+  <text x="512" y="170" class="small">a.append(4) does NOT change b.</text>
+
+  <!-- Case 2: Alias pointing to same object -->
+  <rect x="28" y="216" width="804" height="148" rx="12" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.5"/>
+  <text x="48" y="242" class="sub">Case 2: Aliasing — Two Names Referencing One Object (y = x)</text>
+  <rect x="52" y="262" width="76" height="34" rx="8" fill="#fef3c7" stroke="#d97706"/>
+  <text x="90" y="284" text-anchor="middle" class="mono">x</text>
+  <rect x="52" y="310" width="76" height="34" rx="8" fill="#fef3c7" stroke="#d97706"/>
+  <text x="90" y="332" text-anchor="middle" class="mono">y</text>
+
+  <line x1="128" y1="279" x2="236" y2="300" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="128" y1="327" x2="236" y2="308" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <rect x="246" y="282" width="210" height="44" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="2.2"/>
+  <text x="351" y="309" text-anchor="middle" class="mono">list [1, 2, 3]  # id 0x300</text>
+
+  <rect x="492" y="262" width="316" height="86" rx="10" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="512" y="288" class="ok">x == y  →  True  (equal contents)</text>
+  <text x="512" y="312" class="ok">x is y  →  True  (same exact object!)</text>
+  <text x="512" y="334" class="small">x.append(4) ALSO mutates y!</text>
+</svg>

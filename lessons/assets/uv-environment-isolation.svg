@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" role="img" aria-label="Global System Python vs Isolated uv Virtual Environments">
+  <defs>
+    <style>
+      .title { font: 700 18px Inter, system-ui, sans-serif; fill: #0f172a; }
+      .sub { font: 600 13px Inter, system-ui, sans-serif; fill: #334155; }
+      .mono { font: 600 12px 'JetBrains Mono', monospace; fill: #1e293b; }
+      .small { font: 500 12px Inter, system-ui, sans-serif; fill: #475569; }
+      .badge-bad { font: 700 11px Inter, system-ui, sans-serif; fill: #991b1b; }
+      .badge-ok { font: 700 11px Inter, system-ui, sans-serif; fill: #065f46; }
+      .hub { font: 800 16px Inter, system-ui, sans-serif; fill: #ffffff; }
+    </style>
+  </defs>
+  <rect width="880" height="420" rx="16" fill="#ffffff"/>
+  <text x="440" y="34" text-anchor="middle" class="title">Global System Python vs. Isolated Environments with uv</text>
+
+  <!-- Left: Risky Global Python -->
+  <rect x="28" y="60" width="330" height="328" rx="14" fill="#fef2f2" stroke="#fca5a5" stroke-width="2"/>
+  <rect x="46" y="76" width="150" height="24" rx="12" fill="#fee2e2" stroke="#ef4444"/>
+  <text x="121" y="92" text-anchor="middle" class="badge-bad">AVOID: GLOBAL INSTALL</text>
+  <text x="48" y="128" class="sub">Shared System Python (/usr/bin/python3)</text>
+  <rect x="48" y="144" width="290" height="72" rx="10" fill="#ffffff" stroke="#fecaca"/>
+  <text x="64" y="168" class="mono">site-packages/ (shared by all!)</text>
+  <text x="64" y="190" class="small">requests==2.32  |  pytest==8.3  |  libX==2.0</text>
+  <text x="64" y="206" class="small" fill="#b91c1c">Conflict: Project A needs libX==1.x!</text>
+
+  <rect x="48" y="246" width="136" height="62" rx="10" fill="#ffffff" stroke="#f87171"/>
+  <text x="116" y="272" text-anchor="middle" class="sub">Project A</text>
+  <text x="116" y="292" text-anchor="middle" class="small">Breaks after upgrade</text>
+
+  <rect x="202" y="246" width="136" height="62" rx="10" fill="#ffffff" stroke="#f87171"/>
+  <text x="270" y="272" text-anchor="middle" class="sub">Project B</text>
+  <text x="270" y="292" text-anchor="middle" class="small">Overwrites libX</text>
+
+  <path d="M116 246 L140 216" stroke="#ef4444" stroke-width="2" stroke-dasharray="5,4"/>
+  <path d="M270 246 L246 216" stroke="#ef4444" stroke-width="2" stroke-dasharray="5,4"/>
+  <text x="193" y="346" text-anchor="middle" class="small">No lockfile, hidden global state, hard to reproduce.</text>
+
+  <!-- Right: Isolated uv Workflow -->
+  <rect x="386" y="60" width="466" height="328" rx="14" fill="#f0fdfa" stroke="#5eead4" stroke-width="2"/>
+  <rect x="404" y="76" width="194" height="24" rx="12" fill="#d1fae5" stroke="#10b981"/>
+  <text x="501" y="92" text-anchor="middle" class="badge-ok">RECOMMENDED: UV ISOLATION</text>
+
+  <!-- uv hub -->
+  <rect x="558" y="116" width="122" height="44" rx="10" fill="#1d4ed8"/>
+  <text x="619" y="144" text-anchor="middle" class="hub">uv engine</text>
+
+  <!-- Project A box -->
+  <rect x="406" y="196" width="204" height="156" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="508" y="220" text-anchor="middle" class="sub">Project A (Python 3.12)</text>
+  <rect x="422" y="232" width="172" height="32" rx="6" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="508" y="252" text-anchor="middle" class="mono">.venv/ (libX==1.4)</text>
+  <rect x="422" y="272" width="172" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="508" y="290" text-anchor="middle" class="mono">pyproject.toml</text>
+  <rect x="422" y="308" width="172" height="28" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="508" y="326" text-anchor="middle" class="mono">uv.lock (exact pins)</text>
+
+  <!-- Project B box -->
+  <rect x="630" y="196" width="204" height="156" rx="12" fill="#ffffff" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="732" y="220" text-anchor="middle" class="sub">Project B (Python 3.13)</text>
+  <rect x="646" y="232" width="172" height="32" rx="6" fill="#f0fdfa" stroke="#5eead4"/>
+  <text x="732" y="252" text-anchor="middle" class="mono">.venv/ (libX==2.0)</text>
+  <rect x="646" y="272" width="172" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="732" y="290" text-anchor="middle" class="mono">pyproject.toml</text>
+  <rect x="646" y="308" width="172" height="28" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="732" y="326" text-anchor="middle" class="mono">uv.lock (exact pins)</text>
+
+  <path d="M585 160 L508 196" stroke="#1d4ed8" stroke-width="2.2"/>
+  <path d="M653 160 L732 196" stroke="#0d9488" stroke-width="2.2"/>
+  <text x="619" y="376" text-anchor="middle" class="small">Zero conflicts • Commit pyproject.toml &amp; uv.lock • Gitignore .venv/</text>
+</svg>

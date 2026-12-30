@@ -1,0 +1,115 @@
+---
+title: Phase 01 — Python Fundamentals
+description: Complete overview, learning roadmap, study guide, and completion criteria for Phase 01 of the Learning AI curriculum.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c3/Python-logo-notext.svg"
+  alt="Official Python programming language emblem"
+  caption="Phase 01 establishes rock-solid Python 3.12+ engineering fundamentals before moving into data science and AI."
+  sourceLabel="Python Software Foundation / Wikimedia Commons"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Python-logo-notext.svg"
+  lightSurface={true}
+  maxWidth="140px"
+/>
+
+<LearningObjectives
+  estimatedTime="4–6 weeks (self-paced)"
+  prerequisites={[
+    'Basic computer literacy (folders, terminal basics)',
+    'Curiosity and willingness to type and run code yourself',
+  ]}
+  items={[
+    'Set up reproducible Python 3.12+ environments using uv without breaking system Python.',
+    'Write clean, readable, type-annotated Python using modern data structures, functions, and OOP.',
+    'Handle errors defensively and process text, CSV, and JSON files safely with pathlib.',
+    'Organize multi-file Python code into modules, packages, and clean src-layout projects conceptually.',
+    'Verify code behavior using pytest, Ruff, Pyright, and everyday Git workflows.',
+    'Analyze real-world specifications and plan small CLI applications from scratch.',
+  ]}
+/>
+
+## Why Phase 01 Comes Before Machine Learning & AI
+
+Many beginners jump straight into Machine Learning, Deep Learning, or LLM tutorials and quickly feel overwhelmed—not because the AI ideas are impossible, but because real AI code relies heavily on everyday Python fundamentals: isolated environments, clean data structures, typed functions, file processing, debugging tracebacks, testing, and Git.
+
+Phase 01 focuses **strictly on Python fundamentals**. We intentionally do **not** teach NumPy, Pandas, PyTorch, or ML algorithms yet. Instead, you will build the engineering reflexes that make every future phase much easier to understand.
+
+## Curriculum Map (Modules 01 → 12)
+
+Follow the modules in strict order. Every module builds directly on concepts taught earlier.
+
+```mermaid
+flowchart TD
+    M01["01. Environment & uv"] --> M02["02. Syntax & Core Concepts"]
+    M02 --> M03["03. Data Structures"]
+    M03 --> M04["04. Functions"]
+    M04 --> M05["05. Object-Oriented Programming"]
+    M05 --> M06["06. Error Handling & Debugging"]
+    M06 --> M07["07. File Processing (CSV/JSON)"]
+    M07 --> M08["08. Modules & Packages"]
+    M08 --> M09["09. Project Structure"]
+    M09 --> M10["10. Type Safety & Modern Python"]
+    M10 --> M11["11. Testing with pytest"]
+    M11 --> M12["12. Git Fundamentals"]
+    M12 --> P1["Project 01: Dataset Profiler CLI"]
+    P1 --> P2["Project 02: Student Management CLI"]
+```
+
+| Stage | Modules | Primary Outcome |
+| --- | --- | --- |
+| **Foundations** | 01 – 04 | Run Python via `uv`, control flow, built-in collections, reusable typed functions |
+| **Modeling & I/O** | 05 – 07 | Classes & dataclasses, defensive error handling, `pathlib`, CSV & JSON |
+| **Engineering Habits** | 08 – 12 | Modules/packages, `src/` layout concepts, static typing, `pytest`, Git |
+| **Practice & Blueprints** | Exercises, Quizzes, Projects | Progressive problem solving and designing 2 standalone CLI apps |
+
+## How to Study Effectively
+
+<Callout variant="tip" title="Practice in Your Own Local uv Sandbox">
+  Reading code feels easy; writing code builds real understanding. Create a personal practice folder on your computer (outside this curriculum repository) using `uv init` and type out the examples yourself. Break them on purpose, read the error messages, and fix them.
+</Callout>
+
+### Coding Conventions Used Throughout Phase 01
+
+To help you build strong modern Python habits from day one, every example in this curriculum follows three consistent standards:
+
+1. **Python 3.12+ & `uv`**: Modern built-in generics (`list[float]`, `dict[str, int]`, `str | None`) and reproducible `uv` workflows.
+2. **Explicit Type Annotations**: Every user-defined function and method declares parameter and return types.
+3. **Explicit Keyword Arguments**: Calls to user-defined functions pass keyword arguments (for example, `calculate_average(scores=exam_scores)`) to make code self-documenting and prevent swapped-argument bugs.
+
+### Where Solutions Live
+
+- **Exercises** (`Exercises → Basic / Intermediate / Challenge`) contain problem statements, constraints, acceptance criteria, and collapsible hints—**never** inline solutions.
+- **Instructor / Editorial Solutions** live in a separate collapsed sidebar group so you can genuinely attempt each problem before comparing approaches.
+- **Quizzes** provide interactive instant feedback, and a full **Answer Key** lives under Editorial for review.
+
+## Core Terminology Quick Primer
+
+| English Term | Plain Meaning (with Indonesian context) |
+| --- | --- |
+| **Interpreter** | Program that reads and executes Python code line by line (*penerjemah kode Python*). |
+| **Virtual Environment** | Isolated folder holding a project's own Python packages (*lingkungan virtual terisolasi*). |
+| **Mutable / Immutable** | Whether an object's contents can change in place (*dapat diubah / tidak dapat diubah*). |
+| **Parameter / Argument** | Placeholder variable in a function definition vs. actual value passed at call time. |
+| **Type Annotation** | Optional hint declaring expected data types for readability and static checkers like Pyright. |
+
+## Phase 01 Completion Guide
+
+Use this checklist to confirm you are genuinely ready to graduate to future Data Science or AI phases:
+
+<CompletionChecklist
+  client:visible
+  title="Phase 01 Graduation Checklist"
+  items={[
+    'Completed all 12 core modules (01 through 12) in order.',
+    'Practiced running scripts, ruff, pyright, and pytest using uv in a personal workspace.',
+    'Solved Basic, Intermediate, and Challenge exercises independently before reviewing editorial solutions.',
+    'Scored at least 80% on both Phase 01 knowledge quizzes and understood every missed question.',
+    'Designed and planned both Project 01 (Dataset Profiler CLI) and Project 02 (Student Management CLI) from their blueprints.',
+  ]}
+/>

@@ -1,0 +1,429 @@
+---
+title: 01 — Python Environment and uv
+description: Understand how Python runs, why virtual environments matter, and how to manage reproducible Python 3.12+ projects with uv.
+---
+
+import { LearningObjectives } from "@components/LearningObjectives";
+import { Callout } from "@components/Callout";
+import { CodeExample } from "@components/CodeExample";
+import { ConceptComparison } from "@components/ConceptComparison";
+import { ExerciseCard } from "@components/ExerciseCard";
+import { Quiz } from "@components/Quiz";
+import { CompletionChecklist } from "@components/CompletionChecklist";
+import { Figure } from "@components/Figure";
+
+<LearningObjectives
+  estimatedTime="45–60 minutes"
+  prerequisites={["Ability to open a terminal (bash, zsh, or PowerShell)"]}
+  items={[
+    "Explain what Python is and how the Python interpreter executes your code.",
+    "Verify installed Python versions, run the interactive REPL, and execute .py scripts.",
+    "Explain why virtual environments prevent dependency conflicts between projects.",
+    "Initialize a modern Python project using uv and inspect pyproject.toml and uv.lock.",
+    "Add runtime and development dependencies, run commands via uv run, and reproduce environments reliably.",
+  ]}
+/>
+
+## Why This Topic Matters
+
+Before writing serious Python programs, you need a clean, predictable workspace. Beginners often install packages directly into their operating system's global Python—only to watch Project A break the moment they install a newer package for Project B. Learning **virtual environments** and **`uv`** on day one eliminates "it works on my machine" headaches permanently.
+
+## 1. What Python Is & How the Interpreter Executes Code
+
+**Python** is a high-level, general-purpose programming language prized for clear syntax and a rich standard library. Unlike compiled languages such as C or Go—where you manually compile source code into a standalone machine binary—Python relies on an **interpreter** (most commonly **CPython**).
+
+When you run a Python file:
+
+1. The interpreter reads your `.py` source code and checks its grammar (**syntax**).
+2. CPython compiles it internally into compact **bytecode** (`.pyc` cached inside `__pycache__/`).
+3. The **Python Virtual Machine (PVM)** executes that bytecode step by step.
+
+```mermaid
+flowchart LR
+    A["hello.py (Source Code)"] --> B["Parser & Compiler"]
+    B --> C["Bytecode (.pyc)"]
+    C --> D["Python Virtual Machine (PVM)"]
+    D --> E["Program Output"]
+```
+
+## 2. Essential Terminology (No Jargon Left Behind)
+
+| Term                    | Clear Meaning                                                                       | Indonesian Context                        |
+| ----------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Python installation** | The Python binaries and standard library installed on your computer.                | Instalasi Python di sistem                |
+| **Python interpreter**  | The executable (`python` / `python3`) that runs Python code.                        | Mesin penerjemah kode Python              |
+| **Virtual environment** | An isolated folder (`.venv/`) with its own interpreter link and installed packages. | Lingkungan virtual terisolasi             |
+| **Module**              | A single `.py` file containing Python definitions and statements.                   | Satu file `.py`                           |
+| **Package**             | A folder of modules organized together (often containing `__init__.py`).            | Kumpulan modul dalam folder               |
+| **Library**             | Informal term for reusable code (one or more packages/modules) you import.          | Pustaka kode siap pakai                   |
+| **Dependency**          | An external package your project needs to work (e.g., `pytest` or `ruff`).          | Paket eksternal yang dibutuhkan proyek    |
+| **Project**             | Your codebase plus its metadata (`pyproject.toml`) and lockfile (`uv.lock`).        | Keseluruhan proyek beserta konfigurasinya |
+| **Lockfile**            | A machine-generated file pinning exact versions and hashes of every dependency.     | File pengunci versi dependensi eksak      |
+
+## 3. Checking Python, Running Interactively, and Executing Files
+
+### Checking your Python version
+
+Target **Python 3.12 or newer** for Phase 01:
+
+```bash
+python3 --version
+# Example output: Python 3.12.3
+```
+
+### Running Python interactively (the REPL)
+
+Typing `python3` without a filename opens the **REPL** (_Read–Eval–Print Loop_). It is ideal for quick experiments:
+
+```text
+>>> 2 + 3 * 4
+14
+>>> "python".upper()
+'PYTHON'
+>>> exit()
+```
+
+### Executing a Python script file
+
+For anything longer than a few lines, save your code in a file such as `greeting.py` inside your own practice folder and execute it:
+
+<CodeExample
+  title="greeting.py — A Typed First Script"
+  badge="Python 3.12+"
+  expectedOutput={`Welcome to Phase 01, Alya!\nPython version ready for practice.`}
+  explanation="format_welcome() is defined with explicit type annotations and called with an explicit keyword argument (learner_name='Alya'). Running the file executes top-to-bottom."
+>
+```python
+def format_welcome(learner_name: str) -> str:
+    return f"Welcome to Phase 01, {learner_name}!"
+
+message = format_welcome(learner_name="Alya")
+print(message)
+print("Python version ready for practice.")
+
+````
+</CodeExample>
+
+Run it from your terminal:
+
+```bash
+python3 greeting.py
+````
+
+## 4. Why Virtual Environments Matter
+
+<Callout variant="intuition" title="The Shared Kitchen Analogy">
+  Imagine two chefs sharing one spice rack. Chef A needs mild chili powder; Chef
+  B replaces the jar with extra-hot chili powder. Chef A's recipe suddenly
+  breaks. A **virtual environment** gives every project its own private spice
+  rack (`.venv/`) so projects never collide.
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/uv-environment-isolation.svg"
+  alt="Diagram contrasting Global System Python conflicts against isolated per-project .venv folders managed by uv"
+  caption="Each project gets its own isolated .venv, pyproject.toml, and uv.lock managed cleanly by uv."
+  lightSurface={true}
+/>
+
+## 5. Package Managers & Introduction to `uv`
+
+A **package manager** downloads libraries from PyPI (the Python Package Index), resolves compatible versions, and installs them into your environment.
+
+Historically, Python developers stitched together `python -m venv`, `pip`, `pip-tools`, and `pyenv`. In modern Python, **`uv`** (built by Astral) unifies Python version management, virtual environments, dependency resolution, and lockfiles into one fast, reliable tool.
+
+<ConceptComparison
+  title="Traditional pip + venv vs. Modern uv Workflow"
+  leftTitle="Manual venv + pip"
+  rightTitle="uv (Phase 01 Standard)"
+  rows={[
+    {
+      aspect: "Environment creation",
+      left: "Manual: python3 -m venv .venv && source .venv/bin/activate",
+      right: "Automatic: uv creates and manages .venv on demand",
+    },
+    {
+      aspect: "Dependency manifest",
+      left: "Flat requirements.txt (often missing transitive pins)",
+      right: "Standard pyproject.toml + exact cross-platform uv.lock",
+    },
+    {
+      aspect: "Running commands",
+      left: "Must remember to activate the right .venv first",
+      right: "uv run <command> automatically uses the project .venv",
+    },
+    {
+      aspect: "Speed & reproducibility",
+      left: "Slower installs; version drift common across machines",
+      right: "Extremely fast with cryptographic hashes in uv.lock",
+    },
+  ]}
+/>
+
+### Verifying `uv` and inspecting Python versions
+
+```bash
+# Check uv installation
+uv --version
+
+# List available and installed Python interpreters
+uv python list
+```
+
+## 6. Initializing & Managing a Project with `uv`
+
+<Callout variant="note" title="Run Practice Commands in Your Own Folder">
+  The commands below are meant to be run in a separate personal practice
+  directory (for example, `~/python-practice/hello-uv`). Do **not** initialize a
+  Python project inside the curriculum repository's `src/` folder.
+</Callout>
+
+### Step 1: Initialize a new project
+
+```bash
+mkdir -p ~/python-practice/hello-uv
+cd ~/python-practice/hello-uv
+uv init
+```
+
+`uv init` creates a minimal starter project containing `pyproject.toml`, `.python-version`, `README.md`, and a starter `main.py`.
+
+### Step 2: Understand `pyproject.toml`
+
+`pyproject.toml` is the **human-edited declaration** of your project—its name, minimum Python version, and direct dependencies:
+
+```toml
+[project]
+name = "hello-uv"
+version = "0.1.0"
+description = "My Phase 01 practice workspace"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+```
+
+### Step 3: Add runtime vs. development dependencies
+
+- **Runtime dependencies** are required for your application to run (`uv add <package>`).
+- **Development dependencies** are tools used only while developing, linting, type-checking, or testing (`uv add --dev <package>`).
+
+```bash
+# Add development tools we will use throughout Phase 01
+uv add --dev pytest ruff pyright
+
+# Remove a dependency you no longer need
+uv remove --dev pyright
+# (Re-add it right back if you still need type checking)
+uv add --dev pyright
+```
+
+### Step 4: Understand `uv.lock` & Reproducibility
+
+Whenever you add or update dependencies, `uv` generates **`uv.lock`**. Unlike `pyproject.toml` (which states _intent_, such as `pytest>=8.3.0`), `uv.lock` records the **exact version and SHA-256 hash** of every direct and indirect package.
+
+- **Commit both `pyproject.toml` and `uv.lock` to Git.**
+- **Never commit `.venv/` to Git** (it contains machine-specific binaries and is rebuilt anytime with `uv sync`).
+
+### Step 5: Execute commands safely with `uv run`
+
+`uv run` automatically syncs `.venv` with `uv.lock` and executes your command inside that isolated environment—even if you did not manually activate `.venv`:
+
+```bash
+uv run python --version
+uv run python greeting.py
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+uv run pyright
+```
+
+## 7. Common Environment Problems & Mistakes
+
+<Callout
+  variant="mistake"
+  title="Mistake 1: Installing Packages Globally with pip"
+>
+  Running `pip install pytest` outside a virtual environment pollutes your
+  system Python and can even break Linux OS utilities that depend on system
+  Python. Always use `uv add` or `uv add --dev` inside a project.
+</Callout>
+
+<Callout
+  variant="mistake"
+  title="Mistake 2: Running bare python Instead of uv run python"
+>
+  If you add `pytest` with `uv add --dev pytest` and then run `pytest` directly
+  in a terminal without activating `.venv`, your shell may say `command not
+  found` or invoke the wrong global version. Prefix project commands with `uv
+  run`.
+</Callout>
+
+<Callout
+  variant="mistake"
+  title="Mistake 3: Editing uv.lock by Hand or Committing .venv/"
+>
+  `uv.lock` is managed exclusively by `uv`. Edit `pyproject.toml` (or use `uv
+  add` / `uv remove`) and let `uv` update `uv.lock`. Add `.venv/` to
+  `.gitignore`.
+</Callout>
+
+## 8. Practical Exercises
+
+<ExerciseCard
+  id="M01-EX1"
+  title="Create & Verify Your Personal uv Sandbox"
+  difficulty="basic"
+  prerequisites={["uv installed locally"]}
+  objectives={[
+    "Initialize an isolated Python 3.12+ practice workspace with uv.",
+    "Verify the difference between runtime dependencies and dev dependencies.",
+  ]}
+  acceptanceCriteria={[
+    "A fresh practice directory exists outside this repository.",
+    "pyproject.toml specifies requires-python >= 3.12.",
+    "ruff, pyright, and pytest appear under dev dependencies.",
+    "uv run python --version prints Python 3.12 or newer.",
+  ]}
+  hints={[
+    "Start with mkdir -p ~/python-practice/phase01-sandbox && cd ~/python-practice/phase01-sandbox.",
+    "Use uv init followed by uv add --dev pytest ruff pyright.",
+  ]}
+>
+  Create a practice folder outside this repository, initialize it with `uv
+  init`, add `pytest`, `ruff`, and `pyright` as development dependencies, and
+  verify all three tools run through `uv run`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M01-EX2"
+  title="Reproduce an Environment from Scratch"
+  difficulty="challenge"
+  prerequisites={["M01-EX1"]}
+  objectives={[
+    "Demonstrate that .venv is disposable while pyproject.toml and uv.lock guarantee reproducibility.",
+  ]}
+  acceptanceCriteria={[
+    "Deleting .venv and running uv sync restores the exact environment.",
+    "uv run ruff --version succeeds immediately after recreation.",
+  ]}
+  hints={[
+    "Inside your practice folder only, remove .venv (rm -rf .venv), then execute uv sync.",
+  ]}
+>
+  In your personal practice folder, delete `.venv/` completely while keeping
+  `pyproject.toml` and `uv.lock`. Run `uv sync` and verify that `uv run pytest
+  --version` and `uv run ruff --version` still work identically. Explain in your
+  own notes why `.venv/` should never be committed to Git.
+</ExerciseCard>
+
+## 9. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 01 Knowledge Check"
+  questions={[
+    {
+      id: "M01-Q1",
+      prompt: "What is the primary purpose of uv.lock in a Python project?",
+      options: [
+        {
+          label: "To store compiled Python bytecode for faster execution.",
+          explanation:
+            "Bytecode is cached in __pycache__/ as .pyc files, not in uv.lock.",
+        },
+        {
+          label:
+            "To lock exact versions and hashes of all direct and transitive dependencies for reproducible installs.",
+          explanation: "Correct!",
+        },
+        {
+          label: "To prevent other developers from editing pyproject.toml.",
+          explanation:
+            "uv.lock does not lock file editing permissions; it locks resolved dependency versions.",
+        },
+      ],
+      correctIndex: 1,
+      explanation:
+        "uv.lock ensures every collaborator and CI server installs the exact same dependency tree.",
+    },
+    {
+      id: "M01-Q2",
+      prompt:
+        "Why should pytest, ruff, and pyright be added with `uv add --dev` rather than `uv add`?",
+      options: [
+        {
+          label:
+            "Because dev dependencies are only needed during development and testing, not when running the app in production.",
+          explanation: "Correct!",
+        },
+        {
+          label: "Because uv add cannot install command-line tools.",
+          explanation:
+            "uv add can install them, but mixing dev tools into runtime dependencies bloats production installs.",
+        },
+        {
+          label: "Because --dev skips writing entries to uv.lock.",
+          explanation:
+            "Dev dependencies are still pinned in uv.lock for reproducible developer tooling.",
+        },
+      ],
+      correctIndex: 0,
+      explanation:
+        "Separating development dependencies keeps production environments minimal while keeping developer tooling reproducible.",
+    },
+    {
+      id: "M01-Q3",
+      prompt:
+        "Which files should you commit to Git in a uv-managed Python project?",
+      options: [
+        {
+          label: "Only .venv/ so teammates do not have to download packages.",
+          explanation:
+            ".venv/ contains OS-specific paths and binaries and should never be committed.",
+        },
+        {
+          label: "pyproject.toml and uv.lock (while ignoring .venv/).",
+          explanation: "Correct!",
+        },
+        {
+          label: "Only pyproject.toml; delete uv.lock before committing.",
+          explanation:
+            "Without uv.lock, teammates may resolve newer incompatible transitive versions.",
+        },
+      ],
+      correctIndex: 1,
+      explanation:
+        "Committing pyproject.toml and uv.lock while gitignoring .venv/ gives fast, portable, reproducible environments.",
+    },
+  ]}
+/>
+
+## 10. Summary
+
+- Python runs your `.py` files through the **CPython interpreter** (source → bytecode → PVM).
+- **Virtual environments (`.venv/`)** isolate each project's dependencies so projects never break one another.
+- **`uv`** manages Python versions, `.venv/`, `pyproject.toml`, and `uv.lock` in one consistent workflow.
+- Use `uv add --dev` for developer tools (`pytest`, `ruff`, `pyright`) and `uv run` to execute commands inside the isolated environment.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    "I can explain the difference between Python interpreter, virtual environment, package, module, and lockfile.",
+    "I initialized a local practice project with uv init and verified Python 3.12+.",
+    "I added dev dependencies with uv add --dev and ran tools via uv run.",
+    "I understand why .venv/ is ignored in Git while pyproject.toml and uv.lock are committed.",
+  ]}
+/>
+
+## 11. Further Reading & Official References
+
+- [uv Official Documentation — Astral](https://docs.astral.sh/uv/)
+- [uv Guides: Working on Projects](https://docs.astral.sh/uv/guides/projects/)
+- [Official Python Tutorial — Using the Python Interpreter](https://docs.python.org/3/tutorial/interpreter.html)
+- [Python Packaging User Guide — pyproject.toml specification](https://packaging.python.org/en/latest/specifications/pyproject-toml/)

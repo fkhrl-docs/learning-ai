@@ -1,0 +1,588 @@
+---
+title: 03 — Struktur Data Python
+description: Pilih dan gunakan list, tuple, set, dictionary, comprehension, utilitas iterasi, stack, queue, modul collections, serta analisis kompleksitas Big-O di Python 3.12+.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="90–120 menit"
+  prerequisites={[
+    'Modul 02 selesai: variabel, tipe dasar, perulangan, mutability, serta kesetaraan vs identitas',
+  ]}
+  items={[
+    'Memilih struktur data yang tepat antara list, tuple, set, dan dict berdasarkan urutan, mutability, keunikan, dan kebutuhan pencarian.',
+    'Menguasai indexing, slicing, struktur data bersarang (nested), serta metode inti list, dictionary, dan set.',
+    'Menulis list, dictionary, dan set comprehension yang ringkas dan mudah dibaca.',
+    'Menggunakan enumerate(), zip(), sorted(), reversed(), map(), dan filter() secara idiomatis.',
+    'Menerapkan stack dan queue dengan benar memakai list dan collections.deque, serta memanfaatkan Counter dan defaultdict.',
+    'Menalar kompleksitas waktu Big-O dasar untuk menimbang trade-off struktur data.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Memilih struktur data yang tepat sering menjadi penentu apakah programmu selesai dalam 2 milidetik atau melambat hingga 20 menit—serta apakah kodemu mudah dibaca atau berbelit. Mencari satu username di dalam `list` berisi 1.000.000 elemen memeriksa satu per satu, sedangkan mencarinya di `set` atau `dict` langsung melompat ke jawaban dalam waktu konstan. Modul ini membahas **cara kerja** sekaligus **pertimbangan rekayasa** di balik struktur data inti Python.
+
+## 1. Empat Struktur Data Koleksi Utama
+
+<Callout variant="intuition" title="Analogi Empat Wadah Sehari-hari" lang="id">
+  - **`list`**: daftar belanja berurutan yang bisa ditambah/diubah dan boleh ada item ganda.
+  - **`tuple`**: label pengiriman tersegel (misalnya koordinat lintang dan bujur) yang isinya tetap.
+  - **`set`**: pemindai tamu unik yang mencatat kehadiran tanpa duplikat dengan pencarian seketika.
+  - **`dict`**: kamus sungguhan yang memetakan kata kunci unik langsung ke artinya.
+</Callout>
+
+| Struktur | Sintaks Literal | Berurutan? | Mutable? | Unik? | Contoh Penggunaan Umum |
+| --- | --- | --- | --- | --- | --- |
+| `list` | `[1, 2, 3]` | Ya | Ya | Tidak | Urutan dinamis, stack, koleksi yang tumbuh |
+| `tuple` | `(1, 2)` | Ya | Tidak | Tidak | Record tetap, key dictionary, mengembalikan beberapa nilai |
+| `set` | `{1, 2, 3}` | Tidak | Ya | Ya | Deduplikasi, cek keanggotaan cepat, operasi himpunan |
+| `dict` | `{"a": 1}` | Urutan masuk | Ya | Key unik | Pencarian key-ke-value cepat, record terstruktur, indeks |
+
+<Callout variant="note" title="Hati-hati dengan Kurung Kurawal Kosong" lang="id">
+  `{}` membuat **dictionary kosong**, bukan set kosong! Selalu gunakan `set()` untuk membuat set kosong. Selain itu, tuple berisi satu elemen wajib memakai koma di belakang: `(42,)` adalah `tuple`, sedangkan `(42)` hanyalah integer `42`.
+</Callout>
+
+### 1.1 List (`list`)
+
+`list` adalah array dinamis yang bersifat mutable dan berurutan. Karena elemen disimpan sebagai deretan referensi bersebelahan, akses memakai indeks (`items[0]`) berlangsung instan, dan menambah di akhir (`items.append(x)`) bernilai rata-rata waktu konstan.
+
+### 1.2 Tuple (`tuple`)
+
+`tuple` adalah urutan immutable. Karena ukurannya tidak bisa berubah setelah dibuat, Python menyimpannya lebih hemat memori dibanding list, dan tuple berisi elemen hashable (seperti `(lat, lon)`) dapat dipakai sebagai key `dict` atau anggota `set`. Tuple juga sangat nyaman untuk **unpacking**:
+
+```python
+point: tuple[float, float] = (-6.2088, 106.8456)
+latitude, longitude = point
+```
+
+### 1.3 Set (`set`) dan Hash Table
+
+`set` menyimpan elemen **unik dan hashable** di atas **hash table**. Saat kamu menulis `"alice" in active_users`, Python menghitung `hash("alice")` untuk langsung melompat ke slot memorinya tanpa memindai satu per satu.
+
+### 1.4 Dictionary (`dict`)
+
+`dict` memetakan key unik (hashable) ke nilai apa pun menggunakan hash table, sambil mempertahankan urutan masuk (*insertion order*) sejak Python 3.7.
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/7/7d/Hash_table_3_1_1_0_1_0_0_SP.svg"
+  alt="Diagram hash table yang memetakan key melalui fungsi hash langsung ke bucket array"
+  caption="Baik dict maupun set memakai hash table di balik layar: fungsi hash mengubah key menjadi indeks bucket untuk pencarian rata-rata O(1)."
+  lightSurface={true}
+/>
+
+## 2. Indexing, Slicing, dan Struktur Data Bersarang (Nested)
+
+### 2.1 Indexing dan Slicing
+
+Tipe urutan (`list`, `tuple`, `str`) mendukung **indeks positif** berbasis nol (`0` adalah elemen pertama) dan **indeks negatif** (`-1` adalah elemen terakhir). **Slicing** memakai pola `urutan[start:stop:step]` dengan `start` inklusif dan `stop` eksklusif, serta selalu menghasilkan salinan dangkal baru:
+
+<CodeExample
+  lang="id"
+  title="Indexing, Indeks Negatif, dan Slicing"
+  badge="Python 3.12+"
+  expectedOutput={`First: Mon, Last: Sun\nWorkdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']\nEvery other day: ['Mon', 'Wed', 'Fri', 'Sun']\nReversed copy: ['Sun', 'Sat', 'Fri', 'Thu', 'Wed', 'Tue', 'Mon']`}
+  explanation="Indeks 0 mengambil item pertama dan -1 mengambil item terakhir. Slice [:5] mengambil indeks 0..4, [::2] melompat 2 langkah, dan [::-1] menghasilkan salinan terbalik tanpa mengubah days."
+>
+```python
+days: list[str] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+print(f"First: {days[0]}, Last: {days[-1]}")
+print(f"Workdays: {days[:5]}")
+print(f"Every other day: {days[::2]}")
+print(f"Reversed copy: {days[::-1]}")
+```
+</CodeExample>
+
+### 2.2 Struktur Data Bersarang (Nested)
+
+Data nyata jarang datar. Kamu akan sering menggabungkan list dan dictionary—seperti `list[dict[str, str | int]]` untuk daftar record API atau matriks 2D (`list[list[int]]`):
+
+<CodeExample
+  lang="id"
+  title="Mengakses List dan Dictionary Bersarang"
+  badge="Python 3.12+"
+  expectedOutput={`Top student: Citra (92)\n2D grid center: 5`}
+  explanation="Rangkai tanda kurung siku dari wadah terluar ke terdalam: students[1]['name'] mengambil dictionary kedua lalu membaca key 'name'."
+>
+```python
+students: list[dict[str, str | int]] = [
+    {"name": "Alya", "score": 88},
+    {"name": "Citra", "score": 92},
+]
+
+top = students[1]
+print(f"Top student: {top['name']} ({top['score']})")
+
+grid: list[list[int]] = [
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9],
+]
+print(f"2D grid center: {grid[1][1]}")
+```
+</CodeExample>
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah: Membuat Matriks 2D dengan Perkalian List"
+  badge="Contoh Salah"
+  expectedOutput={`Broken grid: [[9, 0, 0], [9, 0, 0], [9, 0, 0]]\nFixed grid: [[9, 0, 0], [0, 0, 0], [0, 0, 0]]`}
+  explanation="[[0] * 3] * 3 menggandakan referensi ke baris yang SAMA sebanyak tiga kali! Mengubah broken_grid[0][0] ikut mengubah seluruh baris. Gunakan list comprehension agar tiap baris berdiri sendiri."
+>
+```python
+# CONTOH SALAH: ketiga baris menunjuk ke objek list dalam yang sama
+broken_grid: list[list[int]] = [[0] * 3] * 3
+broken_grid[0][0] = 9
+print(f"Broken grid: {broken_grid}")
+
+# BENAR: setiap baris adalah objek list terpisah
+fixed_grid: list[list[int]] = [[0] * 3 for _ in range(3)]
+fixed_grid[0][0] = 9
+print(f"Fixed grid: {fixed_grid}")
+```
+</CodeExample>
+
+## 3. Metode Inti: List, Dictionary, dan Set
+
+### 3.1 Metode Penting List
+
+- `append(x)`: menambahkan satu elemen di akhir (`O(1)` amortized).
+- `extend(iterable)`: menambahkan semua elemen dari iterable lain.
+- `insert(i, x)`: menyisipkan di indeks `i` dengan menggeser elemen di kanannya (`O(n)`).
+- `pop(i=-1)`: menghapus dan mengembalikan elemen di indeks `i` (default: terakhir, `O(1)`).
+- `remove(x)`: menghapus kemunculan pertama nilai `x` (`O(n)`, memunculkan `ValueError` jika tidak ada).
+- `sort()`: mengurutkan list **di tempat** dan mengembalikan `None`.
+- `copy()`: membuat salinan dangkal (*shallow copy*).
+
+### 3.2 Metode Penting Dictionary
+
+- `d.get(key, default)`: mengembalikan nilai jika key ada, atau `default` jika tidak ada (mencegah `KeyError`).
+- `d.keys()`, `d.values()`, `d.items()`: tampilan dinamis untuk menelusuri key, value, atau pasangan `(key, value)`.
+- `d.update(other)` / `d1 | d2`: menggabungkan dictionary (`|` menghasilkan dict baru sejak Python 3.9).
+- `d.pop(key, default)`: menghapus key dan mengembalikan nilainya secara aman.
+- `d.setdefault(key, default)`: mengembalikan nilai yang ada, atau menyisipkan lalu mengembalikan `default`.
+
+### 3.3 Operasi Set
+
+Set menyediakan operasi himpunan matematika secara langsung:
+- **Union (`|`)**: gabungan elemen di salah satu atau kedua set.
+- **Intersection (`&`)**: irisan elemen yang ada di kedua set.
+- **Difference (`-`)**: elemen di set kiri yang tidak ada di set kanan.
+- **Symmetric difference (`^`)**: elemen yang hanya ada di salah satu set.
+- **Modifikasi**: `.add(x)`, `.discard(x)` (aman meski tidak ada), `.remove(x)` (error jika tidak ada).
+
+<CodeExample
+  lang="id"
+  title="Operasi Praktis List, Dictionary, dan Set"
+  badge="Python 3.12+"
+  expectedOutput={`Tasks after pop: ['clean', 'train', 'evaluate'] (removed: 'deploy')\nModel lr: 0.001, batch_size: 32\nCommon skills: {'python', 'sql'}\nMissing skills: {'docker'}`}
+  explanation="List .append/.extend/.pop mengubah di tempat; dict .get() memberi nilai default aman dan | menggabungkan konfigurasi tanpa mengubah dict asal; set & dan - mencari irisan dan selisih secara efisien."
+>
+```python
+tasks: list[str] = ["clean"]
+tasks.extend(["train", "evaluate", "deploy"])
+last_task = tasks.pop()
+print(f"Tasks after pop: {tasks} (removed: '{last_task}')")
+
+defaults: dict[str, float | int] = {"lr": 0.001, "batch_size": 32}
+overrides: dict[str, float | int] = {"batch_size": 64}
+merged = defaults | overrides
+print(f"Model lr: {merged.get('lr')}, batch_size: {defaults.get('batch_size')}")
+
+required_skills: set[str] = {"python", "sql", "docker"}
+candidate_skills: set[str] = {"python", "sql", "git"}
+print(f"Common skills: {required_skills & candidate_skills}")
+print(f"Missing skills: {required_skills - candidate_skills}")
+```
+</CodeExample>
+
+## 4. Comprehension (List, Dict, dan Set)
+
+**Comprehension** menuliskan transformasi dan penyaringan dalam satu ekspresi deklaratif yang ringkas:
+
+- **List comprehension**: `[ekspresi for item in iterable if kondisi]`
+- **Dict comprehension**: `{ekspresi_key: ekspresi_val for item in iterable if kondisi}`
+- **Set comprehension**: `{ekspresi for item in iterable if kondisi}`
+
+<CodeExample
+  lang="id"
+  title="List, Dictionary, dan Set Comprehension"
+  badge="Python 3.12+"
+  expectedOutput={`Passing scores: [82, 95, 76]\nNormalized map: {'alya': 82, 'bima': 58, 'citra': 95}\nUnique domains: {'example.com', 'school.edu'}`}
+  explanation="Setiap comprehension membangun koleksi baru secara deklaratif. Jaga agar tetap sederhana—jika logikanya kompleks atau bertingkat banyak, gunakan loop for biasa demi keterbacaan."
+>
+```python
+scores: list[int] = [82, 58, 95, 41, 76]
+passing_scores: list[int] = [s for s in scores if s >= 70]
+print(f"Passing scores: {passing_scores}")
+
+raw_grades: dict[str, int] = {"  Alya ": 82, "BIMA": 58, "Citra": 95}
+normalized: dict[str, int] = {
+    name.strip().lower(): score for name, score in raw_grades.items()
+}
+print(f"Normalized map: {normalized}")
+
+emails: list[str] = ["a@example.com", "b@school.edu", "c@example.com"]
+unique_domains: set[str] = {email.split("@")[1] for email in emails}
+print(f"Unique domains: {unique_domains}")
+```
+</CodeExample>
+
+## 5. Utilitas Iterasi Bawaan Python
+
+Python menyediakan fungsi bawaan agar kamu tidak perlu menulis penghitung indeks manual (`range(len(items))`):
+
+- **`enumerate(iterable, start=0)`**: menghasilkan pasangan `(indeks, nilai)` secara rapi.
+- **`zip(a, b, strict=True)`**: memasangkan elemen dari beberapa iterable secara paralel. Selalu tambahkan `strict=True` (Python 3.10+) saat panjang data wajib sama agar ketidakselarasan langsung memunculkan `ValueError`, bukan diam-diam terpotong!
+- **`sorted(iterable, key=..., reverse=False)`**: mengembalikan list baru yang terurut tanpa mengubah data asal.
+- **`reversed(sequence)`**: mengembalikan iterator terbalik hemat memori tanpa menyalin seluruh urutan.
+- **`map(func, iterable)`**: menerapkan fungsi ke tiap elemen secara *lazy*.
+- **`filter(func, iterable)`**: menyaring elemen yang bernilai truthy saat diberi ke `func` secara *lazy*.
+
+<CodeExample
+  lang="id"
+  title="Menggunakan enumerate, zip, sorted, reversed, map, dan filter"
+  badge="Python 3.12+"
+  expectedOutput={`1. Alya -> 88\n2. Bima -> 95\n3. Citra -> 79\nSorted by length: ['go', 'rust', 'python']\nReversed order: ['Citra', 'Bima', 'Alya']\nParsed positive ints: [12, 45, 7]`}
+  explanation="zip(..., strict=True) memasangkan nama dan nilai secara aman sementara enumerate(..., start=1) memberi nomor mulai 1. map(int, ...) dan filter(str.isdigit, ...) memproses string mentah secara lazy; list() mewujudkan hasilnya."
+>
+```python
+names: list[str] = ["Alya", "Bima", "Citra"]
+scores: list[int] = [88, 95, 79]
+
+for rank, (name, score) in enumerate(zip(names, scores, strict=True), start=1):
+    print(f"{rank}. {name} -> {score}")
+
+languages: list[str] = ["python", "go", "rust"]
+print(f"Sorted by length: {sorted(languages, key=len)}")
+print(f"Reversed order: {list(reversed(names))}")
+
+raw_tokens: list[str] = ["12", "bad", "45", "-3", "7"]
+numeric_tokens = filter(str.isdigit, raw_tokens)
+parsed_ints: list[int] = list(map(int, numeric_tokens))
+print(f"Parsed positive ints: {parsed_ints}")
+```
+</CodeExample>
+
+<Callout variant="note" title="Comprehension vs. map() dan filter()" lang="id">
+  Dalam praktik harian Python, comprehension seperti `[int(t) for t in raw_tokens if t.isdigit()]` sering kali lebih mudah dibaca daripada merangkai `map()` dan `filter()`. Gunakan `map()` dan `filter()` ketika langsung meneruskan fungsi yang sudah ada (seperti `int`, `str.strip`, `str.isdigit`) atau membutuhkan iterasi *lazy* untuk aliran data besar.
+</Callout>
+
+## 6. Stack, Queue, dan Alat Canggih di `collections`
+
+### 6.1 Konsep Stack (LIFO)
+
+**Stack** bekerja dengan prinsip **LIFO** (*Last In, First Out*)—seperti tumpukan piring. Elemen masuk di atas dan keluar dari atas. Contoh penggunaannya meliputi riwayat *undo/redo*, tombol *Back* browser, dan call stack pemanggilan fungsi Python. Di Python, `list` biasa sudah menjadi stack yang sangat cepat lewat `.append()` (`O(1)`) dan `.pop()` (`O(1)`).
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Lifo_stack.svg"
+  alt="Diagram stack LIFO yang menunjukkan operasi push dan pop di bagian puncak tumpukan"
+  caption="Stack menambah dan mengambil elemen dari ujung yang sama (LIFO). list.append() dan list.pop() di Python berjalan dalam O(1)."
+  lightSurface={true}
+/>
+
+### 6.2 Konsep Queue (FIFO) dan `collections.deque`
+
+**Queue** bekerja dengan prinsip **FIFO** (*First In, First Out*)—seperti antrean loket tiket. Elemen masuk dari belakang dan keluar dari depan. Contoh penggunaannya adalah antrean tugas (*task queue*) dan pencarian *breadth-first search* (BFS).
+
+Jangan membuat queue memakai `list.pop(0)`: menghapus indeks `0` memaksa Python menggeser seluruh elemen tersisa ke kiri (`O(n)`). Gunakan **`collections.deque`** (*double-ended queue*) yang mendukung `append()`, `appendleft()`, `pop()`, dan `popleft()` dalam waktu `O(1)`.
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Data_Queue.svg"
+  alt="Diagram queue FIFO yang menunjukkan enqueue di belakang dan dequeue di depan"
+  caption="Queue memasukkan data di belakang dan mengeluarkan dari depan (FIFO). Gunakan collections.deque.popleft() demi performa O(1)."
+  lightSurface={true}
+/>
+
+### 6.3 `collections.Counter` dan `collections.defaultdict`
+
+- **`Counter`**: menghitung frekuensi item hashable dalam satu baris serta menyediakan `.most_common(n)`.
+- **`defaultdict(factory)`**: otomatis menginisialisasi key yang belum ada (misalnya `defaultdict(list)` untuk mengelompokkan data) tanpa perlu menulis pengecekan `if key not in groups:` berulang-ulang.
+
+<CodeExample
+  lang="id"
+  title="Stack, Queue deque, Counter, dan defaultdict dalam Praktik"
+  badge="Python 3.12+"
+  expectedOutput={`Undo action: delete_line\nNext job: job_1, Remaining: ['job_2', 'job_3']\nTop 2 words: [('python', 3), ('data', 2)]\nGrouped by role: {'eng': ['Alya', 'Citra'], 'design': ['Bima']}`}
+  explanation="list berperan sebagai stack O(1), deque berperan sebagai queue FIFO O(1), Counter menghitung frekuensi dengan ringkas, dan defaultdict(list) mengelompokkan data tanpa risiko KeyError."
+>
+```python
+from collections import Counter, defaultdict, deque
+
+# Stack (LIFO) memakai list
+undo_stack: list[str] = ["type_title", "insert_table", "delete_line"]
+print(f"Undo action: {undo_stack.pop()}")
+
+# Queue (FIFO) memakai deque
+job_queue: deque[str] = deque(["job_1", "job_2", "job_3"])
+next_job = job_queue.popleft()
+print(f"Next job: {next_job}, Remaining: {list(job_queue)}")
+
+# Menghitung frekuensi memakai Counter
+words: list[str] = ["python", "data", "python", "ai", "data", "python"]
+word_counts = Counter(words)
+print(f"Top 2 words: {word_counts.most_common(2)}")
+
+# Pengelompokan memakai defaultdict
+members: list[tuple[str, str]] = [("eng", "Alya"), ("design", "Bima"), ("eng", "Citra")]
+grouped: defaultdict[str, list[str]] = defaultdict(list)
+for role, person in members:
+    grouped[role].append(person)
+print(f"Grouped by role: {dict(grouped)}")
+```
+</CodeExample>
+
+## 7. Kompleksitas Big-O Dasar & Memilih Struktur Data
+
+**Notasi Big-O** menggambarkan bagaimana waktu eksekusi sebuah operasi tumbuh ketika jumlah data `n` membesar—terlepas dari cepat atau lambatnya komputer.
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/8/89/Big-O-notation.png"
+  alt="Grafik perbandingan laju pertumbuhan kompleksitas Big-O: O(1), O(log n), O(n), O(n log n), O(n^2), O(2^n), dan O(n!)"
+  caption="Kurva pertumbuhan kelas Big-O. Mengganti pemindaian O(n) di dalam loop menjadi pencarian hash O(1) menurunkan beban O(n²) menjadi O(n)."
+  lightSurface={true}
+/>
+
+### Ringkasan Kompleksitas Waktu (Kasus Rata-rata di CPython)
+
+| Operasi | `list` | `tuple` | `set` | `dict` | `deque` |
+| --- | --- | --- | --- | --- | --- |
+| Akses lewat indeks / key | `O(1)` | `O(1)` | N/A | `O(1)` | `O(n)` tengah, `O(1)` ujung |
+| Cek keanggotaan (`x in c`) | `O(n)` | `O(n)` | `O(1)` | `O(1)` (key) | `O(n)` |
+| Tambah di akhir | `O(1)` | N/A | `O(1)` (`add`) | `O(1)` (`d[k]=v`) | `O(1)` |
+| Sisip/hapus di depan | `O(n)` | N/A | N/A | N/A | `O(1)` (`appendleft`/`popleft`) |
+| Pengurutan (`sorted()`) | `O(n log n)` | `O(n log n)` | `O(n log n)` | `O(n log n)` | `O(n log n)` |
+
+### Diagram Keputusan: Struktur Data Mana yang Harus Dipilih?
+
+```mermaid
+flowchart TD
+    A["Pola data apa yang dibutuhkan?"] --> B{"Memetakan key unik ke nilai?"}
+    B -- "Ya" --> C["Pilih dict (atau defaultdict / Counter)"]
+    B -- "Tidak" --> D{"Perlu elemen unik + cek 'in' cepat?"}
+    D -- "Ya" --> E["Pilih set"]
+    D -- "Tidak" --> F{"Sering tambah/hapus di KEDUA ujung (Queue)?"}
+    F -- "Ya" --> G["Pilih collections.deque"]
+    F -- "Tidak" --> H{"Apakah urutan harus tetap (immutable)?"}
+    H -- "Ya" --> I["Pilih tuple"]
+    H -- "Tidak" --> J["Pilih list (Urutan atau Stack)"]
+```
+
+<ConceptComparison
+  lang="id"
+  title="Contoh Trade-off: Cek Keanggotaan pada 100.000 ID"
+  leftTitle="list (Pemindaian Linear — O(n))"
+  rightTitle="set (Pencarian Hash — O(1))"
+  rows={[
+    {
+      aspect: 'Satu pencarian (x in ids)',
+      left: 'Memeriksa hingga 100.000 item satu per satu',
+      right: 'Menghitung hash x dan langsung mengecek satu bucket',
+    },
+    {
+      aspect: 'Memeriksa 10.000 query',
+      left: 'Hingga 1.000.000.000 perbandingan (hitungan detik)',
+      right: '~10.000 pencarian hash (hitungan milidetik)',
+    },
+    {
+      aspect: 'Trade-off memori & urutan',
+      left: 'Memori per item lebih hemat; menjaga urutan & duplikat',
+      right: 'Overhead memori hash table lebih besar; tak berurutan & hanya unik',
+    },
+  ]}
+/>
+
+## 8. Kesalahan Umum Pemula
+
+<Callout variant="mistake" title="Kesalahan 1: Menyimpan Nilai Kembalian list.sort() atau list.append()" lang="id">
+  Metode yang memutasi list di tempat (`items.sort()`, `items.append(x)`, `items.reverse()`) selalu mengembalikan `None`. Menulis `sorted_items = items.sort()` membuat `sorted_items` bernilai `None`! Gunakan `sorted(items)` bila butuh list baru yang terurut.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Memakai List untuk Cek Keanggotaan Berulang atau Queue FIFO" lang="id">
+  Menulis `if user_id in big_list:` di dalam loop menimbulkan kelambatan tersembunyi `O(n²)`, dan `queue.pop(0)` menggeser seluruh list di setiap penghapusan. Ubah ke `set` untuk pencarian cepat dan pakai `collections.deque` untuk queue.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Mengubah Isi List atau Dict Saat Sedang Diiterasi" lang="id">
+  Menghapus elemen dari list sambil melakukan `for` langsung di atas list yang sama akan melompati elemen dan memicu bug halus. Bangun list hasil saringan memakai comprehension (`[x for x in items if ...]`).
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Menggunakan Objek Mutable (list, dict, set) sebagai Key Dict" lang="id">
+  Key dictionary dan elemen set wajib bersifat **hashable** (immutable). Memakai `list` sebagai key akan memunculkan `TypeError: unhashable type: 'list'`. Gunakan `tuple` sebagai gantinya.
+</Callout>
+
+## 9. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M03-EX1"
+  title="Deduplikator Inventaris & Pengelompok Kategori"
+  difficulty="basic"
+  prerequisites={['list, set, dict, comprehension, Counter, defaultdict']}
+  objectives={[
+    'Menggunakan operasi set untuk membandingkan SKU yang diharapkan vs. diterima.',
+    'Menggunakan defaultdict(list) dan Counter untuk mengelompokkan dan menghitung item secara bersih.',
+  ]}
+  acceptanceCriteria={[
+    'Menghitung SKU yang hilang dan SKU berlebih memakai selisih set.',
+    'Mengelompokkan SKU berdasarkan kategori memakai defaultdict(list).',
+    'Menampilkan 2 kategori paling sering muncul memakai Counter.most_common(2).',
+    'Menggunakan anotasi tipe Python 3.12+ secara eksplisit pada variabel.',
+  ]}
+  hints={[
+    'Ubah list SKU menjadi set[str] sebelum menghitung expected - received dan received - expected.',
+    'Iterasi pasangan (category, sku) untuk melakukan grouped[category].append(sku).',
+  ]}
+>
+  Diberikan `expected_skus = ["A1", "B2", "C3", "D4"]`, `received_skus = ["B2", "C3", "C3", "E5"]`, dan `shipments = [("books", "B2"), ("tech", "C3"), ("tech", "E5"), ("books", "A1"), ("tech", "F6")]`, buat skrip yang mencari SKU hilang dan SKU ekstra dengan operasi set, mengelompokkan SKU per kategori memakai `defaultdict(list)`, serta mencetak 2 kategori terbanyak memakai `Counter`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M03-EX2"
+  title="Antrean Tiket Bantuan & Analitik Prioritas"
+  difficulty="challenge"
+  prerequisites={['M03-EX1', 'deque, sorted, zip, enumerate, penalaran Big-O']}
+  objectives={[
+    'Menyimulasikan antrean tiket FIFO O(1) dengan collections.deque.',
+    'Menggabungkan zip(..., strict=True), enumerate(), dan dict comprehension untuk ringkasan bersih.',
+  ]}
+  acceptanceCriteria={[
+    'Memproses tiket sesuai urutan FIFO dengan deque.popleft() tanpa list.pop(0).',
+    'Memasangkan ID tiket dan durasi memakai zip(..., strict=True).',
+    'Membuat dict comprehension berisi tiket dengan durasi > 15 menit.',
+    'Menyertakan komentar singkat yang menjelaskan kompleksitas Big-O deque.popleft() vs list.pop(0).',
+  ]}
+  hints={[
+    'Inisialisasi queue: deque[tuple[str, int]] = deque(zip(ticket_ids, minutes, strict=True)).',
+    'Gunakan loop while queue: sambil memanggil queue.popleft() hingga antrean kosong.',
+  ]}
+>
+  Diberikan `ticket_ids = ["T-101", "T-102", "T-103", "T-104"]` dan `durations_min = [12, 28, 9, 45]`, masukkan ke `collections.deque` memakai `zip(..., strict=True)`. Proses setiap tiket dalam urutan FIFO sambil mencetak nomor langkah pemrosesan (mulai dari 1), simpan tiket lambat (`> 15` menit) memakai dictionary comprehension, lalu tampilkan ID tiket lambat yang diurutkan dari durasi terlama ke tercepat.
+</ExerciseCard>
+
+## 10. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 03"
+  questions={[
+    {
+      id: 'M03-ID-Q1',
+      prompt: 'Kamu perlu memeriksa apakah setiap dari 50.000 alamat email masuk terdaftar dalam daftar blokir berisi 200.000 alamat. Struktur data mana yang paling tepat untuk daftar blokir tersebut?',
+      options: [
+        {
+          label: 'list, karena list menjaga urutan data masuk.',
+          explanation: 'Setiap pencarian `email in blocklist` pada list bernilai O(n), memicu miliaran perbandingan.',
+        },
+        {
+          label: 'set, karena cek keanggotaan berbasis hash table berjalan dalam waktu rata-rata O(1).',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'tuple, karena tuple bersifat immutable sehingga pencariannya O(1).',
+          explanation: 'Immutability tidak membuat indeks hash; pencarian pada tuple tetap O(n).',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Set menggunakan hash table sehingga mengubah pencarian linear O(n) menjadi O(1) rata-rata.',
+    },
+    {
+      id: 'M03-ID-Q2',
+      prompt: 'Mengapa `collections.deque.popleft()` jauh lebih disarankan daripada `list.pop(0)` untuk antrean FIFO?',
+      options: [
+        {
+          label: 'list.pop(0) bernilai O(n) karena menggeser seluruh elemen tersisa ke kiri, sedangkan deque.popleft() bernilai O(1).',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'list tidak mendukung penghapusan elemen pertama.',
+          explanation: 'list.pop(0) valid secara sintaks, tetapi performanya memburuk cepat saat antrean membesar.',
+        },
+        {
+          label: 'deque otomatis mengurutkan elemen sebelum mengeluarkannya.',
+          explanation: 'deque mempertahankan urutan masuk, bukan antrean prioritas terurut.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'deque dirancang khusus untuk operasi O(1) di kedua ujung antrean.',
+    },
+    {
+      id: 'M03-ID-Q3',
+      prompt: 'Apa isi variabel `result` setelah menjalankan `nums = [3, 1, 2]; result = nums.sort()`?',
+      options: [
+        {
+          label: '[1, 2, 3]',
+          explanation: 'list.sort() mengurutkan list di tempat dan mengembalikan None, bukan list terurut.',
+        },
+        {
+          label: 'None',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Muncul TypeError.',
+          explanation: 'list.sort() berjalan sukses mengubah nums menjadi [1, 2, 3], lalu mengembalikan None.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Metode mutasi in-place seperti .sort() mengembalikan None agar jelas bahwa objek diubah di tempat. Pakai sorted(nums) jika butuh list baru.',
+    },
+    {
+      id: 'M03-ID-Q4',
+      prompt: 'Mengapa `zip(names, scores, strict=True)` lebih dianjurkan saat dua list seharusnya memiliki panjang yang sama?',
+      options: [
+        {
+          label: 'Otomatis mengisi kekurangan list terpendek dengan None.',
+          explanation: 'Pengisian padding dilakukan oleh itertools.zip_longest(), bukan strict=True.',
+        },
+        {
+          label: 'Langsung memunculkan ValueError bila panjangnya berbeda alih-alih diam-diam memotong elemen sisa.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Mengurutkan kedua list terlebih dahulu sebelum dipasangkan.',
+          explanation: 'zip() memasangkan elemen berdasarkan posisi tanpa mengurutkan.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Tanpa strict=True, zip() diam-diam berhenti di iterable terpendek sehingga bug ketidakcocokan data mudah terlewat.',
+    },
+  ]}
+/>
+
+## 11. Ringkasan
+
+- Pilih **`list`** untuk urutan mutable dan stack LIFO; **`tuple`** untuk record immutable dan key hashable; **`set`** untuk elemen unik dan pencarian `O(1)`; **`dict`** untuk pemetaan key-value `O(1)`.
+- Kuasai indexing, slicing (`start:stop:step`), inisialisasi matriks aman (hindari `[[0]*3]*3`), dan metode inti tiap koleksi.
+- Gunakan **comprehension** untuk transformasi ringkas serta utilitas bawaan (`enumerate`, `zip(..., strict=True)`, `sorted`, `reversed`, `map`, `filter`) untuk iterasi bersih.
+- Manfaatkan **`collections.deque`** untuk queue FIFO `O(1)`, **`Counter`** untuk frekuensi, dan **`defaultdict`** untuk pengelompokan.
+- Selalu pertimbangkan **kompleksitas Big-O** sebelum meletakkan operasi pencarian atau penghapusan di dalam perulangan.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya mampu membandingkan list, tuple, set, dan dict berdasarkan mutability, urutan, keunikan, dan biaya Big-O.',
+    'Saya dapat memakai indexing, slicing, struktur bersarang, dan metode list/dict/set tanpa jebakan aliasing.',
+    'Saya dapat menulis list, dict, dan set comprehension serta memakai enumerate, zip(strict=True), sorted, reversed, map, dan filter.',
+    'Saya memahami perbedaan stack (LIFO) vs queue (FIFO) serta penggunaan deque, Counter, dan defaultdict.',
+    'Saya telah menyelesaikan kedua latihan dan memeriksa kasus tepi.',
+  ]}
+/>
+
+## 12. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Data Structures](https://docs.python.org/3/tutorial/datastructures.html)
+- [Dokumentasi Python — collections Container Datatypes](https://docs.python.org/3/library/collections.html)
+- [Python Wiki — TimeComplexity Operasi Bawaan](https://wiki.python.org/moin/TimeComplexity)
+- [Dokumentasi Python — Built-in Functions (enumerate, zip, sorted, map, filter)](https://docs.python.org/3/library/functions.html)

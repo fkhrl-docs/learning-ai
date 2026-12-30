@@ -1,0 +1,618 @@
+---
+title: 04 — Fungsi
+description: Rancang fungsi Python 3.12+ yang bersih, bertipe, dan modular mencakup parameter vs argumen, API keyword-only, *args/**kwargs, scope LEGB, lambda, closure, rekursi, dan pure function.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="90–120 menit"
+  prerequisites={[
+    'Modul 02 & 03 selesai: alur kontrol, mutability, list, tuple, set, dan dictionary',
+  ]}
+  items={[
+    'Mendefinisikan fungsi Python 3.12+ dengan anotasi tipe parameter dan return secara eksplisit serta docstring PEP 257.',
+    'Membedakan parameter dan argumen secara tegas serta memanggil fungsi buatan sendiri dengan explicit keyword arguments.',
+    'Merancang signature yang fleksibel dan aman menggunakan default parameter, keyword-only parameter (*), *args, dan **kwargs.',
+    'Melacak resolusi nama variabel memakai aturan scope LEGB serta memahami variabel lokal, enclosing, dan global.',
+    'Menggunakan ekspresi lambda, higher-order function, dan closure pada kasus yang tepat.',
+    'Melacak rekursi langkah demi langkah di call stack dan mencegah infinite recursion.',
+    'Memecah alur kerja kompleks menjadi pure function kecil yang mudah diuji dengan side effects terisolasi.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Tanpa fungsi, program yang membesar cepat berubah menjadi ratusan baris salin-tempel di mana memperbaiki satu bug menuntut pengeditan di lima tempat—dan lupa satu saja langsung merusak semuanya. **Fungsi** adalah fondasi perangkat lunak yang terawat: memberi nama jelas pada maksud kode, menyembunyikan detail di balik antarmuka bersih, menghilangkan duplikasi, dan membuat tiap logika bisa diuji secara mandiri.
+
+## 1. Definisi Fungsi, Parameter vs. Argumen, dan Return Value
+
+<Callout variant="intuition" title="Fungsi Adalah Mesin Bernama yang Dapat Dipakai Ulang" lang="id">
+  Bayangkan mesin penggiling kopi: kamu memasukkan input (biji kopi dan tingkat kehalusan), mesin mengerjakan satu tugas fokus, lalu mengembalikan hasil yang dapat diprediksi (bubuk kopi). Kamu tidak perlu merakit motor baru tiap pagi—cukup panggil mesinnya dengan pengaturan yang jelas.
+</Callout>
+
+### 1.1 Parameter versus Argumen
+
+Pemula sering mencampuradukkan istilah **parameter** dan **argumen**, padahal perbedaannya sangat jelas:
+
+<ConceptComparison
+  lang="id"
+  title="Parameter vs. Argumen"
+  leftTitle="Parameter"
+  rightTitle="Argumen"
+  rows={[
+    {
+      aspect: 'Letak kemunculan',
+      left: 'Di dalam definisi fungsi (`def ...`)',
+      right: 'Di lokasi pemanggilan fungsi',
+    },
+    {
+      aspect: 'Wujudnya',
+      left: 'Nama variabel penampung beserta anotasi tipenya',
+      right: 'Nilai nyata (objek) yang dikirim ke dalam fungsi',
+    },
+    {
+      aspect: 'Contoh',
+      left: '`price: float` dan `rate: float` pada `def calculate_discount(price: float, rate: float) -> float:`',
+      right: '`price=100.0` dan `rate=0.15` pada `calculate_discount(price=100.0, rate=0.15)`',
+    },
+  ]}
+/>
+
+### 1.2 Nilai Kembalian (Return Value) & Early Return
+
+- Pernyataan `return` langsung menghentikan eksekusi fungsi dan mengirim hasil ke pemanggil.
+- Fungsi tanpa `return` (atau hanya `return` kosong) otomatis mengembalikan `None` dan diberi anotasi `-> None`.
+- Fungsi dapat mengembalikan beberapa nilai sekaligus dalam bentuk `tuple`, mis. `-> tuple[float, float]`.
+
+<CodeExample
+  lang="id"
+  title="Definisi Fungsi Bertipe, Return Value, dan Pemanggilan Keyword Eksplisit"
+  badge="Python 3.12+"
+  expectedOutput={`Discounted price: 85.00\nMin: 72.0, Max: 95.5`}
+  explanation="Kedua fungsi mencantumkan anotasi tipe parameter dan return secara eksplisit. Memanggilnya memakai explicit keyword arguments (price=100.0, rate=0.15) membuat kode terbaca jelas dan kebal terhadap bug argumen tertukar."
+>
+```python
+def calculate_discount(price: float, rate: float) -> float:
+    if rate <= 0.0:
+        return price
+    return price * (1.0 - rate)
+
+
+def compute_bounds(scores: list[float]) -> tuple[float, float]:
+    return min(scores), max(scores)
+
+
+final_price = calculate_discount(price=100.0, rate=0.15)
+low, high = compute_bounds(scores=[88.0, 72.0, 95.5, 81.0])
+
+print(f"Discounted price: {final_price:.2f}")
+print(f"Min: {low}, Max: {high}")
+```
+</CodeExample>
+
+## 2. Argumen Posisional, Keyword, Default & Keyword-Only
+
+### 2.1 Argumen Posisional vs. Keyword
+
+Saat kamu memanggil `divide(10.0, 2.0)`, Python memasangkan nilai berdasarkan **posisi** (`numerator=10.0`, `denominator=2.0`). Jika tak sengaja menulis `divide(2.0, 10.0)`, hasilnya diam-diam keliru! Memanggil `divide(numerator=10.0, denominator=2.0)` dengan **explicit keyword arguments** menghilangkan ambiguitas—itulah sebabnya kurikulum ini mewajibkan pemanggilan keyword eksplisit untuk fungsi buatan sendiri.
+
+*(Catatan: Python juga mengenal parameter **positional-only** di kiri tanda `/` pada definisi fungsi—sering dijumpai di fungsi bawaan seperti `len(obj, /)`—yang wajib dipanggil berdasarkan posisi.)*
+
+### 2.2 Default Parameter & Jebakan Default Mutable
+
+Default parameter memungkinkan pemanggil melewatkan argumen yang umum dipakai (`def greet(name: str, greeting: str = "Hello") -> str:`). Semua parameter dengan nilai default wajib diletakkan **setelah** parameter wajib.
+
+**Aturan krusial Python**: nilai default dievaluasi **satu kali saat `def` dijalankan**, bukan setiap kali fungsi dipanggil. Jangan pernah memakai objek mutable seperti `[]` atau `{}` sebagai nilai default!
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah: Bug Default Parameter Mutable"
+  badge="Contoh Salah"
+  expectedOutput={`First call: ['python']\nSecond call (BUG!): ['python', 'uv']\nFixed first: ['python']\nFixed second: ['uv']`}
+  explanation="Karena list default [] hanya dibuat satu kali saat definisi fungsi, setiap pemanggilan yang tidak mengirim tags ikut mengubah list yang SAMA! Selalu pakai default None dan buat list baru di dalam tubuh fungsi."
+>
+```python
+# CONTOH SALAH: list default mutable terbagi antar pemanggilan
+def add_tag_buggy(tag: str, tags: list[str] = []) -> list[str]:
+    tags.append(tag)
+    return tags
+
+
+print(f"First call: {add_tag_buggy(tag='python')}")
+print(f"Second call (BUG!): {add_tag_buggy(tag='uv')}")
+
+
+# BENAR: gunakan sentinel None dan buat list baru di dalam fungsi
+def add_tag_safe(tag: str, tags: list[str] | None = None) -> list[str]:
+    result = [] if tags is None else list(tags)
+    result.append(tag)
+    return result
+
+
+print(f"Fixed first: {add_tag_safe(tag='python')}")
+print(f"Fixed second: {add_tag_safe(tag='uv')}")
+```
+</CodeExample>
+
+### 2.3 Parameter Keyword-Only (`*`)
+
+Meletakkan `*` berdiri sendiri di daftar parameter mewajibkan setiap parameter di sebelah kanannya dipanggil **hanya lewat keyword**. Teknik ini sangat cocok untuk flag boolean dan opsi konfigurasi agar tidak muncul pemanggilan samar seperti `create_account("alya", True, False)`:
+
+<CodeExample
+  lang="id"
+  title="Memaksa Kejelasan dengan Parameter Keyword-Only (*)"
+  badge="Python 3.12+"
+  expectedOutput={`{'username': 'alya', 'is_admin': False, 'notify': True}`}
+  explanation="Berkat pemisah *, memanggil create_account('alya', False, True) langsung memunculkan TypeError. Pemanggil dipaksa menyebut nama is_admin dan notify secara eksplisit."
+>
+```python
+def create_account(
+    username: str,
+    *,
+    is_admin: bool = False,
+    notify: bool = True,
+) -> dict[str, str | bool]:
+    return {
+        "username": username,
+        "is_admin": is_admin,
+        "notify": notify,
+    }
+
+
+account = create_account(username="alya", is_admin=False, notify=True)
+print(account)
+```
+</CodeExample>
+
+## 3. Parameter Variadik: `*args` dan `**kwargs`
+
+- **`*args`** mengumpulkan argumen **posisional** berjumlah bebas ke dalam sebuah `tuple`. (Karena `*args` memang dirancang menerima argumen posisional variadik, pemanggilan posisional di sini merupakan pengecualian resmi dari aturan keyword eksplisit.)
+- **`**kwargs`** mengumpulkan argumen **keyword** berjumlah bebas ke dalam `dict[str, T]`.
+
+<CodeExample
+  lang="id"
+  title="Menggunakan *args dan **kwargs dengan Anotasi Tipe Lengkap"
+  badge="Python 3.12+"
+  expectedOutput={`Average of 3 numbers: 20.0\nLog [INFO] msg='Model trained' | epoch='5', loss='0.12'`}
+  explanation="Pada compute_mean(*values: float), anotasi float menyatakan tipe tiap elemen, dan Python membungkusnya menjadi tuple[float, ...]. Pada format_log(..., **metadata: str), argumen keyword tambahan masuk sebagai dict[str, str]."
+>
+```python
+def compute_mean(*values: float) -> float:
+    if not values:
+        return 0.0
+    return sum(values) / len(values)
+
+
+def format_log(level: str, message: str, **metadata: str) -> str:
+    details = ", ".join(f"{k}='{v}'" for k, v in metadata.items())
+    return f"Log [{level}] msg='{message}' | {details}"
+
+
+# *args memang mensyaratkan argumen posisional sesuai desainnya
+avg = compute_mean(10.0, 20.0, 30.0)
+entry = format_log(level="INFO", message="Model trained", epoch="5", loss="0.12")
+
+print(f"Average of 3 numbers: {avg}")
+print(entry)
+```
+</CodeExample>
+
+## 4. Scope: Aturan LEGB, Variabel Lokal vs. Global
+
+**Scope** adalah wilayah kode di mana sebuah nama variabel dapat diakses. Setiap kali Python mencari sebuah nama di dalam fungsi, Python memeriksa empat lapisan secara berurutan—**LEGB**:
+
+1. **L — Local**: nama yang didefinisikan di dalam fungsi saat ini.
+2. **E — Enclosing**: nama pada fungsi pembungkus di luarnya (dipakai oleh closure).
+3. **G — Global**: nama yang didefinisikan di tingkat modul teratas.
+4. **B — Built-in**: nama bawaan Python (`len`, `sum`, `print`, `ValueError`).
+
+```mermaid
+flowchart LR
+    A["Pencarian Nama di Fungsi"] --> B["1. Local (def saat ini)"]
+    B -- "Tidak ketemu" --> C["2. Enclosing (def luar)"]
+    C -- "Tidak ketemu" --> D["3. Global (Tingkat modul)"]
+    D -- "Tidak ketemu" --> E["4. Built-in (len, sum, print)"]
+    E -- "Tidak ketemu" --> F["NameError!"]
+```
+
+- **Membaca** konstanta global (seperti `TAX_RATE = 0.11`) di dalam fungsi diperbolehkan.
+- **Menugaskan** nilai ke suatu nama di dalam fungsi selalu membuat **variabel lokal baru** (menutupi variabel global bernama sama) kecuali memakai keyword `global`—yang sebaiknya dihindari karena mutasi global tersembunyi membuat bug sulit dilacak. Kirim data lewat parameter dan kembalikan lewat `return`!
+
+<CodeExample
+  lang="id"
+  title="Variabel Lokal vs. Membaca Konstanta Global"
+  badge="Python 3.12+"
+  expectedOutput={`Inside function (local): 111.00\nOutside function (global unchanged): 0.11`}
+  explanation="Membaca TAX_RATE berhasil lewat scope Global. Variabel total yang dibuat di dalam add_tax() sepenuhnya bersifat lokal dan terisolasi."
+>
+```python
+TAX_RATE = 0.11
+
+
+def add_tax(subtotal: float) -> float:
+    total = subtotal * (1.0 + TAX_RATE)
+    return total
+
+
+result = add_tax(subtotal=100.0)
+print(f"Inside function (local): {result:.2f}")
+print(f"Outside function (global unchanged): {TAX_RATE}")
+```
+</CodeExample>
+
+## 5. Ekspresi Lambda, Higher-Order Function & Closure
+
+### 5.1 Ekspresi Lambda
+
+**`lambda`** membuat fungsi anonim kecil satu ekspresi secara langsung: `lambda params: expression`. Gunakan `lambda` hanya untuk callback singkat sekali pakai (seperti `key=` pada `sorted()`). Jangan menugaskan `lambda` ke variabel—PEP 8 menganjurkan `def` agar traceback dan anotasi tipe tetap jelas.
+
+### 5.2 Higher-Order Function
+
+Di Python, fungsi adalah **objek kelas satu** (*first-class object*): dapat disimpan di variabel, dikirim sebagai argumen, dan dikembalikan dari fungsi lain. Fungsi yang menerima atau mengembalikan fungsi lain disebut **higher-order function**. Beri anotasi parameter callable memakai `Callable[[TipeArg], TipeReturn]` dari `collections.abc`.
+
+### 5.3 Closure
+
+**Closure** terjadi ketika fungsi dalam (*inner function*) tetap mengingat variabel dari scope fungsi pembungkusnya **meskipun fungsi luar sudah selesai dieksekusi**. Bila fungsi dalam perlu mengubah binding variabel immutable milik enclosing scope, gunakan keyword `nonlocal`.
+
+<CodeExample
+  lang="id"
+  title="Lambda, Higher-Order Function, dan Closure"
+  badge="Python 3.12+"
+  expectedOutput={`Sorted by score: [('Citra', 95), ('Alya', 88), ('Bima', 74)]\nScaled values: [2.0, 4.0, 6.0]\nCounter calls: 1, 2`}
+  explanation="sorted() memakai lambda singkat sebagai key. apply_transform() adalah higher-order function yang menerima Callable[[float], float] (memanggil transform(v) secara posisional karena nama parameter callable bersifat generik). make_multiplier() dan make_counter() mengembalikan closure yang mengingat factor dan count."
+>
+```python
+from collections.abc import Callable
+
+# 1. Ekspresi lambda sebagai kunci pengurutan
+records: list[tuple[str, int]] = [("Alya", 88), ("Bima", 74), ("Citra", 95)]
+ranked = sorted(records, key=lambda item: item[1], reverse=True)
+print(f"Sorted by score: {ranked}")
+
+
+# 2. Pabrik closure
+def make_multiplier(factor: float) -> Callable[[float], float]:
+    def multiply(value: float) -> float:
+        return value * factor
+
+    return multiply
+
+
+# 3. Higher-order function
+def apply_transform(
+    values: list[float],
+    transform: Callable[[float], float],
+) -> list[float]:
+    return [transform(v) for v in values]
+
+
+double = make_multiplier(factor=2.0)
+print(f"Scaled values: {apply_transform(values=[1.0, 2.0, 3.0], transform=double)}")
+
+
+# 4. Closure berstatus dengan nonlocal
+def make_counter(start: int = 0) -> Callable[[], int]:
+    count = start
+
+    def increment() -> int:
+        nonlocal count
+        count += 1
+        return count
+
+    return increment
+
+
+next_id = make_counter(start=0)
+print(f"Counter calls: {next_id()}, {next_id()}")
+```
+</CodeExample>
+
+## 6. Rekursi & Call Stack
+
+**Rekursi** terjadi ketika sebuah fungsi memecahkan masalah dengan memanggil **dirinya sendiri** untuk submasalah yang lebih kecil. Setiap fungsi rekursif yang benar wajib memiliki dua komponen:
+
+1. **Base case (kasus dasar)**: input paling sederhana yang langsung mengembalikan nilai **tanpa** memanggil diri sendiri lagi.
+2. **Recursive case (kasus rekursif)**: memecah input menjadi langkah lebih kecil yang bergerak pasti menuju base case.
+
+### Cara Kerja Call Stack (Penumpukan & Pengembalian)
+
+Setiap kali fungsi dipanggil, Python mendorong sebuah **stack frame** baru (berisi parameter lokal dan alamat kembali) ke atas **call stack**:
+- **Fase penumpukan (*winding*)**: `factorial(n=4)` menunggu `factorial(n=3)`, yang menunggu `factorial(n=2)`, yang menunggu `factorial(n=1)`. Empat frame menumpuk di stack.
+- **Base case**: `factorial(n=1)` langsung mengembalikan `1`.
+- **Fase pengembalian (*unwinding*)**: frame dilepas berurutan (LIFO): `2 * 1 = 2`, lalu `3 * 2 = 6`, lalu `4 * 6 = 24`.
+
+<Figure
+  src="/learning-ai/media/lessons/python-call-stack-recursion.svg"
+  alt="Diagram call stack yang memperlihatkan frame menumpuk saat rekursi factorial(4) dan dilepas dengan nilai kembalian saat unwinding"
+  caption="Setiap pemanggilan rekursif mendorong frame baru ke call stack hingga base case memicu pengembalian nilai secara berurutan."
+  lightSurface={true}
+/>
+
+<CodeExample
+  lang="id"
+  title="Faktorial Rekursif Langkah demi Langkah"
+  badge="Python 3.12+"
+  expectedOutput={`factorial(4) = 24`}
+  explanation="Base case (n <= 1) menghentikan rekursi. Setiap panggilan rekursif mengurangi n sebesar 1 sehingga pasti berhenti. Penjagaan angka negatif dengan ValueError mencegah rekursi tak berujung."
+>
+```python
+def factorial(n: int) -> int:
+    if n < 0:
+        raise ValueError("n must be non-negative")
+    if n <= 1:
+        return 1
+    return n * factorial(n=n - 1)
+
+
+print(f"factorial(4) = {factorial(n=4)}")
+```
+</CodeExample>
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah: Rekursi Tak Terbatas Tanpa Base Case"
+  badge="Contoh Salah"
+  expectedOutput={`RecursionError: maximum recursion depth exceeded`}
+  explanation="Tanpa base case (atau jika argumen tidak mendekati base case), stack frame terus menumpuk sampai batas keamanan Python (~1000 frame) tercapai lalu memunculkan RecursionError."
+>
+```python
+# CONTOH SALAH: tidak ada base case sehingga stack tumbuh tanpa batas
+def broken_countdown(n: int) -> int:
+    return broken_countdown(n=n - 1)
+
+
+# Memanggil broken_countdown(n=3) memunculkan RecursionError!
+```
+</CodeExample>
+
+<Callout variant="note" title="Kapan Lebih Baik Memilih Iterasi daripada Rekursi di Python" lang="id">
+  Python **tidak** memiliki *tail-call optimization* dan membatasi kedalaman rekursi sekitar 1.000 frame. Gunakan rekursi saat struktur datanya memang rekursif (pohon folder, JSON bersarang, divide-and-conquer). Untuk hitungan linear biasa (seperti menjumlahkan list atau faktorial 5.000), pilih loop `for`.
+</Callout>
+
+## 7. Docstring, Pure Function, Side Effects & Dekomposisi Fungsi
+
+### 7.1 Docstring (PEP 257)
+
+**Docstring** adalah string tiga kutip yang ditulis sebagai pernyataan pertama di dalam fungsi untuk menjelaskan *apa* tugas fungsi, argumennya, nilai kembalian, dan pengecualian yang mungkin muncul. Python menyimpannya di `func.__doc__` dan menampilkannya lewat `help(func)`.
+
+### 7.2 Pure Function vs. Side Effects
+
+- **Pure function** selalu menghasilkan output identik untuk input yang sama serta **tidak menimbulkan efek samping** (*side effects*)—tidak memutasi list/dict milik pemanggil, tidak mencetak ke layar, tidak membaca/menulis file, dan tidak bergantung pada variabel global mutable. Pure function sangat mudah diuji.
+- **Side effect** adalah interaksi dengan dunia luar atau perubahan status eksternal (`print()`, menulis file, mengubah global, memutasi argumen in-place). Program tetap butuh side effect agar berguna—praktik terbaiknya adalah menjaga inti logika tetap **pure** dan mengisolasi side effect di lapisan terluar.
+
+### 7.3 Dekomposisi Fungsi
+
+**Dekomposisi** memecah tugas besar menjadi fungsi-fungsi pembantu kecil bertanggung jawab tunggal agar alur utama terbaca seperti ringkasan yang jernih:
+
+<CodeExample
+  lang="id"
+  title="Mendekomposisi Pipeline Penilaian Menjadi Pure Function + I/O Terisolasi"
+  badge="Python 3.12+"
+  expectedOutput={`Report: 3 valid scores | average = 85.00 | status = PASS`}
+  explanation="clean_scores(), compute_average(), dan classify_status() adalah pure function bertipe dan terdokumentasi yang tidak memutasi input maupun memanggil print(). Hanya format_report() dan print() terakhir yang menangani tampilan."
+>
+```python
+def clean_scores(raw_scores: list[int]) -> list[int]:
+    """Kembalikan list baru yang hanya berisi skor ujian valid antara 0 hingga 100."""
+    return [score for score in raw_scores if 0 <= score <= 100]
+
+
+def compute_average(scores: list[int]) -> float:
+    """Hitung rata-rata aritmatika skor non-kosong, atau 0.0 jika kosong."""
+    if not scores:
+        return 0.0
+    return sum(scores) / len(scores)
+
+
+def classify_status(average: float, *, passing_threshold: float = 70.0) -> str:
+    """Klasifikasikan rata-rata skor menjadi PASS atau REVIEW."""
+    return "PASS" if average >= passing_threshold else "REVIEW"
+
+
+def format_report(raw_scores: list[int]) -> str:
+    """Orkestrasi helper pure untuk membentuk ringkasan siap baca."""
+    valid = clean_scores(raw_scores=raw_scores)
+    avg = compute_average(scores=valid)
+    status = classify_status(average=avg, passing_threshold=70.0)
+    return f"Report: {len(valid)} valid scores | average = {avg:.2f} | status = {status}"
+
+
+# Side effect (mencetak ke layar) diisolasi di lapisan terluar
+summary = format_report(raw_scores=[80, -5, 90, 85, 120])
+print(summary)
+```
+</CodeExample>
+
+## 8. Kesalahan Umum Pemula
+
+<Callout variant="mistake" title="Kesalahan 1: Memakai Objek Mutable ([] atau {}) sebagai Default Parameter" lang="id">
+  Nilai default hanya dibuat satu kali saat `def` dieksekusi. Selalu gunakan `items: list[str] | None = None` lalu inisialisasi list baru di dalam fungsi.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Memanggil print() Alih-alih return" lang="id">
+  Menulis `print(total)` tanpa `return total` membuat fungsi mengembalikan `None`, sehingga hasilnya tidak dapat diolah atau diuji lebih lanjut. Kembalikan data dari fungsi logika; cetak di lapisan luar.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Memutasi Argumen Pemanggil Secara Diam-diam" lang="id">
+  Menjalankan `scores.sort()` atau `items.append()` langsung pada parameter akan mengubah list asli milik pemanggil. Kecuali memang didokumentasikan secara eksplisit, bekerjalah pada salinan baru (`sorted(scores)` atau `list(items)`).
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Lupa Base Case atau Langkah Pengecil di Rekursi" lang="id">
+  Selalu pastikan dua syarat terpenuhi: (1) base case yang bisa tercapai, dan (2) setiap panggilan rekursif bergerak pasti menuju base case tersebut.
+</Callout>
+
+## 9. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M04-EX1"
+  title="Pipeline Perhitungan Harga Pesanan Bertipe"
+  difficulty="basic"
+  prerequisites={['Fungsi bertipe, keyword-only parameter, pure function, docstring']}
+  objectives={[
+    'Mendekomposisi logika harga menjadi beberapa pure function bertanggung jawab tunggal dengan docstring PEP 257.',
+    'Menerapkan keyword-only parameter (*) agar setiap pemanggilan jelas.',
+  ]}
+  acceptanceCriteria={[
+    'Mengimplementasikan calculate_subtotal(prices: list[float]) -> float, apply_discount(*, subtotal: float, rate: float) -> float, dan apply_tax(*, amount: float, tax_rate: float = 0.11) -> float.',
+    'Semua pemanggilan fungsi buatan sendiri memakai explicit keyword arguments.',
+    'Tidak ada fungsi yang memutasi list input atau memanggil print() di dalamnya.',
+    'Menangani list harga kosong secara aman (mengembalikan 0.0).',
+  ]}
+  hints={[
+    'Buat fungsi koordinator calculate_final_total(prices: list[float], *, discount_rate: float = 0.0, tax_rate: float = 0.11) -> float yang merangkai ketiga helper.',
+  ]}
+>
+  Buat skrip perhitungan harga modular berisi tiga pure helper (`calculate_subtotal`, `apply_discount`, `apply_tax`) ditambah satu fungsi koordinator (`calculate_final_total`). Cantumkan anotasi tipe di semua parameter dan return, tambahkan docstring yang jelas, serta panggil seluruh fungsi buatan sendiri menggunakan explicit keyword arguments.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M04-EX2"
+  title="Penjumlahan Rekursif Pohon Folder & Pembatas Kuota Closure"
+  difficulty="challenge"
+  prerequisites={['M04-EX1', 'Rekursi, closure, nonlocal, anotasi Callable']}
+  objectives={[
+    'Menulis fungsi rekursif bersih pada dictionary bersarang bertingkat bebas.',
+    'Membangun closure berstatus memakai nonlocal untuk melacak sisa kuota API.',
+  ]}
+  acceptanceCriteria={[
+    'sum_folder_size(tree: dict[str, int | dict]) -> int menangani kedalaman bersarang berapa pun dengan base case (int) dan recursive case (dict) yang jelas.',
+    'make_quota_checker(limit: int) -> Callable[[], bool] mengembalikan True hingga sebanyak limit kali lalu False sesudahnya tanpa variabel global.',
+    'Setiap fungsi (termasuk fungsi dalam closure) memiliki anotasi tipe lengkap dan dipanggil dengan explicit keyword arguments.',
+  ]}
+  hints={[
+    'Gunakan isinstance(value, int) untuk base case dan lakukan rekursi ketika isinstance(value, dict).',
+    'Di dalam make_quota_checker, simpan remaining = limit dan deklarasikan nonlocal remaining di fungsi dalam.',
+  ]}
+>
+  Bagian A: Diberikan struktur folder bersarang seperti `{"readme.md": 12, "src": {"app.py": 40, "utils": {"math.py": 18}}}`, tulis fungsi rekursif `sum_folder_size()` yang mengembalikan total ukuran (`70`). Bagian B: Buat pabrik closure `make_quota_checker(limit: int)` yang mengembalikan fungsi tanpa argumen yang bernilai `True` untuk `limit` pemanggilan pertama dan `False` setelahnya.
+</ExerciseCard>
+
+## 10. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 04"
+  questions={[
+    {
+      id: 'M04-ID-Q1',
+      prompt: 'Pada `def calculate_area(width: float, height: float) -> float:` dan pemanggilan `calculate_area(width=5.0, height=3.0)`, pernyataan mana yang benar?',
+      options: [
+        {
+          label: 'width dan height pada def adalah parameter; 5.0 dan 3.0 pada pemanggilan adalah argumen.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'width dan height pada def adalah argumen; 5.0 dan 3.0 adalah parameter.',
+          explanation: 'Terbalik: parameter berada di definisi fungsi; argumen adalah nilai nyata saat fungsi dipanggil.',
+        },
+        {
+          label: 'Keduanya disebut variabel global.',
+          explanation: 'Parameter bersifat lokal di dalam fungsi, bukan variabel global.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Ingat: Parameter adalah penampung di definisi; Argumen adalah nilai aktual yang dikirim saat pemanggilan.',
+    },
+    {
+      id: 'M04-ID-Q2',
+      prompt: 'Mengapa `def append_item(item: str, bucket: list[str] = []) -> list[str]:` berbahaya di Python?',
+      options: [
+        {
+          label: 'Python melarang list sebagai nilai default dan memunculkan SyntaxError.',
+          explanation: 'Sintaksnya valid, justru itulah yang membuat bug ini sulit disadari pemula.',
+        },
+        {
+          label: 'List default [] dibuat sekali saat def berjalan dan terbagi di semua pemanggilan yang melewatkan bucket.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'List default otomatis diubah menjadi tuple immutable.',
+          explanation: 'List tetap mutable sehingga state bocor antar pemanggilan.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Selalu pakai `bucket: list[str] | None = None` dan buat list baru di dalam fungsi.',
+    },
+    {
+      id: 'M04-ID-Q3',
+      prompt: 'Apa yang dijelaskan oleh aturan LEGB?',
+      options: [
+        {
+          label: 'Urutan Python mencari scope untuk menyelesaikan sebuah nama: Local -> Enclosing -> Global -> Built-in.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Urutan penulisan argumen saat memanggil fungsi.',
+          explanation: 'Urutan argumen adalah posisional, *args, keyword-only, **kwargs—bukan LEGB.',
+        },
+        {
+          label: 'Urutan pelepasan frame pada call stack rekursi.',
+          explanation: 'Call stack melepas frame secara LIFO; LEGB adalah urutan pencarian nama leksikal.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Python mencari di Local terlebih dahulu, lalu Enclosing, lalu Global modul, terakhir Built-in.',
+    },
+    {
+      id: 'M04-ID-Q4',
+      prompt: 'Apa yang terjadi jika fungsi rekursif tidak memiliki base case yang dapat dicapai?',
+      options: [
+        {
+          label: 'Python otomatis mengubahnya menjadi perulangan for.',
+          explanation: 'Python tidak mengubah rekursi menjadi loop secara otomatis.',
+        },
+        {
+          label: 'Stack frame menumpuk hingga batas rekursi tercapai dan Python memunculkan RecursionError.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Fungsi berhenti sendiri dan mengembalikan None setelah 10 kali panggilan.',
+          explanation: 'Rekursi berlanjut sampai batas ~1000 frame lalu memicu RecursionError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Setiap fungsi rekursif wajib memiliki base case yang tercapai dan langkah rekursif yang mendekatinya.',
+    },
+  ]}
+/>
+
+## 11. Ringkasan
+
+- **Parameter** dideklarasikan di `def`; **argumen** adalah nilai aktual saat fungsi dipanggil.
+- Beri anotasi tipe parameter dan return gaya Python 3.12+, lengkapi **docstring**, dan panggil fungsi buatan sendiri dengan **explicit keyword arguments** (dapat ditegakkan memakai `*`).
+- Jangan memakai default parameter mutable (`[]`, `{}`); gunakan `None`. Gunakan `*args` dan `**kwargs` saat antarmuka variadik benar-benar dibutuhkan.
+- Pahami **scope LEGB**, **lambda** singkat, **higher-order function** (`Callable`), dan **closure** (`nonlocal`).
+- Lacak **rekursi** lewat base case, recursive case, fase penumpukan, dan fase pengembalian di **call stack**.
+- Utamakan **pure function** kecil hasil **dekomposisi** dan isolasi **side effects** di lapisan terluar.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya dapat membedakan parameter vs argumen serta konsisten memberi anotasi tipe dan memanggil fungsi buatan sendiri dengan explicit keyword arguments.',
+    'Saya tahu cara aman memakai default parameter (menghindari default mutable), keyword-only (*), *args, dan **kwargs.',
+    'Saya dapat melacak resolusi scope LEGB dan menulis higher-order function serta closure bertipe.',
+    'Saya dapat menelusuri panggilan rekursif pada call stack dan mencegah infinite recursion.',
+    'Saya telah memecah kedua latihan menjadi pure function terdokumentasi dengan side effect terisolasi.',
+  ]}
+/>
+
+## 12. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Defining Functions](https://docs.python.org/3/tutorial/controlflow.html#defining-functions)
+- [Dokumentasi Python — Functional Programming & collections.abc.Callable](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
+- [PEP 257 — Docstring Conventions](https://peps.python.org/pep-0257/)
+- [PEP 3102 — Keyword-Only Arguments](https://peps.python.org/pep-3102/)
+- [Python FAQ — Mengapa Nilai Default Terbagi Antar Objek?](https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects)
