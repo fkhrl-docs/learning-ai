@@ -1,0 +1,663 @@
+---
+title: 10 — Keamanan Tipe & Python Modern (Type Safety)
+description: Tulis kode Python 3.12+ yang lebih aman dan terdokumentasi otomatis memakai anotasi tipe modern, Literal, TypedDict, Protocol, generik, type narrowing, Pyright, dan Ruff.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="70–90 menit"
+  prerequisites={[
+    'Modul 03 — Struktur Data (list, dict, tuple, set)',
+    'Modul 04 — Fungsi (parameter, nilai kembalian, keyword argument)',
+    'Modul 05 — Pemrograman Berorientasi Objek (kelas dan dataclass)',
+    'Modul 09 — Struktur Proyek (pyproject.toml dan uv run)',
+  ]}
+  items={[
+    'Menulis anotasi variabel, fungsi, generik bawaan (list, dict, tuple, set), nilai opsional (T | None), dan union (int | float).',
+    'Memodelkan kontrak data presisi memakai Literal, TypedDict, Protocol, dataclass, TypeVar, dan fungsi generik Python 3.12.',
+    'Menerapkan type narrowing (is not None dan isinstance) agar pemeriksa tipe statis memverifikasi operasi secara aman.',
+    'Menjalankan Pyright (uv run pyright) dan Ruff (uv run ruff check . serta uv run ruff format .) dalam alur kerja modern.',
+    'Menjelaskan mengapa anotasi tipe Python TIDAK ditegakkan otomatis saat runtime serta membedakan static checking vs. runtime validation.',
+    'Membedakan anotasi tipe yang bermanfaat dari anotasi yang menyesatkan seperti penyalahgunaan Any atau cast().',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Python bersifat **dynamically typed**: variabel tidak dikunci ke satu tipe saat kompilasi sehingga eksperimen terasa cepat dan fleksibel. Namun kelemahannya muncul begitu proyek tumbuh melewati satu file—sebuah fungsi mengharapkan `list[float]` tetapi malah menerima `None`, atau salah ketik `"jso"` alih-alih `"json"`, dan bug tersebut baru meledak berjam-jam kemudian saat runtime di produksi.
+
+Python modern (3.12+) memberimu keunggulan keduanya: **anotasi tipe** ditambah alat analisis statis yang sangat cepat (**Pyright** dan **Ruff**). Keduanya menangkap banyak kategori bug *sebelum satu baris kode pun dieksekusi*, sekaligus mengubah setiap tanda tangan fungsi menjadi dokumentasi yang selalu akurat.
+
+## 1. Pengenalan Konsep: Hierarki Tipe Python & Statis vs. Runtime
+
+Setiap objek di Python termasuk ke dalam tipe konkret pada hierarki tipe standar Python—angka, urutan (*sequences*), pemetaan (*mappings*), himpunan (*sets*), objek dapat dipanggil (*callables*), serta kelas buatan pengguna.
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c4/Python_3._The_standard_type_hierarchy-en.svg"
+  alt="Diagram hierarki tipe standar Python 3 yang menampilkan None, Numbers, Sequences, Sets, Mappings, Callables, dan Modules"
+  caption="Hierarki tipe standar Python mengelompokkan objek bawaan ke dalam keluarga tipe yang terstruktur (Sumber: Wikimedia Commons, CC BY-SA)."
+  lightSurface={true}
+/>
+
+<Callout variant="intuition" title="Cek Cetak Biru Sebelum Membangun" lang="id">
+  Bayangkan **static type checking** (Pyright) sebagai arsitek yang memeriksa cetak biru bangunan *sebelum* beton dituangkan, sedangkan **runtime validation** (pengecekan `if` yang memunculkan `ValueError`) sebagai petugas keamanan yang memeriksa tamu *setelah* gedung dibuka. Keduanya diperlukan: arsitek mencegah salah sambung desain sejak awal; petugas melindungi aplikasi dari input luar yang tidak tepercaya saat berjalan.
+</Callout>
+
+```mermaid
+flowchart LR
+    CODE["Kode Sumber Python Bertipe (.py)"] --> RUFF["Ruff (Lint + Format)"]
+    RUFF --> PYRIGHT["Pyright (Static Type Check — Sebelum Jalan)"]
+    PYRIGHT -->|"Nol error tipe statis"| RUN["Interpreter Python (Eksekusi Runtime)"]
+    INPUT["Input Eksternal (CLI / JSON / Env)"] --> VALID["Validasi Runtime (isinstance / ValueError)"]
+    VALID --> RUN
+```
+
+## 2. Anotasi Tipe & Generik Bawaan (Built-In Generics)
+
+Anotasi tipe menyatakan tipe yang diharapkan untuk parameter, nilai kembalian, dan variabel. Di Python 3.12+, selalu gunakan **generik bawaan** (`list[str]`, `dict[str, float]`, `tuple[int, str]`, `set[str]`) secara langsung—kamu tidak lagi memerlukan sintaks lama `from typing import List, Dict, Tuple, Set`.
+
+### Anotasi `list`, `dict`, `tuple`, dan `set`
+
+| Koleksi | Sintaks Modern 3.12+ | Arti Tepat |
+| --- | --- | --- |
+| List | `list[float]` | Urutan mutable dengan setiap elemen bertipe `float`. |
+| Set | `set[str]` | Kumpulan mutable berisi elemen `str` unik tanpa urutan. |
+| Dict | `dict[str, int]` | Pemetaan dengan kunci `str` dan nilai `int`. |
+| Tuple panjang tetap | `tuple[str, int, bool]` | Tepat 3 elemen pada posisi tetap dengan tipe berbeda. |
+| Tuple panjang dinamis | `tuple[float, ...]` | Urutan immutable berisi nol atau lebih elemen `float`. |
+
+<CodeExample
+  lang="id"
+  title="Anotasi Koleksi Generik Bawaan"
+  badge="Python 3.12+"
+  expectedOutput={`Top student: ('Alya', 92.5)\nUnique tags: 2`}
+  explanation="Setiap koleksi menyatakan tipe wadah sekaligus tipe elemennya. Perhatikan tuple[str, float] untuk rekaman tetap 2 elemen, sementara tuple[str, ...] menerima jumlah string berapa pun."
+>
+```python
+def find_top_student(score_map: dict[str, list[float]]) -> tuple[str, float]:
+    best_name: str = ""
+    best_avg: float = -1.0
+    for name, scores in score_map.items():
+        avg: float = sum(scores) / len(scores)
+        if avg > best_avg:
+            best_avg = avg
+            best_name = name
+    return (best_name, best_avg)
+
+
+def count_unique_tags(tags: tuple[str, ...]) -> int:
+    unique_tags: set[str] = set(tags)
+    return len(unique_tags)
+
+
+class_scores: dict[str, list[float]] = {
+    "Alya": [90.0, 95.0],
+    "Budi": [80.0, 84.0],
+}
+top = find_top_student(score_map=class_scores)
+tag_count = count_unique_tags(tags=("python", "typing", "python"))
+
+print(f"Top student: {top}")
+print(f"Unique tags: {tag_count}")
+```
+</CodeExample>
+
+## 3. Nilai Opsional (`T | None`) & Tipe Union (`int | float`)
+
+Python 3.10+ memperkenalkan operator union `|` (PEP 604) yang bersih, menggantikan `Union[int, float]` dan `Optional[str]` yang lebih panjang:
+
+- **Nilai opsional (`str | None`)**: Menyatakan nilai bisa berupa `str` atau `None`. Mengembalikan `str | None` mengingatkan pemanggil bahwa pencarian bisa tidak ditemukan dan memaksa pengecekan `is not None`.
+- **Tipe union (`int | float`)**: Menyatakan parameter menerima lebih dari satu tipe konkret (misalnya `int | float` untuk angka, atau `str | Path` untuk jalur file).
+
+<CodeExample
+  lang="id"
+  title="Nilai Opsional, Union, dan Type Narrowing"
+  badge="Python 3.12+"
+  expectedOutput={`Found email: alya@example.com\nMissing user result: Unknown user\nDiscounted price: 85.00`}
+  explanation="Pengecekan 'if email is not None:' menyempitkan tipe (type narrowing) dari 'str | None' menjadi 'str'. Pengecekan 'isinstance(discount, int)' membantu Pyright membedakan cabang int dan float."
+>
+```python
+def lookup_email(directory: dict[str, str], user_id: str) -> str | None:
+    return directory.get(user_id)
+
+
+def format_contact(email: str | None) -> str:
+    if email is not None:
+        # Tipe menyempit dari `str | None` -> `str`
+        return f"Found email: {email.lower()}"
+    return "Missing user result: Unknown user"
+
+
+def apply_discount(price: float, discount: int | float) -> float:
+    if isinstance(discount, int):
+        # Integer diperlakukan sebagai persen (mis. 15 -> 15%)
+        return price * (1.0 - discount / 100.0)
+    # Menyempit ke float: diperlakukan sebagai rasio desimal (mis. 0.15)
+    return price * (1.0 - discount)
+
+
+users: dict[str, str] = {"u1": "Alya@Example.com"}
+print(format_contact(email=lookup_email(directory=users, user_id="u1")))
+print(format_contact(email=lookup_email(directory=users, user_id="u9")))
+final_price = apply_discount(price=100.0, discount=15)
+print(f"Discounted price: {final_price:.2f}")
+```
+</CodeExample>
+
+## 4. `Literal`, `TypedDict`, dan Pengetikan Dataclass
+
+Saat tipe dasar seperti `str` atau `dict[str, object]` terlalu longgar, modul `typing` dan `dataclasses` memungkinkanmu menyatakan bentuk domain secara presisi.
+
+### `Literal` untuk Himpunan Nilai Tertutup
+
+Jika fungsi hanya menerima `"csv"`, `"json"`, atau `"markdown"`, memberi tipe `fmt: str` membuat salah ketik `"jsn"` lolos tanpa peringatan. Dengan `Literal["csv", "json", "markdown"]`, Pyright langsung menangkap salah ketik secara statis!
+
+### `TypedDict` untuk Dictionary Terstruktur (mis. Data JSON)
+
+Saat bekerja dengan objek JSON yang memiliki kunci string tetap dengan tipe nilai berbeda per kunci, `TypedDict` mendokumentasikan dan memverifikasi setiap nama kunci dan tipe nilainya.
+
+### Pengetikan Dataclass untuk Model Domain
+
+Untuk model internal aplikasi, **`@dataclass(frozen=True, slots=True)`** jauh lebih kuat daripada `TypedDict`: menyediakan akses atribut bertitik, perlindungan immutability, metode bertipe, serta pengecekan Pyright yang tajam.
+
+<CodeExample
+  lang="id"
+  title="Menggabungkan Literal, TypedDict, dan Dataclass Bertipe"
+  badge="Python 3.12+"
+  expectedOutput={`[CSV] S-01,Alya,91.0\n[JSON] {"id": "S-01", "name": "Alya", "score": 91.0}`}
+  explanation="TypedDict menggambarkan struktur dictionary mentah; StudentRecord memodelkan objek internal bersih; Literal membatasi format ekspor hanya ke nilai string yang sah."
+>
+```python
+from dataclasses import dataclass, field
+import json
+from typing import Literal, TypedDict
+
+ExportFormat = Literal["csv", "json"]
+
+
+class RawStudentPayload(TypedDict):
+    id: str
+    name: str
+    scores: list[float]
+
+
+@dataclass(frozen=True, slots=True)
+class StudentRecord:
+    student_id: str
+    full_name: str
+    scores: list[float] = field(default_factory=list)
+
+    def average_score(self) -> float:
+        if not self.scores:
+            return 0.0
+        return sum(self.scores) / len(self.scores)
+
+
+def parse_student(payload: RawStudentPayload) -> StudentRecord:
+    return StudentRecord(
+        student_id=payload["id"],
+        full_name=payload["name"],
+        scores=list(payload["scores"]),
+    )
+
+
+def export_record(record: StudentRecord, fmt: ExportFormat) -> str:
+    avg: float = record.average_score()
+    if fmt == "csv":
+        return f"[CSV] {record.student_id},{record.full_name},{avg:.1f}"
+    body = json.dumps({"id": record.student_id, "name": record.full_name, "score": avg})
+    return f"[JSON] {body}"
+
+
+raw_item: RawStudentPayload = {"id": "S-01", "name": "Alya", "scores": [88.0, 94.0]}
+student = parse_student(payload=raw_item)
+print(export_record(record=student, fmt="csv"))
+print(export_record(record=student, fmt="json"))
+```
+</CodeExample>
+
+## 5. `Protocol`: Subtyping Struktural (*Static Duck Typing*)
+
+Dalam OOP, pewarisan (*inheritance*) memaksa kelas-kelas yang tidak berkerabat untuk berbagi satu kelas induk. **`Protocol`** memungkinkanmu mendefinisikan *metode atau atribut apa yang wajib dimiliki objek* tanpa memaksa pewarisan. Kelas mana pun yang memiliki metode sesuai langsung dianggap cocok!
+
+<CodeExample
+  lang="id"
+  title="Protocol — Menerima Objek Apa Pun yang Memiliki Metode summarize()"
+  badge="Python 3.12+"
+  expectedOutput={`* Student Alya (avg 91.0)\n* Course PY101 (42 enrolled)`}
+  explanation="Baik StudentItem maupun CourseItem tidak mewarisi Summarizable, tetapi keduanya memenuhi Protocol secara struktural karena sama-sama mendefinisikan summarize() -> str."
+>
+```python
+from dataclasses import dataclass
+from typing import Protocol
+
+
+class Summarizable(Protocol):
+    def summarize(self) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class StudentItem:
+    name: str
+    average: float
+
+    def summarize(self) -> str:
+        return f"Student {self.name} (avg {self.average:.1f})"
+
+
+@dataclass(frozen=True, slots=True)
+class CourseItem:
+    code: str
+    enrolled: int
+
+    def summarize(self) -> str:
+        return f"Course {self.code} ({self.enrolled} enrolled)"
+
+
+def format_bullet(item: Summarizable) -> str:
+    return f"* {item.summarize()}"
+
+
+s = StudentItem(name="Alya", average=91.0)
+c = CourseItem(code="PY101", enrolled=42)
+print(format_bullet(item=s))
+print(format_bullet(item=c))
+```
+</CodeExample>
+
+## 6. `TypeVar` & Fungsi Generik
+
+Bayangkan kamu menulis helper `first_item(items)` yang mengembalikan elemen pertama dari list apa pun (atau `None` jika kosong). Jika dianotasi `items: list[object] -> object | None`, Pyright kehilangan informasi apakah hasil kembaliannya `str`, `int`, atau `StudentRecord`!
+
+**Generik** menjaga hubungan tipe yang presisi antara input dan output. Python mendukung dua cara setara untuk menulis fungsi generik:
+1. **`TypeVar` klasik** (berjalan di semua versi Python 3.x, umum dijumpai di codebase lama).
+2. **Sintaks PEP 695 modern Python 3.12 (`def first_item[T](...)`)** — ringkas, ditulis langsung di header fungsi tanpa perlu variabel `TypeVar` terpisah.
+
+<CodeExample
+  lang="id"
+  title="Fungsi Generik: TypeVar Klasik dan Sintaks Modern Python 3.12"
+  badge="Python 3.12+"
+  expectedOutput={`First name (PEP 695): ALYA\nLast score (TypeVar): 95.0`}
+  explanation="Karena kedua fungsi bersifat generik atas T, mengirim list[str] membuat Pyright tahu hasilnya str | None (boleh memanggil .upper() setelah narrowing), sedangkan list[float] menghasilkan float | None."
+>
+```python
+from collections.abc import Sequence
+from typing import TypeVar
+
+# 1. Sintaks fungsi generik modern Python 3.12 (PEP 695)
+def first_item[T](items: Sequence[T]) -> T | None:
+    if not items:
+        return None
+    return items[0]
+
+
+# 2. Sintaks TypeVar klasik (perilaku setara, umum pada Python 3.11 ke bawah)
+ItemT = TypeVar("ItemT")
+
+
+def last_item(items: Sequence[ItemT]) -> ItemT | None:
+    if not items:
+        return None
+    return items[-1]
+
+
+names: list[str] = ["alya", "budi"]
+scores: list[float] = [80.0, 95.0]
+
+first_name = first_item(items=names)
+if first_name is not None:
+    print(f"First name (PEP 695): {first_name.upper()}")
+
+final_score = last_item(items=scores)
+if final_score is not None:
+    print(f"Last score (TypeVar): {final_score:.1f}")
+```
+</CodeExample>
+
+Perhatikan pula penggunaan `Sequence[T]` dari `collections.abc`—ini memungkinkan pemanggil mengirim baik `list[str]` maupun `tuple[str, ...]` tanpa mengubah isi fungsi!
+
+## 7. Pemeriksaan Tipe Statis dengan Pyright & Kualitas Kode dengan Ruff
+
+Anotasi baru benar-benar menangkap bug ketika pemeriksa statis menjalankannya. Di Fase 01, kita memadukan dua alat super cepat melalui `uv`:
+
+### Pyright (`uv run pyright`)
+
+**Pyright** adalah pemeriksa tipe statis cepat untuk Python. Ia membaca anotasi, melacak *type narrowing* di cabang `if`/`else`, dan melaporkan ketidakcocokan *tanpa menjalankan kodemu*:
+
+```bash
+uv run pyright
+```
+
+Pengaturan Pyright di `pyproject.toml`:
+
+```toml
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+```
+
+### Ruff (`uv run ruff check .` dan `uv run ruff format .`)
+
+**Ruff** (dari Astral) menggabungkan **linter** (menangkap import tak terpakai, variabel tertimpa, pola rawan bug, urutan import) dan **formatter** otomatis:
+
+```bash
+# Periksa potensi masalah lint dan gaya kode
+uv run ruff check .
+
+# Format kode secara otomatis dan konsisten (gaya PEP 8)
+uv run ruff format .
+
+# Verifikasi format di CI tanpa mengubah file
+uv run ruff format --check .
+```
+
+## 8. Fakta Kritis: Static Checking vs. Validasi Runtime
+
+<Callout variant="mistake" title="Fakta Penting: Python TIDAK Menegakkan Anotasi Tipe Saat Runtime" lang="id">
+  Anotasi tipe hanya disimpan sebagai metadata (`__annotations__`) dan **diabaikan oleh interpreter CPython saat kode dijalankan**. Jika sebuah fungsi dianotasi `def double(value: int) -> int:`, Python **tidak** akan menolak `double(value="hi")`—ia justru mengembalikan `"hihi"`! Static checking melindungi kodemu *sebelum* berjalan; **validasi runtime** melindungi program dari data eksternal tak tepercaya *saat* berjalan.
+</Callout>
+
+<ConceptComparison
+  lang="id"
+  title="Static Type Checking (Pyright) vs. Validasi Runtime"
+  leftTitle="Static Type Checking (Pyright)"
+  rightTitle="Validasi Runtime (Kode Python)"
+  rows={[
+    {
+      aspect: 'Kapan berjalan',
+      left: 'Sebelum eksekusi (di editor, terminal, atau server CI).',
+      right: 'Saat eksekusi berlangsung ketika program memproses input nyata.',
+    },
+    {
+      aspect: 'Apa yang dilindungi',
+      left: 'Bug internal developer: salah tipe argumen, lupa cek None, kunci kurang, salah ketik Literal.',
+      right: 'Data eksternal tak tepercaya: JSON/CSV rusak, string CLI tidak valid, umur negatif, env var kosong.',
+    },
+    {
+      aspect: 'Biaya performa saat runtime',
+      left: 'Nol — Pyright berjalan sepenuhnya di luar eksekusi produksi.',
+      right: 'Kecil dan terukur di batas masuk aplikasi.',
+    },
+    {
+      aspect: 'Cara melaporkan masalah',
+      left: 'Pesan error jelas sebelum kode pernah dirilis.',
+      right: 'Memunculkan exception eksplisit (ValueError / TypeError) dengan pesan yang dapat ditindaklanjuti.',
+    },
+  ]}
+/>
+
+<CodeExample
+  lang="id"
+  title="Memadukan Anotasi Statis dengan Validasi Runtime Eksplisit"
+  badge="Python 3.12+"
+  expectedOutput={`Validated age: 21\nCaught invalid runtime input: age must be an integer between 0 and 150`}
+  explanation="Fungsi menerima object (mencerminkan input JSON yang belum tepercaya) lalu memvalidasi tipe dan rentang nilai secara eksplisit di runtime sebelum mengembalikan int yang terjamin."
+>
+```python
+def parse_age(raw_value: object) -> int:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, int):
+        raise ValueError("age must be an integer between 0 and 150")
+    if raw_value < 0 or raw_value > 150:
+        raise ValueError("age must be an integer between 0 and 150")
+    return raw_value
+
+
+print(f"Validated age: {parse_age(raw_value=21)}")
+
+try:
+    parse_age(raw_value="twenty-one")
+except ValueError as err:
+    print(f"Caught invalid runtime input: {err}")
+```
+</CodeExample>
+
+*(Mengapa `isinstance(raw_value, bool)` dicek tersendiri? Di Python, `bool` adalah subkelas dari `int`, sehingga `isinstance(True, int)` bernilai `True`! Menolak `bool` secara eksplisit adalah praktik validasi defensif yang sangat penting.)*
+
+## 9. Anotasi Bermanfaat vs. Anotasi Menyesatkan
+
+Anotasi yang buruk lebih berbahaya daripada tanpa anotasi karena menciptakan **rasa aman palsu**.
+
+### Contoh Salah: Anotasi Menyesatkan (Menyalahgunakan `Any`, Berbohong dengan `cast`, Membungkam Pyright)
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah — Anotasi Menyesatkan yang Menyembunyikan Bug Nyata"
+  badge="Contoh Salah"
+  expectedOutput={`(Pyright diam saja karena Any dan cast() mematikan pemeriksaan — lalu crash saat runtime!)`}
+  explanation="Memakai Any mematikan pemeriksaan tipe sepenuhnya; memakai cast() memaksa Pyright memercayai kebohongan tanpa mengubah tipe saat runtime; # type: ignore tanpa alasan menyembunyikan bug asli."
+>
+```python
+from typing import Any, cast
+
+
+# Contoh Salah 1: Menyalahgunakan `Any` mematikan static checking total
+def summarize_anything(data: Any) -> Any:
+    return data.nonexistent_method()  # Pyright melaporkan NOL error!
+
+
+# Contoh Salah 2: Berbohong dengan `cast()` TIDAK mengonversi tipe saat runtime
+def broken_cast(raw_text: str) -> int:
+    # cast() tidak melakukan apa-apa saat runtime; ini TETAP mengembalikan str!
+    return cast(int, raw_text)
+
+
+# Contoh Salah 3: `# type: ignore` sembarangan menyembunyikan crash None nyata
+def risky_length(label: str | None) -> int:
+    return len(label)  # type: ignore
+```
+</CodeExample>
+
+### Gunakan Anotasi Bermanfaat Ini Sebagai Gantinya
+
+- Gunakan **`object`** (bukan `Any`) ketika fungsi menerima nilai tidak dikenal—`object` memaksamu melakukan narrowing dengan `isinstance()` sebelum memanggil metode!
+- Lakukan konversi eksplisit (`int(raw_text)` dalam `try`/`except ValueError`) alih-alih berbohong dengan `cast()`.
+- Lakukan narrowing `str | None` dengan `if label is None:` alih-alih menempelkan `# type: ignore`.
+
+## 10. Kesalahan Umum
+
+<Callout variant="mistake" title="Kesalahan 1: Mengira Anotasi Tipe Melindungi dari Input Pengguna yang Salah" lang="id">
+  Memberi anotasi `def register(age: int) -> None:` tidak akan mencegah pengguna atau file JSON mengirim `"25"` atau `-5`. Selalu validasi input eksternal secara eksplisit di batas masuk sistem.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Masih Memakai typing.List, typing.Dict, atau Optional[T] di Python 3.12+" lang="id">
+  Python 3.12 modern mengutamakan generik bawaan (`list[str]`, `dict[str, float]`) serta `T | None`. Menjalankan `uv run ruff check .` dengan aturan `UP` (`pyupgrade`) otomatis menandai sintaks typing lama.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Lupa Narrowing Nilai Opsional Sebelum Memanggil Metode" lang="id">
+  Memanggil `email.strip()` langsung pada variabel bertipe `str | None` akan memicu `AttributeError: 'NoneType' object has no attribute 'strip'` ketika `email` bernilai `None`. Lakukan narrowing dengan `if email is not None:` terlebih dahulu.
+</Callout>
+
+## 11. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M10-EX1"
+  title="Lengkapi Anotasi Tipe Modern & Verifikasi dengan Pyright dan Ruff"
+  difficulty="basic"
+  prerequisites={['Modul 09 — Struktur Proyek', 'Ruang latihan uv dengan pyright & ruff']}
+  objectives={[
+    'Mengubah fungsi Python tanpa tipe menjadi kode Python 3.12+ bertipe penuh memakai generik bawaan dan T | None.',
+    'Menjalankan uv run pyright dan uv run ruff check . hingga keduanya lolos bersih.',
+  ]}
+  acceptanceCriteria={[
+    'Semua fungsi memakai generik bawaan (list[float], dict[str, str], tuple[str, float]) dan sintaks T | None.',
+    'Setiap pemanggilan fungsi buatan sendiri memakai keyword argument eksplisit.',
+    'uv run pyright dan uv run ruff check . melaporkan 0 error dan 0 warning.',
+  ]}
+  hints={[
+    'Periksa setiap fungsi pencarian: jika kunci bisa tidak ada, kembalikan T | None lalu lakukan narrowing sebelum memakai hasilnya.',
+  ]}
+>
+  Di proyek latihan pribadimu, buat modul `inventory.py` berisi fungsi pencarian harga (`dict[str, float] -> float | None`), penghitung subtotal (`list[tuple[str, int]]`), dan penyaring tag (`set[str]`). Anotasi seluruh parameter dan nilai kembalian, panggil semua fungsi buatan sendiri dengan keyword argument eksplisit, lalu verifikasi dengan `uv run pyright` dan `uv run ruff check .`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M10-EX2"
+  title="Modelkan Pipeline JSON Bertipe dengan TypedDict, Literal, Protocol & Generik"
+  difficulty="intermediate"
+  prerequisites={['M10-EX1']}
+  objectives={[
+    'Memadukan TypedDict, Literal, @dataclass(frozen=True, slots=True), Protocol, dan helper generik PEP 695.',
+    'Membuktikan bahwa Pyright menangkap nilai Literal salah dan kunci TypedDict yang hilang sebelum eksekusi.',
+  ]}
+  acceptanceCriteria={[
+    'Mendefinisikan TypedDict untuk JSON tugas mentah, dataclass Task (frozen=True, slots=True), serta Literal["low", "medium", "high"].',
+    'Mendefinisikan Protocol Renderable yang dipenuhi minimal dua dataclass berbeda tanpa pewarisan.',
+    'Menyertakan fungsi generik def pick_first[T](items: Sequence[T]) -> T | None yang diuji dengan dua tipe elemen berbeda.',
+    'uv run pyright dan uv run ruff format --check . lolos bersih.',
+  ]}
+  hints={[
+    'Coba sementara kirim priority="urgent" lalu jalankan uv run pyright agar kamu melihat sendiri Pyright menangkap kesalahan Literal sebelum memperbaikinya.',
+  ]}
+>
+  Bangun modul `tasks_typed.py` di folder latihanmu yang mengubah data mentah `TypedDict` menjadi dataclass `Task` dengan prioritas `Literal`, merender `Task` maupun `ProjectNote` melalui `Protocol` `Renderable`, serta memilih elemen memakai fungsi generik.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M10-EX3"
+  title="Jembatani Keamanan Tipe Statis dan Validasi Runtime Secara Aman"
+  difficulty="challenge"
+  prerequisites={['M10-EX2']}
+  objectives={[
+    'Membuktikan secara langsung bahwa CPython mengabaikan anotasi saat runtime.',
+    'Membangun validator batas yang mengubah data object/JSON tak tepercaya menjadi dataclass terverifikasi tanpa Any atau cast().',
+  ]}
+  acceptanceCriteria={[
+    'Menerima raw_payload: object (nol Any dan nol cast()).',
+    'Memvalidasi bahwa raw_payload adalah dict, memeriksa kunci wajib, menolak bool yang menyamar sebagai int, mengecek rentang angka, dan memunculkan ValueError deskriptif untuk input rusak.',
+    'Mengembalikan dataclass StudentRecord bertipe ketat yang lulus uv run pyright.',
+  ]}
+  hints={[
+    'Awali dengan if not isinstance(raw_payload, dict): raise ValueError(...).',
+    'Validasi setiap field ke variabel lokal bertipe target sebelum dikirim ke StudentRecord(...) memakai keyword argument.',
+  ]}
+>
+  Tulis fungsi parser batas `validate_student_payload(raw_payload: object) -> StudentRecord` di folder latihanmu yang menolak input JSON cacat (tipe salah, kunci hilang, nilai `True` menyamar sebagai skor, skor di luar rentang) dengan pesan `ValueError` jelas—sambil menggunakan **nol `Any`**, **nol `cast()`**, dan **nol `# type: ignore`** di bawah `uv run pyright`.
+</ExerciseCard>
+
+## 12. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 10"
+  questions={[
+    {
+      id: 'M10-ID-Q1',
+      prompt: 'Kamu menulis `def greet(name: str) -> str: return f"Hi {name}"` lalu memanggil `greet(name=42)` di Python 3.12 tanpa menjalankan Pyright. Apa yang terjadi saat runtime?',
+      options: [
+        {
+          label: 'Python langsung memunculkan TypeError karena 42 bukan str.',
+          explanation: 'CPython tidak menegakkan anotasi tipe fungsi secara otomatis saat runtime.',
+        },
+        {
+          label: 'Python berjalan normal dan mengembalikan "Hi 42", karena anotasi tipe tidak ditegakkan saat runtime.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Python menolak membaca file dengan SyntaxError.',
+          explanation: 'Sintaks tersebut sepenuhnya sah di Python 3.12.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Anotasi Python diperiksa secara statis oleh alat seperti Pyright; CPython tidak menegakkannya otomatis saat runtime.',
+    },
+    {
+      id: 'M10-ID-Q2',
+      prompt: 'Mengapa `def first_item[T](items: Sequence[T]) -> T | None:` jauh lebih baik daripada `def first_item(items: list[Any]) -> Any:`?',
+      options: [
+        {
+          label: 'Generik T mempertahankan tipe elemen yang persis bagi pemanggil, sedangkan Any mematikan pemeriksaan tipe pada nilai kembalian.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'TypeVar membuat indexing list berjalan 10 kali lebih cepat saat runtime.',
+          explanation: 'Generik berfungsi untuk pemeriksaan tipe statis dan tidak mempercepat indexing saat runtime.',
+        },
+        {
+          label: 'Any sudah tidak bisa diimpor di Python 3.12.',
+          explanation: 'Any masih ada di typing, namun harus dihindari kecuali benar-benar dibenarkan.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Generik mempertahankan keamanan tipe penuh: mengirim Sequence[str] memberi pemanggil tipe str | None, bukan Any tanpa perlindungan.',
+    },
+    {
+      id: 'M10-ID-Q3',
+      prompt: 'Kapan sebaiknya memilih `Protocol` alih-alih pewarisan kelas (inheritance) biasa?',
+      options: [
+        {
+          label: 'Ketika kamu ingin memeriksa perilaku (metode/atribut wajib) pada kelas-kelas yang tidak berkerabat tanpa memaksa satu kelas induk yang sama.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Ketika kamu ingin Python memvalidasi kunci JSON secara otomatis saat runtime.',
+          explanation: 'Protocol adalah konstruksi static structural typing, bukan validator JSON runtime.',
+        },
+        {
+          label: 'Ketika kamu perlu menyimpan tuple angka berukuran tetap.',
+          explanation: 'Tuple berukuran tetap memakai sintaks tuple[int, int], bukan Protocol.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Protocol menghadirkan static duck typing sehingga kelas mana pun yang menyediakan antarmuka yang diminta langsung kompatibel tanpa keterikatan pewarisan.',
+    },
+    {
+      id: 'M10-ID-Q4',
+      prompt: 'Apa yang sebenarnya dilakukan `cast(int, raw_text)` ketika Python mengeksekusi baris tersebut saat runtime?',
+      options: [
+        {
+          label: 'Mengonversi string raw_text menjadi integer persis seperti int(raw_text).',
+          explanation: 'cast() tidak melakukan konversi tipe sama sekali saat runtime.',
+        },
+        {
+          label: 'Mengembalikan raw_text tanpa perubahan dan hanya menyuruh pemeriksa tipe statis menganggapnya sebagai int.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Memunculkan ValueError jika raw_text bukan int.',
+          explanation: 'cast() tidak melakukan pengecekan runtime dan tidak pernah memunculkan ValueError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'typing.cast() hanyalah petunjuk bagi type checker dan tidak melakukan operasi apa pun saat runtime—penyalahgunaannya menyembunyikan crash nyata.',
+    },
+  ]}
+/>
+
+## 13. Ringkasan
+
+- Anotasi Python 3.12+ modern memakai generik bawaan (`list[T]`, `dict[K, V]`, `tuple[...]`, `set[T]`), `T | None`, dan tipe union (`int | float`).
+- Gunakan **`Literal`** untuk himpunan nilai tertutup, **`TypedDict`** untuk dictionary terstruktur, **`@dataclass(frozen=True, slots=True)`** untuk model domain, **`Protocol`** untuk antarmuka struktural, serta **`TypeVar` / PEP 695 `[T]`** untuk fungsi generik.
+- Sempitkan tipe union secara aman memakai **`is not None`** dan **`isinstance()`**; hindari mematikan keamanan tipe dengan `Any`, `cast()`, atau `# type: ignore` tanpa alasan kuat.
+- Jalankan **`uv run pyright`**, **`uv run ruff check .`**, dan **`uv run ruff format .`** secara rutin—dan selalu padukan static checking dengan **validasi runtime eksplisit** di batas input eksternal karena Python tidak menegakkan anotasi saat runtime.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya memberi anotasi pada semua fungsi buatan sendiri memakai generik bawaan Python 3.12+, T | None, dan union.',
+    'Saya memahami kapan memakai Literal, TypedDict, Protocol, dataclass bertipe, dan fungsi generik (PEP 695 / TypeVar).',
+    'Saya menjalankan uv run pyright, uv run ruff check ., dan uv run ruff format . di proyek latihan saya.',
+    'Saya memahami mengapa Python tidak menegakkan anotasi saat runtime dan menulis validasi runtime eksplisit untuk data eksternal.',
+  ]}
+/>
+
+## 14. Bacaan Lanjutan & Referensi Resmi
+
+- [Python Standard Library — typing (Dukungan type hints)](https://docs.python.org/3/library/typing.html)
+- [Spesifikasi Typing Python — Typing Council](https://typing.python.org/en/latest/spec/)
+- [PEP 695 — Sintaks Parameter Tipe (Python 3.12)](https://peps.python.org/pep-0695/)
+- [Dokumentasi Resmi Pyright](https://microsoft.github.io/pyright/)
+- [Dokumentasi Resmi Ruff — Astral](https://docs.astral.sh/ruff/)

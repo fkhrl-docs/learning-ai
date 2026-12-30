@@ -1,0 +1,237 @@
+---
+title: Project 01 — Dataset Profiler CLI
+description: Specification blueprint for building a standard-library-only Python CLI tool that inspects CSV datasets and prints a clear statistical summary.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="note" title="Blueprint Only — Build in Your Own Standalone uv Repository">
+  This page is a **project specification**, not a complete implementation. Do **not** create Python source files inside this curriculum repository's `src/` folder. Instead, initialize a separate standalone `uv` repository on your computer (for example, `~/python-practice/dataset-profiler`) and build your solution there milestone by milestone.
+</Callout>
+
+## 1. Problem Statement
+
+Whenever engineers or data analysts receive an unfamiliar CSV file, they first need a fast sanity check: *How many rows and columns does it have? What are the column names? Which columns contain missing values? Which columns look numeric, and what are their basic ranges?*
+
+In this project, you will design and build a **Dataset Profiler CLI**—a lightweight command-line application written purely with the **Python 3.12+ standard library** that accepts a path to any CSV file, validates the input safely, profiles every column, and outputs a clean, human-readable summary report in the terminal.
+
+<Callout variant="mistake" title="Strict Project Constraints">
+  Your runtime application must use **only the Python standard library** (such as `argparse`, `csv`, `pathlib`, `statistics`, `sys`, and `dataclasses`).
+  - **No Pandas**
+  - **No NumPy**
+  - **No database**
+  - **No web framework**
+
+  Development tools (`pytest`, `ruff`, `pyright`) are allowed and encouraged under `[dependency-groups] dev` via `uv add --dev`.
+</Callout>
+
+## 2. Learning Objectives
+
+<LearningObjectives
+  estimatedTime="5–8 hours across 5 milestones"
+  prerequisites={[
+    'Modules 01–07 completed (uv, syntax, data structures, functions, error handling, CSV file processing)',
+    'Recommended: Module 10 (Type Safety) and Module 11 (pytest) for verification',
+  ]}
+  items={[
+    'Parse command-line arguments and validate filesystem paths defensively using argparse and pathlib.',
+    'Read and validate real-world CSV files using Python standard library tools without Pandas or NumPy.',
+    'Design clean, pure functions operating on lists, dicts, and sets to compute missing counts, unique counts, type inference, and numeric summaries.',
+    'Detect malformed CSV inputs and report actionable error messages with proper non-zero exit codes.',
+    'Verify core logic and edge cases systematically with automated pytest unit and integration tests.',
+  ]}
+/>
+
+## 3. Functional Requirements
+
+Your CLI application **must** support all of the following capabilities:
+
+1. **Accept a CSV file path**: Receive the target file path as a positional CLI argument (for example, `uv run python -m dataset_profiler data/orders.csv`).
+2. **Validate file existence and accessibility**: Verify that the given path exists, points to a regular file (not a directory), and can be read as UTF-8 text.
+3. **Read CSV content safely**: Parse the file using Python's built-in `csv` module, treating the first row as the column header.
+4. **Count rows and columns**: Report total data rows (excluding the header row) and total columns.
+5. **Display column names**: List every column name in the exact order it appears in the CSV header.
+6. **Identify basic column data characteristics**: Infer a clear basic data type for each column based on its non-missing values (such as `integer`, `float`, `text`, `mixed`, or `empty`).
+7. **Count missing values**: Count how many rows have a missing value (empty string or whitespace-only cell) in each column.
+8. **Count unique values**: Count distinct non-missing values per column.
+9. **Calculate simple numeric statistics**: For columns classified as numeric (`integer` or `float`), compute and display **minimum**, **maximum**, **mean**, and **median** using Python's `statistics` module (ignoring missing cells).
+10. **Display a readable summary**: Print a neatly aligned, easy-to-scan terminal report covering dataset overview metrics and per-column details.
+11. **Handle malformed CSV input**: Gracefully detect empty files, missing headers, inconsistent column counts (ragged rows), invalid UTF-8 encodings, and `csv.Error` parsing failures without crashing with an unhandled traceback.
+12. **Report meaningful errors**: Write clear diagnostic messages to `stderr` and return a non-zero exit code when any validation or parsing error occurs.
+
+## 4. Non-Functional Requirements
+
+- **Runtime constraints**: Python `>= 3.12` standard library only. Zero third-party runtime dependencies in `pyproject.toml`.
+- **Code clarity & typing**: Every user-defined function must declare explicit type annotations and pass `uv run pyright` with zero errors. Use explicit keyword arguments when calling your own functions.
+- **Formatting & linting**: Code must pass `uv run ruff check .` and `uv run ruff format --check .` cleanly.
+- **Separation of concerns**: File loading, statistical profiling, report formatting, and CLI argument handling must live in separate functions or modules so profiling logic can be tested without printing to stdout.
+- **Deterministic output**: Running the profiler twice on the same file must always produce identical output.
+- **Reasonable resource usage**: Avoid unnecessary duplicate full-file copies; handle small-to-medium CSV files (thousands of rows) smoothly in under a second.
+- **Predictable exit codes**: Exit with `0` on success and a non-zero code (for example, `1` for data/IO errors, `2` for CLI usage errors) on failure.
+
+## 5. Input / Output Examples
+
+### Sample Input (`orders.csv`)
+
+```csv
+order_id,customer,category,quantity,unit_price
+1001,Alya,Books,2,15.50
+1002,Budi,Electronics,1,120.00
+1003,Citra,Books,,15.50
+1004,Dika,Stationery,5,4.00
+1005,Alya,Books,3,20.00
+1006,Eka,,4,10.00
+```
+
+### Sample Command Invocation
+
+```bash
+uv run python -m dataset_profiler orders.csv
+```
+
+### Sample Terminal Summary Output
+
+```text
+=== Dataset Profile Summary ===
+File    : orders.csv
+Rows    : 6
+Columns : 5
+Headers : order_id, customer, category, quantity, unit_price
+
+--- Column Overview ---
+Column       Type      Missing  Unique  Min      Max      Mean     Median
+-----------  --------  -------  ------  -------  -------  -------  -------
+order_id     integer         0       6  1001     1006     1003.50  1003.50
+customer     text            0       5  -        -        -        -
+category     text            1       3  -        -        -        -
+quantity     integer         1       5  1        5        3.00     3.00
+unit_price   float           0       5  4.00     120.00   30.83    15.50
+```
+
+*(Exact borders and spacing are up to your formatter design, provided all required fields are clearly labeled, aligned, and mathematically accurate.)*
+
+## 6. Expected Behavior
+
+Design your application so the runtime behavior follows these explicit rules:
+
+1. **CLI startup**: Parse arguments via `argparse`. Support `-h` / `--help` automatically with a concise usage description.
+2. **Path validation**: Resolve the input with `pathlib.Path`. Check existence and verify it is a file before attempting to open it.
+3. **Missing-value definition**: Strip surrounding whitespace when inspecting cell emptiness. Any cell whose stripped text is `""` counts as **missing** and is excluded from unique counts, type inference, and numeric statistics.
+4. **Column type inference rules** (evaluated across all non-missing cells in a column):
+   - If zero non-missing values exist → classify as `empty`.
+   - If every non-missing value parses cleanly as an integer (for example, `"42"`, `"-7"`) → classify as `integer`.
+   - Else if every non-missing value parses cleanly as a finite floating-point number (rejecting `NaN` / `inf` unless explicitly handled) → classify as `float`.
+   - Else if some non-missing values parse as numbers and others do not → classify as `mixed` (or `text`, documented clearly in your README).
+   - Otherwise → classify as `text`.
+5. **Header-only CSV files**: If a CSV file contains a valid header row and `0` data rows, succeed with exit code `0`, report `Rows: 0`, and classify every column as `empty` with `0` missing and `0` unique values.
+6. **Numeric formatting**: Display floats with consistent precision (such as 2 decimal places) and use a clear placeholder like `-` or `N/A` for non-numeric or empty columns.
+7. **Error reporting**: Catch expected domain and I/O exceptions at the CLI boundary, print a concise message prefixed with `Error:` to `sys.stderr`, and return a non-zero exit status.
+
+## 7. Error Scenarios
+
+Your implementation should handle every scenario below gracefully without exposing raw Python tracebacks to the user:
+
+| Scenario | Trigger Example | Expected Behavior & Message Pattern | Exit Code |
+| --- | --- | --- | --- |
+| Missing CLI argument | Running profiler with no file path | Print CLI usage hint via `argparse` to `stderr` | `2` |
+| File does not exist | `missing.csv` does not exist on disk | `Error: File not found: missing.csv` on `stderr` | `1` |
+| Path is a directory | Passing `./data/` instead of a file | `Error: Expected a CSV file, but got a directory: ./data` | `1` |
+| Permission denied | Unreadable file (`PermissionError`) | `Error: Cannot read file (permission denied): secret.csv` | `1` |
+| Completely empty file | 0-byte file or whitespace-only file | `Error: CSV file is empty (no header row found).` | `1` |
+| Invalid text encoding | Binary file or non-UTF-8 bytes (`UnicodeDecodeError`) | `Error: File is not valid UTF-8 text: raw.bin` | `1` |
+| Malformed CSV syntax | Unclosed quote or strict `csv.Error` | `Error: Malformed CSV content near line N: ...` | `1` |
+| Inconsistent column count | Header has 5 columns, row 4 has 3 or 7 cells | `Error: Row 4 has 3 columns, expected 5.` | `1` |
+| Duplicate or blank header names | Header row `id,,amount` or `id,id` | `Error: Invalid CSV header (blank or duplicate column name).` | `1` |
+
+## 8. Suggested Module Responsibilities
+
+Avoid placing all logic in a single file. Organize your standalone package cleanly so each module owns one well-defined responsibility:
+
+```mermaid
+flowchart LR
+    CLI["cli.py (Argument Parsing & Exit Codes)"] --> LOADER["loader.py (Path Validation & CSV Reading)"]
+    LOADER --> PROFILER["profiler.py (Type Inference & Column Metrics)"]
+    PROFILER --> FORMATTER["formatter.py (Readable Terminal Report)"]
+    FORMATTER --> OUT["Terminal stdout"]
+    CLI -.-> ERR["errors.py (Custom Domain Exceptions)"]
+    LOADER -.-> ERR
+    PROFILER -.-> MODELS["models.py (Profile Data Contracts)"]
+    FORMATTER -.-> MODELS
+```
+
+| Module | Responsibility | Does NOT Do |
+| --- | --- | --- |
+| `errors.py` | Define custom exceptions (e.g., `DatasetError`, `DatasetNotFoundError`, `MalformedCSVError`). | Print to terminal or call `sys.exit()`. |
+| `models.py` | Define lightweight typed data structures (`NumericStats`, `ColumnProfile`, `DatasetProfile`). | Read files or format terminal strings. |
+| `loader.py` | Validate `Path`, open UTF-8 file, read header & rows via `csv.reader`, verify consistent column counts. | Calculate means, medians, or print reports. |
+| `profiler.py` | Run missing counts, unique counts, type inference, and numeric stats on loaded rows. | Access the filesystem or parse CLI flags. |
+| `formatter.py` | Convert a `DatasetProfile` into a clean, aligned multi-line string. | Perform statistical math or read files. |
+| `cli.py` / `__main__.py` | Parse CLI args, wire `loader -> profiler -> formatter`, print output/errors, return exit code. | Implement CSV parsing or math directly. |
+
+## 9. Recommended Data Structures
+
+Choose simple, expressive Python structures rather than over-engineering:
+
+| Data Purpose | Recommended Python Structure | Why It Fits |
+| --- | --- | --- |
+| File location | `pathlib.Path` | Cross-platform path validation (`exists()`, `is_file()`) and clean file opening. |
+| Header column names | `list[str]` | Preserves exact column order from the CSV header. |
+| Column-oriented raw values | `dict[str, list[str]]` | Groups every cell under its column name so each column can be profiled independently. |
+| Distinct non-missing values | `set[str]` | Gives `O(1)` average membership checks and direct `len(...)` unique counts. |
+| Parsed numeric values | `list[float]` (or `list[int]`) | Ready to pass directly to `min()`, `max()`, `statistics.mean()`, and `statistics.median()`. |
+| Profile result objects | Frozen `@dataclass` (`NumericStats`, `ColumnProfile`, `DatasetProfile`) | Self-documenting, type-checked by Pyright, and clean to assert against in `pytest`. |
+
+## 10. Implementation Milestones
+
+Build your application incrementally in your own practice repository, committing to Git after each milestone:
+
+- **Milestone 1 — Standalone `uv` Project & CLI Skeleton**: Initialize a fresh repo outside this curriculum folder (`uv init`, `uv add --dev pytest ruff pyright`), configure package structure, and build an `argparse` entry point that accepts a file path and validates existence/file type.
+- **Milestone 2 — Safe CSV Loader & Malformed Input Checks**: Implement `loader.py` using `csv.reader`, validating empty files, blank/duplicate headers, UTF-8 decoding errors, and ragged row lengths with custom exceptions.
+- **Milestone 3 — Column Profiling & Numeric Statistics**: Implement pure functions in `profiler.py` for missing counts, unique counts, type inference (`integer`, `float`, `text`, `mixed`, `empty`), and `min` / `max` / `mean` / `median`.
+- **Milestone 4 — Readable Report Formatter & CLI Wiring**: Build `formatter.py` to render the dataset overview and aligned column table, wire everything in `cli.py`, and verify all exit codes and `stderr` messages.
+- **Milestone 5 — Full Test Suite & Quality Gates**: Write unit and integration tests in `tests/`, run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pyright`, and polish your project `README.md`.
+
+## 11. Testing Strategy
+
+Use `pytest` to verify both pure profiling logic and real file-handling edge cases:
+
+### Unit Tests (Pure Functions, No Filesystem Needed)
+- **Type inference**: Verify `integer`, `float`, `text`, `mixed` (e.g., `["10", "N/A"]`), negative numbers, and `empty` (all blanks).
+- **Missing & unique counting**: Verify whitespace-only cells (`"   "`) count as missing and do not inflate unique counts.
+- **Numeric statistics**: Verify `min`, `max`, `mean`, and `median` for odd-length lists, even-length lists, single-value columns, and columns with missing cells.
+- **Formatting**: Verify `formatter.py` renders expected headers, numbers, and `-` placeholders for non-numeric columns.
+
+### Integration Tests (Using `pytest`'s `tmp_path` Fixture)
+- **Valid CSV end-to-end**: Write the sample `orders.csv` into `tmp_path`, run your loader + profiler (and CLI entry function), and assert exact row/column counts and stats.
+- **Header-only CSV**: Assert exit code `0` and `0` rows.
+- **Error matrix**: Create temporary fixtures for missing path, directory path, 0-byte file, ragged row CSV, duplicate headers, and invalid UTF-8 bytes (`write_bytes(b"\xff\xfe")`) and assert custom exceptions or non-zero exit codes plus clear `stderr` output.
+
+## 12. Acceptance Criteria
+
+Use this checklist to verify your finished implementation in your personal practice repository:
+
+<CompletionChecklist
+  client:visible
+  title="Project 01 Acceptance Criteria"
+  items={[
+    'Project lives in my own standalone uv repository (not inside the curriculum repo src/ directory).',
+    'Runtime uses Python 3.12+ standard library only (zero Pandas, NumPy, database, or web framework dependencies).',
+    'CLI accepts a CSV path, validates existence/readability, and prints row count, column count, and ordered column names.',
+    'Per-column report accurately displays inferred type, missing count, unique count, and numeric min/max/mean/median.',
+    'Empty files, missing files, directories, ragged rows, invalid UTF-8, and malformed CSVs produce clear stderr errors and non-zero exit codes.',
+    'Logic is split cleanly into modular functions/files with explicit type annotations and keyword arguments.',
+    'uv run pytest, uv run ruff check ., and uv run pyright all pass without errors.',
+  ]}
+/>
+
+## 13. Suggested Extensions
+
+Once every acceptance criterion passes, try adding one or more optional enhancements on a new Git branch:
+
+- **Custom delimiter flag**: Support `--delimiter ";"` or `--delimiter "\t"` for semicolon-separated or TSV files.
+- **JSON output mode**: Add `--format json` to emit the `DatasetProfile` as machine-readable JSON alongside the default terminal table.
+- **Missing percentage & standard deviation**: Display `% missing` per column and add sample standard deviation (`statistics.stdev`) when at least 2 numeric values exist.
+- **Top frequent values**: For `text` columns, report the most common value and its frequency using `collections.Counter`.
+- **Column subset filter**: Add `--columns order_id,unit_price` to profile only selected columns of a wide dataset.

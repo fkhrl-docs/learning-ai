@@ -1,0 +1,603 @@
+---
+title: 04 — Functions
+description: Design clean, typed, modular Python 3.12+ functions covering parameters vs arguments, keyword-only APIs, *args/**kwargs, LEGB scope, lambdas, closures, recursion, and pure functions.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="90–120 minutes"
+  prerequisites={[
+    'Module 02 & 03 completed: control flow, mutability, lists, tuples, sets, and dictionaries',
+  ]}
+  items={[
+    'Define Python 3.12+ functions with explicit parameter and return type annotations and PEP 257 docstrings.',
+    'Distinguish clearly between parameters and arguments, and call user-defined functions with explicit keyword arguments.',
+    'Design flexible and safe signatures using default parameters, keyword-only parameters (*), *args, and **kwargs.',
+    'Trace variable resolution using the LEGB scope rule and explain local, enclosing, and global variables.',
+    'Use lambda expressions, higher-order functions, and closures appropriately.',
+    'Trace recursion step by step on the call stack and avoid infinite recursion.',
+    'Decompose complex workflows into small, pure, testable functions with isolated side effects.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Without functions, a growing program quickly turns into hundreds of copy-pasted lines where fixing one bug requires editing five places—and forgetting one breaks everything. **Functions** are the foundational building blocks of maintainable software: they name intentions, hide implementation detail behind clean interfaces, prevent duplication, and make every piece of logic independently testable.
+
+## 1. Function Definition, Parameters vs. Arguments, and Return Values
+
+<Callout variant="intuition" title="A Function Is a Named, Reusable Machine">
+  Think of a coffee grinder: you feed in inputs (beans and grind setting), it performs a focused job, and it returns a predictable output (ground coffee). You do not need to re-invent the motor every morning—you just call the machine with clear settings.
+</Callout>
+
+### 1.1 Parameters versus Arguments
+
+Beginners frequently confuse **parameters** and **arguments**, yet the distinction is crisp:
+
+<ConceptComparison
+  title="Parameters vs. Arguments"
+  leftTitle="Parameter"
+  rightTitle="Argument"
+  rows={[
+    {
+      aspect: 'Where it appears',
+      left: 'In the function definition (`def ...`)',
+      right: 'In the function call site',
+    },
+    {
+      aspect: 'What it is',
+      left: 'A placeholder variable name with a type annotation',
+      right: 'The actual value (object) passed into the function',
+    },
+    {
+      aspect: 'Example',
+      left: '`price: float` and `rate: float` in `def calculate_discount(price: float, rate: float) -> float:`',
+      right: '`price=100.0` and `rate=0.15` in `calculate_discount(price=100.0, rate=0.15)`',
+    },
+  ]}
+/>
+
+### 1.2 Return Values & Early Return
+
+- A `return` statement immediately exits the function and sends a value back to the caller.
+- A function without a `return` statement (or with bare `return`) implicitly returns `None` and is annotated with `-> None`.
+- Functions can return multiple values packed cleanly into a `tuple`, e.g. `-> tuple[float, float]`.
+
+<CodeExample
+  title="Typed Function Definition, Return Values, and Explicit Keyword Calls"
+  badge="Python 3.12+"
+  expectedOutput={`Discounted price: 85.00\nMin: 72.0, Max: 95.5`}
+  explanation="Both functions declare explicit parameter and return types. Calling them with explicit keyword arguments (price=100.0, rate=0.15) makes every call self-documenting and immune to swapped-argument bugs."
+>
+```python
+def calculate_discount(price: float, rate: float) -> float:
+    if rate <= 0.0:
+        return price
+    return price * (1.0 - rate)
+
+
+def compute_bounds(scores: list[float]) -> tuple[float, float]:
+    return min(scores), max(scores)
+
+
+final_price = calculate_discount(price=100.0, rate=0.15)
+low, high = compute_bounds(scores=[88.0, 72.0, 95.5, 81.0])
+
+print(f"Discounted price: {final_price:.2f}")
+print(f"Min: {low}, Max: {high}")
+```
+</CodeExample>
+
+## 2. Positional Arguments, Keyword Arguments, Defaults & Keyword-Only Parameters
+
+### 2.1 Positional vs. Keyword Arguments
+
+When you call `divide(10.0, 2.0)`, Python binds values by **position** (`numerator=10.0`, `denominator=2.0`). Passing `divide(2.0, 10.0)` silently computes the wrong answer! Calling `divide(numerator=10.0, denominator=2.0)` with **explicit keyword arguments** eliminates ambiguity—which is why this curriculum enforces explicit keyword arguments for user-defined functions.
+
+*(Note: Python also supports **positional-only** parameters placed before `/` in a signature—common in built-ins like `len(obj, /)`—where callers must pass arguments positionally.)*
+
+### 2.2 Default Parameters & The Mutable Default Pitfall
+
+Default parameters let callers omit common values (`def greet(name: str, greeting: str = "Hello") -> str:`). All parameters with defaults must appear **after** required parameters.
+
+**Crucial Python rule**: default parameter values are evaluated **once when `def` executes**, not each time the function is called. Never use a mutable object like `[]` or `{}` as a default!
+
+<CodeExample
+  title="Incorrect Example: Mutable Default Parameter Bug"
+  badge="Incorrect Example"
+  expectedOutput={`First call: ['python']\nSecond call (BUG!): ['python', 'uv']\nFixed first: ['python']\nFixed second: ['uv']`}
+  explanation="Because the default list [] is created once at function definition time, every call that omits tags mutates the SAME shared list! Always default to None and create a fresh list inside the function."
+>
+```python
+# INCORRECT: mutable default list is shared across calls
+def add_tag_buggy(tag: str, tags: list[str] = []) -> list[str]:
+    tags.append(tag)
+    return tags
+
+
+print(f"First call: {add_tag_buggy(tag='python')}")
+print(f"Second call (BUG!): {add_tag_buggy(tag='uv')}")
+
+
+# CORRECT: use None sentinel and allocate a fresh list inside
+def add_tag_safe(tag: str, tags: list[str] | None = None) -> list[str]:
+    result = [] if tags is None else list(tags)
+    result.append(tag)
+    return result
+
+
+print(f"Fixed first: {add_tag_safe(tag='python')}")
+print(f"Fixed second: {add_tag_safe(tag='uv')}")
+```
+</CodeExample>
+
+### 2.3 Keyword-Only Parameters (`*`)
+
+Placing a bare `*` in a parameter list forces every parameter after it to be passed **exclusively by keyword**. This is ideal for boolean flags and configuration options where positional calls like `create_account("alya", True, False)` would be unreadable:
+
+<CodeExample
+  title="Enforcing Clarity with Keyword-Only Parameters (*)"
+  badge="Python 3.12+"
+  expectedOutput={`{'username': 'alya', 'is_admin': False, 'notify': True}`}
+  explanation="Because of the * separator, calling create_account('alya', False, True) raises a TypeError. Callers must spell out is_admin and notify explicitly."
+>
+```python
+def create_account(
+    username: str,
+    *,
+    is_admin: bool = False,
+    notify: bool = True,
+) -> dict[str, str | bool]:
+    return {
+        "username": username,
+        "is_admin": is_admin,
+        "notify": notify,
+    }
+
+
+account = create_account(username="alya", is_admin=False, notify=True)
+print(account)
+```
+</CodeExample>
+
+## 3. Variadic Parameters: `*args` and `**kwargs`
+
+- **`*args`** collects any number of extra **positional** arguments into a `tuple`. (Because `*args` is inherently variadic positional, calling it positionally is a documented exception to our explicit-keyword rule.)
+- **`**kwargs`** collects any number of extra **keyword** arguments into a `dict[str, T]`.
+
+<CodeExample
+  title="Using *args and **kwargs with Full Type Annotations"
+  badge="Python 3.12+"
+  expectedOutput={`Average of 3 numbers: 20.0\nLog [INFO] msg='Model trained' | epoch='5', loss='0.12'`}
+  explanation="In compute_mean(*values: float), values is typed as float (each element's type), and Python packs the arguments into a tuple[float, ...]. In format_log(..., **metadata: str), extra keyword arguments arrive as a dict[str, str]."
+>
+```python
+def compute_mean(*values: float) -> float:
+    if not values:
+        return 0.0
+    return sum(values) / len(values)
+
+
+def format_log(level: str, message: str, **metadata: str) -> str:
+    details = ", ".join(f"{k}='{v}'" for k, v in metadata.items())
+    return f"Log [{level}] msg='{message}' | {details}"
+
+
+# *args requires positional arguments by design
+avg = compute_mean(10.0, 20.0, 30.0)
+entry = format_log(level="INFO", message="Model trained", epoch="5", loss="0.12")
+
+print(f"Average of 3 numbers: {avg}")
+print(entry)
+```
+</CodeExample>
+
+## 4. Scope: The LEGB Rule, Local vs. Global Variables
+
+**Scope** defines the region of code where a variable name can be found. Whenever Python evaluates a name inside a function, it searches four layers in strict order—**LEGB**:
+
+1. **L — Local**: names defined inside the current function.
+2. **E — Enclosing**: names in any outer enclosing function (used by closures).
+3. **G — Global**: names defined at the top level of the module.
+4. **B — Built-in**: Python's preloaded names (`len`, `sum`, `print`, `ValueError`).
+
+```mermaid
+flowchart LR
+    A["Name Lookup in Function"] --> B["1. Local (Current def)"]
+    B -- "Not found" --> C["2. Enclosing (Outer def)"]
+    C -- "Not found" --> D["3. Global (Module level)"]
+    D -- "Not found" --> E["4. Built-in (len, sum, print)"]
+    E -- "Not found" --> F["NameError!"]
+```
+
+- **Reading** a global constant (like `TAX_RATE = 0.11`) inside a function is fine.
+- **Assigning** to a name inside a function always creates a **new local variable** (shadowing any global with the same name) unless you declare `global` (which you should almost always avoid because hidden global mutation makes bugs hard to trace). Use parameters and return values instead!
+
+<CodeExample
+  title="Local Shadowing vs. Reading Module Constants"
+  badge="Python 3.12+"
+  expectedOutput={`Inside function (local): 111.00\nOutside function (global unchanged): 0.11`}
+  explanation="Reading TAX_RATE succeeds via Global scope. Assigning a local variable named total stays completely isolated inside add_tax()."
+>
+```python
+TAX_RATE = 0.11
+
+
+def add_tax(subtotal: float) -> float:
+    total = subtotal * (1.0 + TAX_RATE)
+    return total
+
+
+result = add_tax(subtotal=100.0)
+print(f"Inside function (local): {result:.2f}")
+print(f"Outside function (global unchanged): {TAX_RATE}")
+```
+</CodeExample>
+
+## 5. Lambda Expressions, Higher-Order Functions & Closures
+
+### 5.1 Lambda Expressions
+
+A **`lambda`** creates a small, anonymous, single-expression function inline: `lambda params: expression`. Use `lambda` strictly for tiny one-off callbacks (such as `key=` in `sorted()`). Never assign a `lambda` to a variable (PEP 8 says use `def` instead so tracebacks and type annotations stay clear).
+
+### 5.2 Higher-Order Functions
+
+In Python, functions are **first-class objects**: they can be stored in variables, passed as arguments, and returned from other functions. A function that accepts or returns another function is called a **higher-order function**. Annotate callable parameters with `Callable[[ArgTypes], ReturnType]` from `collections.abc`.
+
+### 5.3 Closures
+
+A **closure** happens when an inner function remembers variables from its enclosing function's scope **even after the outer function has finished executing**. If an inner function needs to rebind an immutable enclosing variable, use `nonlocal`.
+
+<CodeExample
+  title="Lambda, Higher-Order Functions, and Closures"
+  badge="Python 3.12+"
+  expectedOutput={`Sorted by score: [('Citra', 95), ('Alya', 88), ('Bima', 74)]\nScaled values: [2.0, 4.0, 6.0]\nCounter calls: 1, 2`}
+  explanation="sorted() uses a short lambda key. apply_transform() is a higher-order function accepting any Callable[[float], float] (calling transform(v) positionally because the callable's parameter name is generic). make_multiplier() and make_counter() return closures that remember factor and count."
+>
+```python
+from collections.abc import Callable
+
+# 1. Lambda expression as a sort key
+records: list[tuple[str, int]] = [("Alya", 88), ("Bima", 74), ("Citra", 95)]
+ranked = sorted(records, key=lambda item: item[1], reverse=True)
+print(f"Sorted by score: {ranked}")
+
+
+# 2. Closure factory
+def make_multiplier(factor: float) -> Callable[[float], float]:
+    def multiply(value: float) -> float:
+        return value * factor
+
+    return multiply
+
+
+# 3. Higher-order function
+def apply_transform(
+    values: list[float],
+    transform: Callable[[float], float],
+) -> list[float]:
+    return [transform(v) for v in values]
+
+
+double = make_multiplier(factor=2.0)
+print(f"Scaled values: {apply_transform(values=[1.0, 2.0, 3.0], transform=double)}")
+
+
+# 4. Stateful closure with nonlocal
+def make_counter(start: int = 0) -> Callable[[], int]:
+    count = start
+
+    def increment() -> int:
+        nonlocal count
+        count += 1
+        return count
+
+    return increment
+
+
+next_id = make_counter(start=0)
+print(f"Counter calls: {next_id()}, {next_id()}")
+```
+</CodeExample>
+
+## 6. Recursion & The Call Stack
+
+**Recursion** occurs when a function solves a problem by calling **itself** on a smaller subproblem. Every valid recursive function has two mandatory parts:
+
+1. **Base case**: the simplest input that returns immediately **without** recursing.
+2. **Recursive case**: breaks the input into a smaller step that moves strictly closer to the base case.
+
+### How the Call Stack Works (Winding & Unwinding)
+
+Every time Python calls a function, it pushes a new **stack frame** (holding that call's local parameters and return address) onto the **call stack**:
+- **Winding phase**: `factorial(n=4)` waits for `factorial(n=3)`, which waits for `factorial(n=2)`, which waits for `factorial(n=1)`. Four frames accumulate on the stack.
+- **Base case**: `factorial(n=1)` returns `1` immediately.
+- **Unwinding phase**: frames pop off in LIFO order: `2 * 1 = 2`, then `3 * 2 = 6`, then `4 * 6 = 24`.
+
+<Figure
+  src="/learning-ai/media/lessons/python-call-stack-recursion.svg"
+  alt="Diagram showing call stack frames pushing during factorial(4) recursion winding and popping with return values during unwinding"
+  caption="Each recursive call pushes an independent frame onto the call stack until the base case triggers unwinding."
+  lightSurface={true}
+/>
+
+<CodeExample
+  title="Step-by-Step Recursive Factorial"
+  badge="Python 3.12+"
+  expectedOutput={`factorial(4) = 24`}
+  explanation="The base case (n <= 1) stops recursion. Each recursive call shrinks n by 1, guaranteeing convergence. Guarding negative inputs with ValueError prevents invalid infinite recursion."
+>
+```python
+def factorial(n: int) -> int:
+    if n < 0:
+        raise ValueError("n must be non-negative")
+    if n <= 1:
+        return 1
+    return n * factorial(n=n - 1)
+
+
+print(f"factorial(4) = {factorial(n=4)}")
+```
+</CodeExample>
+
+<CodeExample
+  title="Incorrect Example: Infinite Recursion Missing a Base Case"
+  badge="Incorrect Example"
+  expectedOutput={`RecursionError: maximum recursion depth exceeded`}
+  explanation="Without a base case (or if the argument never moves toward the base case), frames pile onto the call stack forever until Python hits its safety limit (~1000 frames) and raises RecursionError."
+>
+```python
+# INCORRECT: missing base case causes unbounded stack growth
+def broken_countdown(n: int) -> int:
+    return broken_countdown(n=n - 1)
+
+
+# Calling broken_countdown(n=3) raises RecursionError!
+```
+</CodeExample>
+
+<Callout variant="note" title="When to Prefer Iteration Over Recursion in Python">
+  Python does **not** perform tail-call optimization and enforces a default recursion limit of ~1,000 frames. Use recursion when the data itself is naturally recursive (nested trees, JSON/directory traversal, divide-and-conquer). For simple linear loops (like summing a list or factorial of 5,000), prefer an iterative `for` loop.
+</Callout>
+
+## 7. Docstrings, Pure Functions, Side Effects & Decomposition
+
+### 7.1 Docstrings (PEP 257)
+
+A **docstring** is a triple-quoted string placed as the first statement of a function describing *what* it does, its arguments, return value, and raised exceptions. Python attaches it to `func.__doc__` and displays it via `help(func)`.
+
+### 7.2 Pure Functions vs. Side Effects
+
+- A **pure function** always produces the exact same output for the same inputs and causes **no observable side effects** (it does not mutate caller lists/dicts, print to console, read/write files, or rely on mutable globals). Pure functions are effortless to test and reuse.
+- A **side effect** interacts with the outside world or mutates external state (`print()`, writing a file, modifying a global variable, mutating an input list in place). Programs need side effects to be useful—the engineering discipline is to keep core logic **pure** and push side effects to the outer edges.
+
+### 7.3 Function Decomposition
+
+**Decomposition** breaks a large task into small, single-responsibility helper functions that read like a clear outline:
+
+<CodeExample
+  title="Decomposing a Grading Pipeline into Pure Functions + Isolated I/O"
+  badge="Python 3.12+"
+  expectedOutput={`Report: 3 valid scores | average = 85.00 | status = PASS`}
+  explanation="clean_scores(), compute_average(), and classify_status() are pure, typed, documented functions that never mutate inputs or call print(). Only format_report() and the final print() handle presentation and I/O."
+>
+```python
+def clean_scores(raw_scores: list[int]) -> list[int]:
+    """Return a new list keeping only valid exam scores between 0 and 100."""
+    return [score for score in raw_scores if 0 <= score <= 100]
+
+
+def compute_average(scores: list[int]) -> float:
+    """Compute the arithmetic mean of non-empty scores, or 0.0 if empty."""
+    if not scores:
+        return 0.0
+    return sum(scores) / len(scores)
+
+
+def classify_status(average: float, *, passing_threshold: float = 70.0) -> str:
+    """Classify an average score as PASS or REVIEW."""
+    return "PASS" if average >= passing_threshold else "REVIEW"
+
+
+def format_report(raw_scores: list[int]) -> str:
+    """Orchestrate pure helpers to build a human-readable summary."""
+    valid = clean_scores(raw_scores=raw_scores)
+    avg = compute_average(scores=valid)
+    status = classify_status(average=avg, passing_threshold=70.0)
+    return f"Report: {len(valid)} valid scores | average = {avg:.2f} | status = {status}"
+
+
+# Side effect (printing) isolated at the outer boundary
+summary = format_report(raw_scores=[80, -5, 90, 85, 120])
+print(summary)
+```
+</CodeExample>
+
+## 8. Common Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Using a Mutable Object ([] or {}) as a Default Parameter">
+  Default values are evaluated once when `def` runs. Always use `items: list[str] | None = None` and initialize a new list inside the function body.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Printing Instead of Returning a Value">
+  Writing `print(total)` at the end of a calculation function instead of `return total` makes the function return `None`, so callers cannot reuse or test the result. Return data from logic functions; print at the boundary.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Mutating Caller Arguments Unexpectedly">
+  Calling `scores.sort()` or `items.append()` on a parameter silently alters the caller's original list. Unless in-place mutation is explicitly documented, work on a new copy (`sorted(scores)` or `list(items)`).
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Missing Base Case or Unshrinking Step in Recursion">
+  Always verify both (1) a reachable base case and (2) that every recursive call strictly progresses toward it.
+</Callout>
+
+## 9. Practical Exercises
+
+<ExerciseCard
+  id="M04-EX1"
+  title="Typed Order Pricing Pipeline"
+  difficulty="basic"
+  prerequisites={['Typed functions, keyword-only params, pure functions, docstrings']}
+  objectives={[
+    'Decompose pricing logic into pure, single-purpose functions with PEP 257 docstrings.',
+    'Enforce explicit keyword arguments using keyword-only parameters (*).',
+  ]}
+  acceptanceCriteria={[
+    'Implements calculate_subtotal(prices: list[float]) -> float, apply_discount(*, subtotal: float, rate: float) -> float, and apply_tax(*, amount: float, tax_rate: float = 0.11) -> float.',
+    'All user-defined function calls use explicit keyword arguments.',
+    'None of the functions mutate input lists or call print() inside.',
+    'Handles empty price list gracefully (returns 0.0).',
+  ]}
+  hints={[
+    'Build a top-level calculate_final_total(prices: list[float], *, discount_rate: float = 0.0, tax_rate: float = 0.11) -> float that composes the three helpers.',
+  ]}
+>
+  Create a modular pricing script with three pure helper functions (`calculate_subtotal`, `apply_discount`, `apply_tax`) plus one coordinator function (`calculate_final_total`). Annotate every parameter and return type, add clear docstrings, and invoke every user-defined function with explicit keyword arguments.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M04-EX2"
+  title="Recursive Directory-Tree Size Sum & Closure Rate Limiter"
+  difficulty="challenge"
+  prerequisites={['M04-EX1', 'Recursion, closures, nonlocal, Callable annotations']}
+  objectives={[
+    'Write a clean recursive function over arbitrarily nested dictionaries representing folders and file sizes.',
+    'Build a stateful closure using nonlocal to track remaining API quota.',
+  ]}
+  acceptanceCriteria={[
+    'sum_folder_size(tree: dict[str, int | dict]) -> int handles arbitrary nesting depth with a clear base case (int) and recursive case (dict).',
+    'make_quota_checker(limit: int) -> Callable[[], bool] returns True up to limit times and False thereafter without using global variables.',
+    'Every function (including inner closure functions) has explicit type annotations and uses explicit keyword arguments on calls.',
+  ]}
+  hints={[
+    'Use isinstance(value, int) for the base case and recurse when isinstance(value, dict).',
+    'Inside make_quota_checker, store remaining = limit and declare nonlocal remaining in the inner function.',
+  ]}
+>
+  Part A: Given a nested folder structure like `{"readme.md": 12, "src": {"app.py": 40, "utils": {"math.py": 18}}}`, write a recursive function `sum_folder_size()` that returns total size (`70`). Part B: Write a closure factory `make_quota_checker(limit: int)` that returns a zero-argument function returning `True` for the first `limit` calls and `False` afterward.
+</ExerciseCard>
+
+## 10. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 04 Knowledge Check"
+  questions={[
+    {
+      id: 'M04-Q1',
+      prompt: 'In `def calculate_area(width: float, height: float) -> float:` and the call `calculate_area(width=5.0, height=3.0)`, which statement is accurate?',
+      options: [
+        {
+          label: 'width and height in def are parameters; 5.0 and 3.0 in the call are arguments.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'width and height in def are arguments; 5.0 and 3.0 are parameters.',
+          explanation: 'That is reversed: parameters live in the definition; arguments are concrete values supplied at call time.',
+        },
+        {
+          label: 'Both are called global variables.',
+          explanation: 'Parameters are local to the function, not global variables.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Remember: Parameters are placeholders in the definition; Arguments are the Actual values passed at call time.',
+    },
+    {
+      id: 'M04-Q2',
+      prompt: 'Why is `def append_item(item: str, bucket: list[str] = []) -> list[str]:` dangerous in Python?',
+      options: [
+        {
+          label: 'Python forbids lists as default values with a SyntaxError.',
+          explanation: 'It is valid syntax, which makes the bug even more insidious.',
+        },
+        {
+          label: 'The default list [] is created once when def runs and is shared across every call that omits bucket.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Lists passed as defaults become immutable tuples.',
+          explanation: 'The list remains mutable, which is precisely why state leaks across calls.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Always use `bucket: list[str] | None = None` and create a fresh list inside the function.',
+    },
+    {
+      id: 'M04-Q3',
+      prompt: 'What does the LEGB rule describe?',
+      options: [
+        {
+          label: 'The order Python searches scopes to resolve a name: Local -> Enclosing -> Global -> Built-in.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'The order arguments must appear in a function call.',
+          explanation: 'Argument order is positional, *args, keyword-only, **kwargs—not LEGB.',
+        },
+        {
+          label: 'The order in which recursive stack frames unwind.',
+          explanation: 'Stack frames unwind in LIFO order; LEGB is lexical name-lookup order.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Python checks Local first, then Enclosing functions, then module Global, then Built-ins.',
+    },
+    {
+      id: 'M04-Q4',
+      prompt: 'What happens if a recursive function lacks a reachable base case?',
+      options: [
+        {
+          label: 'Python automatically converts it into a for loop.',
+          explanation: 'Python does not rewrite recursive functions into loops.',
+        },
+        {
+          label: 'Stack frames accumulate until Python hits its recursion limit and raises RecursionError.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'The function returns None after 10 calls.',
+          explanation: 'It keeps recursing until the recursion limit (~1000 frames) triggers RecursionError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Every recursive function needs a reachable base case and a recursive step that strictly moves toward it.',
+    },
+  ]}
+/>
+
+## 11. Summary
+
+- **Parameters** are defined in `def`; **arguments** are concrete values passed when calling a function.
+- Annotate every parameter and return value in Python 3.12+ style, write clear **docstrings**, and call user-defined functions with **explicit keyword arguments** (enforced with `*` when designing keyword-only APIs).
+- Never use mutable default parameters (`[]`, `{}`); use `None` instead. Use `*args` and `**kwargs` cleanly when variadic interfaces are genuinely needed.
+- Understand **LEGB scope**, concise **lambdas**, **higher-order functions** (`Callable`), and **closures** (`nonlocal`).
+- Trace **recursion** through base case, recursive case, winding, and unwinding on the **call stack**.
+- Favor small, **pure functions** decomposed by responsibility, keeping **side effects** at the edges.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can explain parameters vs arguments and consistently annotate and call user-defined functions with explicit keyword arguments.',
+    'I know how to use default parameters safely (avoiding mutable defaults), keyword-only parameters (*), *args, and **kwargs.',
+    'I can trace LEGB scope resolution and write typed higher-order functions and closures.',
+    'I can trace recursive calls on the call stack and prevent infinite recursion.',
+    'I decomposed both exercises into pure, documented functions with isolated side effects.',
+  ]}
+/>
+
+## 12. Further Reading & Official References
+
+- [Official Python Tutorial — Defining Functions](https://docs.python.org/3/tutorial/controlflow.html#defining-functions)
+- [Python Documentation — Functional Programming & collections.abc.Callable](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
+- [PEP 257 — Docstring Conventions](https://peps.python.org/pep-0257/)
+- [PEP 3102 — Keyword-Only Arguments](https://peps.python.org/pep-3102/)
+- [Python FAQ — Why Are Default Values Shared Between Objects?](https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects)

@@ -1,0 +1,367 @@
+---
+title: Basic Exercises (EX-B01 – EX-B05)
+description: Five foundational Python 3.12+ exercises covering syntax, variables, conditionals, loops, collections, basic typed functions, straightforward I/O, and edge cases.
+---
+
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+
+These five exercises reinforce **Modules 01 through 04** (environment setup, core syntax, built-in collections, and functions). Every problem includes real edge cases so you practice careful reasoning rather than mechanical syntax drills.
+
+<Callout variant="note" title="Standards & Editorial Solutions">
+  Write all solutions inside your own local `uv` practice workspace. Every user-defined function must include explicit parameter and return type annotations, and calls to your own functions must use explicit keyword arguments. Solutions are intentionally not shown on this page—once you finish attempting the exercises, compare your approach in [Editorial: Basic Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/basic-solutions/).
+</Callout>
+
+---
+
+## EX-B01 — Temperature Converter & Thermal Comfort Advisory
+
+<ExerciseCard
+  id="EX-B01"
+  title="Temperature Converter & Thermal Comfort Advisory"
+  difficulty="basic"
+  prerequisites={[
+    'Module 01 — Python Environment and uv',
+    'Module 02 — Python Syntax and Core Concepts',
+    'Module 04 — Functions',
+  ]}
+  objectives={[
+    'Use floating-point arithmetic, string normalization, and chained conditionals accurately.',
+    'Decompose a small task into clean, single-purpose typed functions.',
+    'Validate physical boundaries and reject invalid inputs explicitly.',
+  ]}
+  acceptanceCriteria={[
+    'convert_temperature(value=..., source_unit=...) converts C to F and F to C accurately rounded to 2 decimal places.',
+    'Unit input tolerates surrounding whitespace and lowercase characters (for example, " c " or "f").',
+    'Unsupported units and temperatures below absolute zero (-273.15 C or -459.67 F) raise ValueError.',
+    'classify_comfort(celsius=...) returns the exact thermal band label for every boundary value.',
+    'format_temperature_report(value=..., source_unit=...) calls your helper functions using explicit keyword arguments.',
+  ]}
+  hints={[
+    'Normalize source_unit first with source_unit.strip().upper().',
+    'Convert Celsius to Fahrenheit with (value * 9.0 / 5.0) + 32.0, and Fahrenheit to Celsius with (value - 32.0) * 5.0 / 9.0.',
+    'Validate absolute zero after determining the Celsius equivalent so you only check one threshold: celsius < -273.15.',
+  ]}
+>
+  **Problem Description**
+
+  Build a small weather utility with three typed functions:
+  1. `convert_temperature(value: float, source_unit: str) -> tuple[float, str]` converts a reading between Celsius (`"C"`) and Fahrenheit (`"F"`), returning `(converted_value, target_unit)`.
+  2. `classify_comfort(celsius: float) -> str` categorizes a Celsius reading into one of five comfort labels: `"freezing"`, `"cold"`, `"mild"`, `"warm"`, or `"hot"`.
+  3. `format_temperature_report(value: float, source_unit: str) -> str` combines both functions into a human-readable single-line report.
+
+  **Input Description**
+
+  - `value`: a numeric temperature as `float` (e.g., `0.0`, `-40.0`, `98.6`).
+  - `source_unit`: a string representing the source scale (`"C"` or `"F"`, case-insensitive with optional surrounding spaces).
+
+  **Output Description**
+
+  - `convert_temperature` returns `(converted_value, target_unit)` where `converted_value` is rounded to 2 decimal places and `target_unit` is `"F"` or `"C"`.
+  - `classify_comfort` returns:
+    - `"freezing"` when `celsius <= 0.0`
+    - `"cold"` when `0.0 < celsius < 15.0`
+    - `"mild"` when `15.0 <= celsius < 25.0`
+    - `"warm"` when `25.0 <= celsius < 35.0`
+    - `"hot"` when `celsius >= 35.0`
+  - `format_temperature_report` returns a formatted string such as:
+    `25.00 C = 77.00 F (Comfort: warm)` or `32.00 F = 0.00 C (Comfort: freezing)`.
+
+  **Constraints**
+
+  - Reject any normalized unit other than `"C"` or `"F"` by raising `ValueError`.
+  - Reject any temperature strictly below absolute zero (`-273.15` C / `-459.67` F) by raising `ValueError`.
+  - Use Python 3.12+ standard library only; no third-party packages.
+
+  **Expected Behavior & Edge Cases**
+
+  - `convert_temperature(value=0.0, source_unit="C")` returns `(32.0, "F")`.
+  - `convert_temperature(value=-40.0, source_unit="f")` returns `(-40.0, "C")` (the famous crossover point).
+  - `convert_temperature(value=100.0, source_unit=" c ")` returns `(212.0, "F")`.
+  - `convert_temperature(value=-273.15, source_unit="C")` succeeds and returns `(-459.67, "F")`; `-273.16` raises `ValueError`.
+  - `convert_temperature(value=20.0, source_unit="K")` raises `ValueError`.
+  - `classify_comfort(celsius=0.0)` returns `"freezing"`, while `classify_comfort(celsius=15.0)` returns `"mild"`.
+</ExerciseCard>
+
+---
+
+## EX-B02 — Smart Shopping Cart Receipt & Tiered Discount Calculator
+
+<ExerciseCard
+  id="EX-B02"
+  title="Smart Shopping Cart Receipt & Tiered Discount Calculator"
+  difficulty="basic"
+  prerequisites={[
+    'Module 02 — Python Syntax and Core Concepts',
+    'Module 03 — Python Data Structures',
+    'Module 04 — Functions',
+  ]}
+  objectives={[
+    'Iterate over lists of tuples safely while accumulating totals.',
+    'Implement tiered conditional discount rules with exact boundary semantics.',
+    'Format clear multi-line text output while separating calculation from presentation.',
+  ]}
+  acceptanceCriteria={[
+    'calculate_receipt(items=..., tax_rate=...) returns a dictionary with keys subtotal, discount_rate, discount_amount, tax_amount, and total.',
+    'Discount tiers trigger accurately at boundaries 100.0 (5%) and 250.0 (10%).',
+    'Items with quantity == 0 are ignored without error; negative prices or negative quantities raise ValueError.',
+    'An empty cart returns all 0.0 numeric fields and render_receipt(items=...) prints a clear empty-cart notice.',
+    'Tax is calculated on the post-discount amount, and all monetary outputs are rounded to 2 decimal places.',
+  ]}
+  hints={[
+    'Validate every item tuple inside your loop before adding unit_price * quantity to subtotal.',
+    'Determine discount_rate using an if/elif/else chain checking subtotal >= 250.0 first, then subtotal >= 100.0.',
+    'Keep calculation logic in calculate_receipt() and let render_receipt() call calculate_receipt(items=items, tax_rate=tax_rate) so formatting never duplicates arithmetic.',
+  ]}
+>
+  **Problem Description**
+
+  A small bookstore needs a checkout helper that computes subtotal, automatic volume discounts, sales tax, and a printable text receipt. Implement:
+  1. `calculate_receipt(items: list[tuple[str, float, int]], tax_rate: float = 0.11) -> dict[str, float]`
+  2. `render_receipt(items: list[tuple[str, float, int]], tax_rate: float = 0.11) -> str`
+
+  **Input Description**
+
+  - `items`: a list of `(item_name, unit_price, quantity)` tuples, where `item_name` is `str`, `unit_price` is `float`, and `quantity` is `int`.
+  - `tax_rate`: a `float` between `0.0` and `1.0` inclusive (default `0.11` representing 11% tax).
+
+  **Output Description**
+
+  - `calculate_receipt` returns a `dict[str, float]` containing:
+    - `"subtotal"`: sum of `unit_price * quantity` for all non-zero-quantity items
+    - `"discount_rate"`: `0.0`, `0.05`, or `0.10`
+    - `"discount_amount"`: `subtotal * discount_rate`
+    - `"tax_amount"`: `(subtotal - discount_amount) * tax_rate`
+    - `"total"`: `subtotal - discount_amount + tax_amount`
+    All currency fields are rounded to 2 decimal places.
+  - `render_receipt` returns a formatted multi-line receipt showing each purchased item (`quantity > 0`) and the financial breakdown, or `"Cart is empty."` when no billable items exist.
+
+  **Constraints**
+
+  - Discount tiers:
+    - `subtotal < 100.0` → `0.0` (0%)
+    - `100.0 <= subtotal < 250.0` → `0.05` (5%)
+    - `subtotal >= 250.0` → `0.10` (10%)
+  - Raise `ValueError` if `tax_rate < 0.0` or `tax_rate > 1.0`.
+  - Raise `ValueError` if any item has an empty/blank name, `unit_price < 0.0`, or `quantity < 0`.
+  - Do not mutate the caller's `items` list.
+
+  **Expected Behavior & Edge Cases**
+
+  - `items = []` → all monetary values are `0.0`, and `render_receipt(items=[])` returns `"Cart is empty."`.
+  - `items = [("Bookmark", 5.0, 0)]` → ignored as non-billable; treated like an empty billable cart.
+  - `items = [("Python Book", 100.0, 1)]` → hits exact `100.0` boundary, receiving a `0.05` discount (`discount_amount = 5.0`, taxable base `95.0`).
+  - `items = [("Notebook", 25.0, 10)]` → hits exact `250.0` boundary, receiving a `0.10` discount (`discount_amount = 25.0`).
+  - `items = [("Pen", -2.0, 3)]` → raises `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B03 — Attendance & Present-Streak Analyzer
+
+<ExerciseCard
+  id="EX-B03"
+  title="Attendance & Present-Streak Analyzer"
+  difficulty="basic"
+  prerequisites={[
+    'Module 02 — Python Syntax and Core Concepts',
+    'Module 03 — Python Data Structures',
+    'Module 04 — Functions',
+  ]}
+  objectives={[
+    'Track running state (current streak and maximum streak) across a loop cleanly.',
+    'Use continue, counters, and boolean logic without off-by-one bugs.',
+    'Handle zero-division and empty-collection edge cases defensively.',
+  ]}
+  acceptanceCriteria={[
+    'Counts present ("P"), late ("L"), absent ("A"), and excused ("E") case-insensitively with whitespace trimmed.',
+    'Excused days ("E") are excluded from active_days and neither increment nor reset the consecutive present streak.',
+    'Late ("L") and absent ("A") both reset the consecutive present streak to 0.',
+    'attendance_rate equals ((present + late) / active_days) * 100 rounded to 2 decimals, or 100.0 when active_days == 0.',
+    'at_risk is True when active_days > 0 and (attendance_rate < 75.0 or absent >= 3), otherwise False.',
+  ]}
+  hints={[
+    'Keep two integer variables: current_streak = 0 and longest_streak = 0.',
+    'Update longest_streak = max(longest_streak, current_streak) immediately whenever you increment current_streak.',
+    'Check if active_days == 0 before dividing so an empty list or all-"E" list never raises ZeroDivisionError.',
+  ]}
+>
+  **Problem Description**
+
+  A training cohort records each learner's daily status as a single code: `"P"` (Present), `"L"` (Late), `"A"` (Absent), or `"E"` (Excused holiday/medical leave). Implement `analyze_attendance(records: list[str]) -> dict[str, int | float | bool]` to summarize attendance counts, compute the attendance rate, find the longest consecutive `"P"` streak, and flag learners who are at risk.
+
+  **Input Description**
+
+  - `records`: a `list[str]` representing daily status codes in chronological order (e.g., `["P", "P", "E", "P", "L", "A"]`). Entries may contain leading/trailing spaces or lowercase letters.
+
+  **Output Description**
+
+  Return a dictionary containing exact keys:
+  - `"present"`: `int`
+  - `"late"`: `int`
+  - `"absent"`: `int`
+  - `"excused"`: `int`
+  - `"attendance_rate"`: `float` (percentage from `0.0` to `100.0`, rounded to 2 decimals)
+  - `"longest_present_streak"`: `int`
+  - `"at_risk"`: `bool`
+
+  **Constraints**
+
+  - Only `"P"`, `"L"`, `"A"`, and `"E"` (after `.strip().upper()`) are valid codes. Any other value must raise `ValueError`.
+  - `active_days = present + late + absent` (excused days are not counted as active instructional days).
+  - Excused days do not break an active `"P"` streak and do not add to it.
+  - Both `"L"` and `"A"` break the `"P"` streak (reset `current_streak` to `0`).
+
+  **Expected Behavior & Edge Cases**
+
+  - `records = ["P", "P", "E", "P", "L", "P", "P"]` → `longest_present_streak` is `3` (the `"E"` preserves the first run of three `"P"` days), `attendance_rate` is `100.0`, `at_risk` is `False`.
+  - `records = []` → all counts `0`, `longest_present_streak = 0`, `attendance_rate = 100.0`, `at_risk = False`.
+  - `records = ["E", "e", " E "]` → `excused = 3`, `active_days = 0`, `attendance_rate = 100.0`, `at_risk = False`.
+  - `records = ["P", "P", "P", "P", "P", "P", "P", "P", "P", "P", "A", "A", "A"]` → `attendance_rate` is `76.92`, yet `at_risk` is `True` because `absent >= 3`.
+  - `records = ["P", "X"]` → raises `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B04 — Word Frequency Counter with Stop-Word Filtering
+
+<ExerciseCard
+  id="EX-B04"
+  title="Word Frequency Counter with Stop-Word Filtering"
+  difficulty="basic"
+  prerequisites={[
+    'Module 02 — Python Syntax and Core Concepts',
+    'Module 03 — Python Data Structures',
+    'Module 04 — Functions',
+  ]}
+  objectives={[
+    'Clean and normalize raw text tokens using string methods.',
+    'Use a set for O(1) stop-word membership lookups and a dict for counting.',
+    'Sort dictionary items deterministically using a multi-criteria sort key.',
+  ]}
+  acceptanceCriteria={[
+    'Punctuation at the start and end of tokens is stripped before filtering and counting.',
+    'Both text tokens and stop_words are compared case-insensitively.',
+    'Empty tokens (such as standalone punctuation "---" or "!!!") are skipped.',
+    'Results are sorted by count descending, then alphabetically ascending for ties.',
+    'top_n == 0 returns [], top_n < 0 raises ValueError, and top_n larger than unique words returns all unique words.',
+  ]}
+  hints={[
+    'Build a normalized set of stop words first: normalized_stops = {word.strip().lower() for word in stop_words}.',
+    'Split the text on whitespace with text.split(), then clean each token with token.strip(".,!?;:\\"\'()[]-").lower().',
+    'Sort counts with sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:top_n].',
+  ]}
+>
+  **Problem Description**
+
+  Write a text analysis function `top_word_frequencies(text: str, stop_words: set[str], top_n: int = 5) -> list[tuple[str, int]]` that cleans a text passage, removes common stop words (like `"the"`, `"and"`, `"is"`), counts occurrences of each remaining word, and returns the top `top_n` words.
+
+  **Input Description**
+
+  - `text`: a string containing one or more sentences (possibly empty or containing punctuation and mixed casing).
+  - `stop_words`: a `set[str]` of words to exclude (may have mixed casing or surrounding whitespace).
+  - `top_n`: maximum number of `(word, count)` pairs to return (default `5`).
+
+  **Output Description**
+
+  - A `list[tuple[str, int]]` ordered by highest frequency first. When two words share the same frequency, order them alphabetically (`"apple"` before `"banana"`).
+
+  **Constraints**
+
+  - Strip leading and trailing punctuation characters from the set `.,!?;:"'()[]-`.
+  - Raise `ValueError` if `top_n < 0`.
+  - Do not mutate the caller's `stop_words` set.
+  - Keep internal hyphens or apostrophes inside words untouched (for example, `"python's"` or `"well-tested"` remains intact after outer stripping).
+
+  **Expected Behavior & Edge Cases**
+
+  - `text = "Python, python! Learn python; love data, data."`, `stop_words = {"Learn"}`, `top_n = 2` → `[("python", 3), ("data", 2)]`.
+  - Ties: `"cat dog apple cat dog"` with `stop_words = set()` and `top_n = 2` → `[("cat", 2), ("dog", 2)]` (alphabetical tie-break).
+  - `text = "   !!! ... ---   "` → `[]`.
+  - `top_n = 0` → `[]`.
+  - `top_n = -1` → raises `ValueError`.
+</ExerciseCard>
+
+---
+
+## EX-B05 — Password Strength Auditor & Interactive CLI Check
+
+<ExerciseCard
+  id="EX-B05"
+  title="Password Strength Auditor & Interactive CLI Check"
+  difficulty="basic"
+  prerequisites={[
+    'Module 02 — Python Syntax and Core Concepts',
+    'Module 03 — Python Data Structures',
+    'Module 04 — Functions',
+  ]}
+  objectives={[
+    'Inspect string properties cleanly using boolean predicates and character sets.',
+    'Return structured diagnostic feedback (rating, score, and actionable missing rules).',
+    'Separate pure audit logic from a straightforward terminal input/output loop.',
+  ]}
+  acceptanceCriteria={[
+    'audit_password(password=...) checks all 5 rules plus the no-whitespace rule accurately.',
+    'Whitespace anywhere in the password adds a clear issue message and prevents a "strong" or "moderate" rating.',
+    'format_audit_report(password=...) displays the rating, score out of 5, and each actionable improvement item.',
+    'run_password_cli() loops using input() until the user types "quit" (case-insensitive) without crashing on empty input.',
+    'Core audit logic contains zero print() or input() calls so it can be tested independently.',
+  ]}
+  hints={[
+    'Define a constant string SPECIAL_CHARS = "!@#$%^&*()-_=+[]{}|;:,.<>?/" and check membership with any(char in SPECIAL_CHARS for char in password).',
+    'Use "A" <= char <= "Z" or char.isascii() and char.isupper() so non-ASCII uppercase letters do not accidentally satisfy the ASCII uppercase rule.',
+    'Build an issues: list[str] list as you evaluate each rule; if len(issues) == 0, the password is guaranteed to be "strong".',
+  ]}
+>
+  **Problem Description**
+
+  Create a beginner-friendly password strength auditor split into three clear functions:
+  1. `audit_password(password: str) -> dict[str, str | int | list[str]]` evaluates a candidate password against 5 strength criteria plus a whitespace check.
+  2. `format_audit_report(password: str) -> str` formats the audit dictionary into readable text for terminal display.
+  3. `run_password_cli() -> None` runs an interactive `while` loop that prompts the user for passwords and prints each audit report until the user enters `"quit"`.
+
+  **Input Description**
+
+  - `password`: any `str` (including empty string `""` or strings containing spaces).
+  - For `run_password_cli()`: lines entered interactively via `input()`.
+
+  **Output Description**
+
+  `audit_password` returns a dictionary with exact keys:
+  - `"rating"`: `"weak"`, `"moderate"`, or `"strong"`
+  - `"score"`: `int` from `0` to `5` (number of the 5 strength rules passed; if whitespace is present, subtract 1 down to a minimum of `0`)
+  - `"issues"`: `list[str]` describing every failed check
+
+  Strength rules:
+  1. Length `>= 10` characters
+  2. At least one ASCII uppercase letter (`A`–`Z`)
+  3. At least one ASCII lowercase letter (`a`–`z`)
+  4. At least one ASCII digit (`0`–`9`)
+  5. At least one special symbol from `!@#$%^&*()-_=+[]{}|;:,.<>?/`
+  6. Must not contain any whitespace character (`char.isspace()`)
+
+  Rating bands:
+  - `"strong"`: all 5 strength rules pass AND no whitespace
+  - `"moderate"`: 3 or 4 of the 5 strength rules pass AND no whitespace
+  - `"weak"`: fewer than 3 rules pass OR whitespace is present
+
+  **Constraints**
+
+  - Never print inside `audit_password` or `format_audit_report`.
+  - Treat `"quit"` (case-insensitive, with surrounding spaces ignored) as the exit command in `run_password_cli()`.
+  - Handle `EOFError` or empty lines gracefully in the CLI loop.
+
+  **Expected Behavior & Edge Cases**
+
+  - `audit_password(password="")` → `rating = "weak"`, `score = 0`, 5 issues listed.
+  - `audit_password(password="Python312!")` → `rating = "strong"`, `score = 5`, `issues = []` (exact length 10).
+  - `audit_password(password="Python31!")` → length is 9, so `rating = "moderate"`, `score = 4`, 1 issue about minimum length.
+  - `audit_password(password="Python312! ")` → trailing space triggers whitespace issue, `score = 4`, `rating = "weak"`.
+  - `audit_password(password="aaaaaaaaaaaa")` → only length and lowercase pass, so `score = 2`, `rating = "weak"`.
+</ExerciseCard>
+
+---
+
+## Ready to Compare Your Solutions?
+
+Once you have written and verified your own solutions for `EX-B01` through `EX-B05`, review the step-by-step reference implementations, complexity analysis, and trade-offs in [Editorial: Basic Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/basic-solutions/).

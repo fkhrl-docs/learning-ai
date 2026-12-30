@@ -1,0 +1,133 @@
+---
+title: Cetak Biru Proyek Praktik
+description: Pelajari cara membaca spesifikasi perangkat lunak, merancang arsitektur modular, dan membangun dua aplikasi CLI Python secara mandiri di ruang latihan uv milikmu sendiri.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="2–3 minggu (implementasi mandiri)"
+  prerequisites={[
+    'Menyelesaikan Modul 01–07 sebelum memulai Proyek 01',
+    'Menyelesaikan Modul 01–12 sebelum memulai Proyek 02',
+    'Memiliki folder latihan pribadi di luar repositori ini yang sudah dikonfigurasi dengan uv',
+  ]}
+  items={[
+    'Menganalisis spesifikasi perangkat lunak yang terstruktur dan menerjemahkan kebutuhan menjadi keputusan desain.',
+    'Memecah aplikasi baris perintah (CLI) menjadi modul-modul yang kohesif dengan tanggung jawab yang jelas.',
+    'Memilih struktur data bawaan, dataclass, dan format file yang tepat sesuai batasan proyek.',
+    'Memverifikasi perilaku program secara sistematis menggunakan pytest, Ruff, Pyright, dan alur commit Git yang bersih.',
+  ]}
+/>
+
+## Mengapa Halaman Ini Berbentuk Cetak Biru (Bukan Tutorial Salin-Tempel)
+
+Di dunia rekayasa perangkat lunak nyata, tidak ada orang yang memberikan resep baris demi baris kode yang tinggal disalin. Sebagai gantinya, kamu akan menerima **pernyataan masalah**, **kebutuhan fungsional**, **batasan teknis**, dan **kriteria penerimaan**—lalu tugasmu adalah merancang, mengimplementasikan, dan menguji solusi yang bekerja dengan benar.
+
+Setiap halaman proyek di bagian ini sengaja disusun sebagai **spesifikasi cetak biru (*blueprint*)**, bukan implementasi jadi:
+
+- **Analisis Kebutuhan**: Melatih kejelian membaca spesifikasi dan menemukan kasus batas (*edge case*) sebelum mulai menulis kode.
+- **Perencanaan Arsitektur**: Melatih pembagian tanggung jawab antar modul agar tidak menumpuk seluruh logika ke dalam satu skrip panjang.
+- **Dekomposisi Masalah**: Melatih cara memecah aplikasi utuh menjadi tonggak implementasi (*milestone*) kecil yang mudah diuji.
+- **Verifikasi Mandiri**: Melatih validasi kualitas kode terhadap skenario error dan kriteria penerimaan yang terukur.
+
+<Callout variant="mistake" title="Jangan Membangun Proyek di Dalam Repositori Kurikulum" lang="id">
+  Jangan pernah membuat file implementasi Python untuk kedua proyek ini di dalam folder `src/` repositori kurikulum ini. Buatlah **repositori latihan `uv` terpisah** di komputermu sendiri—misalnya `~/python-practice/dataset-profiler` dan `~/python-practice/student-management`—lalu inisialisasi Git di sana.
+</Callout>
+
+## Progresi Kurikulum: Keterkaitan Proyek dengan Modul Fase 01
+
+Kedua proyek disusun secara bertahap: Proyek 01 memperkuat pemrograman Python prosedural inti dan pemrosesan file CSV, sedangkan Proyek 02 memadukan pemodelan berorientasi objek, paket modular, static typing, pengujian otomatis, dan Git.
+
+```mermaid
+flowchart LR
+    M1["Modul 01–07 (Lingkungan, Sintaks, Struktur Data, Fungsi, Error, CSV)"] --> P1["Proyek 01: Dataset Profiler CLI"]
+    P1 --> M2["Modul 08–12 (Modul, Struktur Proyek, Type Safety, pytest, Git)"]
+    M2 --> P2["Proyek 02: Student Management CLI"]
+```
+
+### Pemetaan Keterampilan Modul ke Proyek
+
+| Modul Fase 01 | Proyek 01: Dataset Profiler CLI | Proyek 02: Student Management CLI |
+| --- | --- | --- |
+| **01 — Lingkungan Python & `uv`** | Repo `uv` mandiri, `pyproject.toml`, `uv run` | Proyek `uv` reproducible dengan tool dev (`pytest`, `ruff`, `pyright`) |
+| **02 — Sintaks & Konsep Inti** | Alur kontrol, parsing string, konversi angka, exit code | Routing subcommand CLI, normalisasi input, logika validasi |
+| **03 — Struktur Data** | `list`, `dict`, `set` untuk agregasi kolom & nilai unik | Koleksi record terstruktur, pencarian, dan pemfilteran |
+| **04 — Fungsi** | Fungsi bantu murni untuk inferensi tipe, statistik, dan format output | Fungsi validasi, layanan bisnis, dan presentasi yang composable |
+| **05 — Pemrograman Berorientasi Objek** | Opsional dataclass ringan untuk menampung hasil ringkasan | Model domain `@dataclass` bertipe (`Student`) & custom exception |
+| **06 — Penanganan Error & Debugging** | File tidak ditemukan, path tidak terbaca, CSV rusak, dataset kosong | JSON rusak, ID duplikat, IPK/field tidak valid, data tidak ditemukan |
+| **07 — Pemrosesan File (CSV/JSON)** | Pembacaan CSV aman memakai `pathlib` dan stdlib `csv` | Persistensi JSON aman, validasi skema, baca/tulis UTF-8 |
+| **08 — Modul & Paket** | Pemisahan bersih antara loader, profiler, formatter, dan CLI | Paket berlapis multi-modul (`models`, `validators`, `repository`, `service`, `cli`) |
+| **09 — Struktur Proyek** | Tata letak repositori mandiri yang rapi | Standar `src/` layout dengan entry point paket yang jelas |
+| **10 — Type Safety & Python Modern** | Tanda tangan fungsi bertipe yang diperiksa Pyright | Union type Python 3.12+, dataclass bertipe, pemeriksaan Pyright ketat |
+| **11 — Pengujian dengan `pytest`** | Unit test statistik/inferensi + pengujian CSV dengan `tmp_path` | Suite unit & integration test CRUD lengkap memakai `tmp_path` |
+| **12 — Fundamental Git** | Commit bertahap di setiap milestone | Commit fitur yang terstruktur, `.gitignore`, riwayat repo yang bersih |
+
+<ConceptComparison
+  lang="id"
+  title="Perbandingan Fokus Proyek 01 vs. Proyek 02"
+  leftTitle="Proyek 01 — Dataset Profiler CLI"
+  rightTitle="Proyek 02 — Student Management CLI"
+  rows={[
+    {
+      aspect: 'Modul utama yang diperkuat',
+      left: 'Modul 01–07 (ditambah dasar pengujian & typing)',
+      right: 'Modul 05–12 (alur kerja rekayasa penuh)',
+    },
+    {
+      aspect: 'Format data & pola I/O',
+      left: 'Analisis CSV baca-saja dengan stdlib csv + statistics',
+      right: 'Persistensi state JSON baca/tulis (siklus CRUD penuh)',
+    },
+    {
+      aspect: 'Gaya pemodelan inti',
+      left: 'Koleksi bawaan (list, dict, set) dan fungsi murni',
+      right: 'OOP, dataclass bertipe, custom exception, modul berlapis',
+    },
+    {
+      aspect: 'Batasan runtime ketat',
+      left: 'Hanya standard library Python (tanpa Pandas, NumPy, DB, web)',
+      right: 'Hanya persistensi file JSON (tanpa DB, tanpa web framework)',
+    },
+  ]}
+/>
+
+## Alur Kerja yang Disarankan untuk Kedua Proyek
+
+Ikuti siklus kerja rekayasa berikut saat mengerjakan setiap cetak biru:
+
+1. **Baca seluruh spesifikasi terlebih dahulu** sebelum mengetik satu baris Python pun. Perhatikan secara saksama bagian batasan dan skenario error.
+2. **Buat sketsa batas modul** di kertas atau di file catatan `DESIGN.md` di dalam repo latihanmu.
+3. **Inisialisasi repositori `uv` mandiri** di luar repositori kurikulum ini (`uv init`, `uv add --dev pytest ruff pyright`, `git init`).
+4. **Implementasikan satu milestone pada satu waktu**, lalu buat commit Git setelah setiap milestone berjalan baik.
+5. **Tulis pengujian `pytest` berdampingan dengan tiap milestone**, bukan menunggu sampai akhir.
+6. **Jalankan seluruh pemeriksaan kualitas** (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`) sebelum mencentang kriteria penerimaan.
+
+<Callout variant="tip" title="Mulai dari Kecil dan Pisahkan Logika Bisnis dari Pencetakan CLI" lang="id">
+  Jebakan umum pemula adalah mencampur `print()`, `input()`, baca/tulis file, dan perhitungan dalam satu fungsi raksasa. Simpan logika inti di fungsi murni bertipe yang menerima parameter dan mengembalikan nilai terstruktur—lalu biarkan lapisan CLI tipis menangani argumen dan tampilan terminal. Pengujian akan langsung menjadi jauh lebih mudah.
+</Callout>
+
+## Daftar Spesifikasi Proyek
+
+Pilih spesifikasi yang sesuai dengan tahap belajarmu di Fase 01:
+
+1. **[Proyek 01 — Dataset Profiler CLI](./01-dataset-profiler/)**
+   Bangun alat inspeksi CSV khusus *standard library* yang memprofilkan jumlah baris, kolom, inferensi tipe dasar, nilai kosong, nilai unik, dan statistik numerik sederhana. Ideal dikerjakan setelah **Modul 07** (dan disempurnakan setelah **Modul 11**).
+2. **[Proyek 02 — Student Management CLI](./02-student-management/)**
+   Bangun aplikasi CRUD modular berbasis file JSON menggunakan dataclass, validasi ketat, modul berlapis, static typing, `pytest` dengan `tmp_path`, dan riwayat Git yang rapi. Ideal dikerjakan setelah menuntaskan **Modul 12**.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Daftar Periksa Kesiapan Cetak Biru"
+  items={[
+    'Saya memahami bahwa halaman-halaman ini adalah spesifikasi proyek (cetak biru), bukan tutorial kode siap salin.',
+    'Saya tahu harus membangun kedua proyek di repositori latihan uv terpisah di luar repositori kurikulum ini.',
+    'Saya memahami bagaimana Proyek 01 memperkuat Modul 01–07 dan Proyek 02 memperkuat Modul 05–12.',
+    'Saya sudah menyiapkan uv, pytest, ruff, pyright, dan Git di lingkungan pengembangan lokal saya.',
+  ]}
+/>

@@ -1,0 +1,130 @@
+---
+title: Practical Project Blueprints
+description: Learn how to read software specifications, plan modular architectures, and build two standalone Python CLI applications from scratch in your own uv workspace.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  estimatedTime="2–3 weeks (self-paced implementation)"
+  prerequisites={[
+    'Completion of Modules 01–07 before starting Project 01',
+    'Completion of Modules 01–12 before starting Project 02',
+    'A personal practice folder outside this repository configured with uv',
+  ]}
+  items={[
+    'Analyze a structured software specification and translate requirements into concrete design decisions.',
+    'Decompose a command-line application into cohesive modules with clear responsibilities.',
+    'Select appropriate built-in data structures, dataclasses, and file formats for real-world constraints.',
+    'Verify behavior systematically using pytest, Ruff, Pyright, and clean Git commits.',
+  ]}
+/>
+
+## Why These Are Blueprints (Not Tutorials)
+
+In real engineering work, nobody hands you a step-by-step recipe with every line of code pre-written. Instead, you receive a **problem statement**, **functional requirements**, **constraints**, and **acceptance criteria**—and it is your job to design, implement, and test a working solution.
+
+Each project page in this section is intentionally a **specification blueprint**, not a copy-paste implementation:
+
+- **Requirement Analysis**: Practice reading requirements carefully and identifying edge cases before writing code.
+- **Architecture Planning**: Practice dividing responsibilities across modules instead of dumping everything into a single script.
+- **Problem Decomposition**: Practice breaking a complete application into small, testable milestones.
+- **Independent Verification**: Practice validating your own code against concrete error scenarios and acceptance criteria.
+
+<Callout variant="mistake" title="Do Not Build Projects Inside the Curriculum Repository">
+  Never create Python implementation files for these projects inside this curriculum repository's `src/` folder. Create a **separate standalone `uv` practice repository** on your own machine—for example, `~/python-practice/dataset-profiler` and `~/python-practice/student-management`—and initialize Git there.
+</Callout>
+
+## Curriculum Progression: How the Projects Reinforce Phase 01
+
+The two projects are ordered deliberately so that Project 01 consolidates core procedural Python and file processing, while Project 02 integrates object-oriented modeling, modular package layout, static typing, automated testing, and Git.
+
+```mermaid
+flowchart LR
+    M1["Modules 01–07 (Environment, Syntax, Data Structures, Functions, Errors, CSV)"] --> P1["Project 01: Dataset Profiler CLI"]
+    P1 --> M2["Modules 08–12 (Modules, Project Layout, Type Safety, pytest, Git)"]
+    M2 --> P2["Project 02: Student Management CLI"]
+```
+
+### Module-to-Project Skill Mapping
+
+| Phase 01 Module | Project 01: Dataset Profiler CLI | Project 02: Student Management CLI |
+| --- | --- | --- |
+| **01 — Python Environment & `uv`** | Standalone `uv` repo, `pyproject.toml`, `uv run` | Reproducible `uv` project with dev tooling (`pytest`, `ruff`, `pyright`) |
+| **02 — Syntax & Core Concepts** | Control flow, string parsing, numeric conversions, exit codes | CLI command routing, input normalization, validation logic |
+| **03 — Data Structures** | Lists, dicts, sets for row/column aggregation & unique counts | Collections of structured records, lookup indexing, filtering |
+| **04 — Functions** | Pure helper functions for type inference, stats, and formatting | Composable validation, service, and presentation functions |
+| **05 — Object-Oriented Programming** | Optional lightweight dataclasses for summary results | Typed `@dataclass` domain model (`Student`) and custom exceptions |
+| **06 — Error Handling & Debugging** | Missing files, unreadable paths, malformed CSV, empty datasets | Corrupt JSON, duplicate IDs, invalid GPA/fields, missing records |
+| **07 — File Processing (CSV/JSON)** | Safe CSV reading with `pathlib` and stdlib `csv` | Safe JSON persistence, schema validation, UTF-8 read/write |
+| **08 — Modules & Packages** | Clean split between loader, profiler, formatter, and CLI | Multi-module layered package (`models`, `validators`, `repository`, `service`, `cli`) |
+| **09 — Project Structure** | Clean standalone repository layout | Standard `src/` layout with clear package entry point |
+| **10 — Type Safety & Modern Python** | Typed function signatures verified with Pyright | Full Python 3.12+ union types, typed dataclasses, strict Pyright checks |
+| **11 — Testing with `pytest`** | Unit tests for stats/inference + `tmp_path` CSV tests | Full CRUD unit & integration test suite using `tmp_path` |
+| **12 — Git Fundamentals** | Incremental commits per milestone | Structured feature commits, `.gitignore`, clean repository history |
+
+<ConceptComparison
+  title="Project 01 vs. Project 02 Focus Areas"
+  leftTitle="Project 01 — Dataset Profiler CLI"
+  rightTitle="Project 02 — Student Management CLI"
+  rows={[
+    {
+      aspect: 'Primary modules reinforced',
+      left: 'Modules 01–07 (plus basic testing & typing)',
+      right: 'Modules 05–12 (full engineering workflow)',
+    },
+    {
+      aspect: 'Data format & I/O pattern',
+      left: 'Read-only CSV analysis using stdlib csv + statistics',
+      right: 'Read/write JSON state persistence (full CRUD lifecycle)',
+    },
+    {
+      aspect: 'Core modeling style',
+      left: 'Built-in collections (list, dict, set) and pure functions',
+      right: 'OOP, typed dataclasses, custom exceptions, layered modules',
+    },
+    {
+      aspect: 'Strict runtime constraints',
+      left: 'Python standard library only (no Pandas, no NumPy, no DB, no web)',
+      right: 'JSON file persistence only (no DB, no web framework)',
+    },
+  ]}
+/>
+
+## Recommended Workflow for Both Projects
+
+Follow this repeatable engineering loop for each blueprint:
+
+1. **Read the entire specification first** before typing a single line of Python. Pay special attention to constraints and error scenarios.
+2. **Sketch your module boundaries** on paper or in a `DESIGN.md` note inside your practice repo.
+3. **Initialize a standalone `uv` repository** outside this curriculum repo (`uv init`, `uv add --dev pytest ruff pyright`, `git init`).
+4. **Implement one milestone at a time**, committing to Git after each working milestone.
+5. **Write `pytest` tests alongside each milestone** rather than waiting until the end.
+6. **Verify quality gates** (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`) before ticking off the acceptance criteria.
+
+<Callout variant="tip" title="Start Small and Keep Business Logic Separate from CLI Printing">
+  A common beginner trap is putting `print()`, `input()`, file I/O, and calculations inside one huge function. Keep your core logic in pure, typed functions that accept parameters and return structured values—then let a thin CLI layer handle arguments and terminal formatting. Testing becomes dramatically easier immediately.
+</Callout>
+
+## Project Specifications
+
+Choose the specification that matches your current point in Phase 01:
+
+1. **[Project 01 — Dataset Profiler CLI](./01-dataset-profiler/)**
+   Build a standard-library-only CSV inspection tool that profiles rows, columns, inferred types, missing values, unique counts, and basic numeric statistics. Best tackled right after **Module 07** (and refined after **Module 11**).
+2. **[Project 02 — Student Management CLI](./02-student-management/)**
+   Build a modular, JSON-backed CRUD application using dataclasses, strict validation, layered modules, static typing, `pytest` with `tmp_path`, and clean Git commits. Best tackled after completing **Module 12**.
+
+<CompletionChecklist
+  client:visible
+  title="Blueprint Readiness Checklist"
+  items={[
+    'I understand that these pages are project specifications (blueprints), not step-by-step code tutorials.',
+    'I know to build both projects in standalone uv practice repositories outside this curriculum repository.',
+    'I understand how Project 01 reinforces Modules 01–07 and how Project 02 reinforces Modules 05–12.',
+    'I have uv, pytest, ruff, pyright, and Git ready in my local development environment.',
+  ]}
+/>

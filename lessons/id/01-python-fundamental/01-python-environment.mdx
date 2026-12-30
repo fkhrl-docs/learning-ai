@@ -1,0 +1,396 @@
+---
+title: 01 — Lingkungan Python dan uv
+description: Pahami cara Python mengeksekusi kode, mengapa virtual environment penting, serta cara mengelola proyek Python 3.12+ yang reproducible dengan uv.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="45–60 menit"
+  prerequisites={['Mampu membuka terminal (bash, zsh, atau PowerShell)']}
+  items={[
+    'Menjelaskan apa itu Python dan bagaimana interpreter Python mengeksekusi kode.',
+    'Memeriksa versi Python, menggunakan mode interaktif (REPL), dan menjalankan skrip .py.',
+    'Menjelaskan mengapa virtual environment mencegah bentrok dependensi antar proyek.',
+    'Menginisialisasi proyek Python modern menggunakan uv serta memahami pyproject.toml dan uv.lock.',
+    'Menambahkan dependensi runtime dan development, menjalankan perintah via uv run, serta mereproduksi lingkungan secara andal.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Sebelum menulis program Python yang serius, kamu memerlukan ruang kerja yang bersih dan dapat diprediksi. Pemula sering memasang paket langsung ke Python global milik sistem operasi—akibatnya Proyek A mendadak rusak begitu mereka memasang versi paket baru untuk Proyek B. Menguasai **virtual environment** dan **`uv`** sejak hari pertama mencegah masalah *"di laptop saya jalan kok"* secara permanen.
+
+## 1. Apa Itu Python & Cara Interpreter Mengeksekusi Kode
+
+**Python** adalah bahasa pemrograman tingkat tinggi serbaguna yang terkenal karena sintaksnya yang bersih dan pustaka standar (*standard library*) yang kaya. Berbeda dengan bahasa terkompilasi seperti C atau Go—di mana kamu harus mengompilasi kode menjadi binary mesin secara manual—Python menggunakan **interpreter** (yang paling umum adalah **CPython**).
+
+Saat kamu menjalankan file Python:
+1. Interpreter membaca kode sumber `.py` dan memeriksa tata bahasanya (**sintaks**).
+2. CPython menerjemahkannya secara internal menjadi **bytecode** ringkas (`.pyc` yang disimpan di cache `__pycache__/`).
+3. **Python Virtual Machine (PVM)** mengeksekusi bytecode tersebut langkah demi langkah.
+
+```mermaid
+flowchart LR
+    A["hello.py (Kode Sumber)"] --> B["Parser & Compiler"]
+    B --> C["Bytecode (.pyc)"]
+    C --> D["Python Virtual Machine (PVM)"]
+    D --> E["Output Program"]
+```
+
+## 2. Istilah Penting yang Harus Dibedakan
+
+| Istilah | Arti Sederhana |
+| --- | --- |
+| **Python installation** | File program Python dan standard library yang terpasang di komputermu. |
+| **Python interpreter** | Program eksekutor (`python` / `python3`) yang membaca dan menjalankan kode Python. |
+| **Virtual environment** | Folder terisolasi (`.venv/`) berisi interpreter dan paket khusus untuk satu proyek saja. |
+| **Module** | Satu file `.py` yang berisi definisi fungsi, kelas, atau pernyataan Python. |
+| **Package** | Folder berisi kumpulan modul terkait (sering memiliki `__init__.py`). |
+| **Library** | Istilah umum untuk kumpulan kode siap pakai (satu atau lebih paket/modul) yang kamu impor. |
+| **Dependency** | Paket eksternal yang dibutuhkan proyek agar bisa berjalan atau diuji (mis. `pytest`, `ruff`). |
+| **Project** | Keseluruhan kode sumbermu beserta metadata (`pyproject.toml`) dan lockfile (`uv.lock`). |
+| **Lockfile** | File otomatis yang mengunci versi eksak dan hash kriptografis seluruh dependensi. |
+
+## 3. Memeriksa Versi, Mode Interaktif, dan Menjalankan File
+
+### Memeriksa versi Python
+
+Target versi untuk Fase 01 adalah **Python 3.12 atau lebih baru**:
+
+```bash
+python3 --version
+# Contoh output: Python 3.12.3
+```
+
+### Menjalankan Python secara interaktif (REPL)
+
+Mengetik `python3` tanpa nama file akan membuka **REPL** (*Read–Eval–Print Loop*), cocok untuk eksperimen cepat:
+
+```text
+>>> 2 + 3 * 4
+14
+>>> "python".upper()
+'PYTHON'
+>>> exit()
+```
+
+### Mengeksekusi file skrip Python
+
+Untuk kode yang lebih dari beberapa baris, simpan di file seperti `greeting.py` di folder latihan pribadimu, lalu jalankan:
+
+<CodeExample
+  lang="id"
+  title="greeting.py — Skrip Pertama dengan Anotasi Tipe"
+  badge="Python 3.12+"
+  expectedOutput={`Welcome to Phase 01, Alya!\nPython version ready for practice.`}
+  explanation="Fungsi format_welcome() memakai anotasi tipe eksplisit dan dipanggil menggunakan keyword argument (learner_name='Alya'). Menjalankan file mengeksekusi kode dari atas ke bawah."
+>
+```python
+def format_welcome(learner_name: str) -> str:
+    return f"Welcome to Phase 01, {learner_name}!"
+
+
+message = format_welcome(learner_name="Alya")
+print(message)
+print("Python version ready for practice.")
+```
+</CodeExample>
+
+Jalankan dari terminal:
+
+```bash
+python3 greeting.py
+```
+
+## 4. Mengapa Virtual Environment Sangat Penting
+
+<Callout variant="intuition" title="Analogi Dapur Bersama" lang="id">
+  Bayangkan dua koki berbagi satu rak bumbu. Koki A membutuhkan bubuk cabai sedang; Koki B mengganti toples itu dengan bubuk cabai ekstra pedas. Resep Koki A langsung rusak! **Virtual environment** memberi setiap proyek rak bumbu pribadinya sendiri (`.venv/`) sehingga antar proyek tidak pernah saling mengganggu.
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/uv-environment-isolation.svg"
+  alt="Diagram perbandingan konflik Python Sistem Global versus isolasi folder .venv per proyek menggunakan uv"
+  caption="Setiap proyek memiliki .venv, pyproject.toml, dan uv.lock terpisah yang dikelola rapi oleh uv."
+  lightSurface={true}
+/>
+
+## 5. Package Manager & Pengenalan `uv`
+
+**Package manager** mengunduh pustaka dari PyPI (*Python Package Index*), menghitung versi yang saling cocok, lalu memasangnya ke lingkungan proyekmu.
+
+Dahulu, pengembang Python harus menggabungkan `python -m venv`, `pip`, `pip-tools`, dan `pyenv`. Di ekosistem Python modern, **`uv`** (dibuat oleh Astral) menyatukan manajemen versi Python, virtual environment, resolusi dependensi, dan lockfile dalam satu alat yang sangat cepat dan konsisten.
+
+<ConceptComparison
+  lang="id"
+  title="Perbandingan pip + venv Manual vs. Alur Kerja uv Modern"
+  leftTitle="venv + pip Manual"
+  rightTitle="uv (Standar Fase 01)"
+  rows={[
+    {
+      aspect: 'Pembuatan lingkungan',
+      left: 'Manual: python3 -m venv .venv && source .venv/bin/activate',
+      right: 'Otomatis: uv membuat dan mengelola .venv saat dibutuhkan',
+    },
+    {
+      aspect: 'Daftar dependensi',
+      left: 'requirements.txt datar (sering tidak mengunci dependensi turunan)',
+      right: 'Standar pyproject.toml + uv.lock lintas platform yang presisi',
+    },
+    {
+      aspect: 'Menjalankan perintah',
+      left: 'Harus ingat mengaktifkan .venv yang tepat terlebih dahulu',
+      right: 'uv run <perintah> otomatis memakai .venv milik proyek',
+    },
+    {
+      aspect: 'Kecepatan & reproduksibilitas',
+      left: 'Instalasi lebih lambat; versi mudah bergeser antar komputer',
+      right: 'Sangat cepat dengan verifikasi hash kriptografis di uv.lock',
+    },
+  ]}
+/>
+
+### Memeriksa `uv` dan daftar versi Python
+
+```bash
+# Cek instalasi uv
+uv --version
+
+# Lihat interpreter Python yang tersedia dan terpasang
+uv python list
+```
+
+## 6. Inisialisasi & Pengelolaan Proyek dengan `uv`
+
+<Callout variant="note" title="Jalankan Perintah Latihan di Folder Pribadimu" lang="id">
+  Perintah di bawah ini ditujukan untuk dipraktikkan di folder latihan terpisah (misalnya `~/python-practice/hello-uv`). **Jangan** menginisialisasi proyek Python di dalam folder `src/` repositori kurikulum ini.
+</Callout>
+
+### Langkah 1: Inisialisasi proyek baru
+
+```bash
+mkdir -p ~/python-practice/hello-uv
+cd ~/python-practice/hello-uv
+uv init
+```
+
+`uv init` membuat kerangka proyek minimal berisi `pyproject.toml`, `.python-version`, `README.md`, dan contoh `main.py`.
+
+### Langkah 2: Memahami `pyproject.toml`
+
+`pyproject.toml` adalah **deklarasi yang diedit manusia** berisi nama proyek, versi Python minimum, dan dependensi langsung:
+
+```toml
+[project]
+name = "hello-uv"
+version = "0.1.0"
+description = "Ruang latihan Fase 01"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+```
+
+### Langkah 3: Dependensi Runtime vs. Development
+
+- **Dependensi runtime** dibutuhkan agar aplikasi bisa berjalan (`uv add <paket>`).
+- **Dependensi development** hanya dipakai saat mengembangkan, memeriksa gaya kode, mengecek tipe, atau menguji (`uv add --dev <paket>`).
+
+```bash
+# Tambahkan tool development yang dipakai sepanjang Fase 01
+uv add --dev pytest ruff pyright
+
+# Menghapus dependensi yang tidak lagi dipakai
+uv remove --dev pyright
+# (Tambahkan kembali jika masih memerlukan pemeriksaan tipe)
+uv add --dev pyright
+```
+
+### Langkah 4: Memahami `uv.lock` & Reproduksibilitas
+
+Setiap kali kamu menambah atau mengubah dependensi, `uv` membuat/memperbarui **`uv.lock`**. Berbeda dengan `pyproject.toml` yang menyatakan *kebutuhan umum* (`pytest>=8.3.0`), `uv.lock` mencatat **versi eksak beserta hash SHA-256** setiap paket langsung maupun paket turunannya.
+
+- **Commit `pyproject.toml` dan `uv.lock` ke Git.**
+- **Jangan pernah commit `.venv/` ke Git** (isi `.venv/` bergantung pada sistem operasi dan bisa dibangun ulang kapan saja dengan `uv sync`).
+
+### Langkah 5: Menjalankan perintah secara aman lewat `uv run`
+
+`uv run` otomatis menyelaraskan `.venv` dengan `uv.lock` lalu menjalankan perintahmu di dalam lingkungan terisolasi tersebut—tanpa perlu aktivasi manual:
+
+```bash
+uv run python --version
+uv run python greeting.py
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+uv run pyright
+```
+
+## 7. Masalah & Kesalahan Umum Pemula
+
+<Callout variant="mistake" title="Kesalahan 1: Memasang Paket Secara Global dengan pip" lang="id">
+  Menjalankan `pip install pytest` di luar virtual environment mengotori Python sistem dan bahkan bisa merusak utilitas sistem operasi Linux yang memakai Python sistem. Biasakan memakai `uv add` atau `uv add --dev` di dalam proyek.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Menjalankan python Biasa Alih-alih uv run python" lang="id">
+  Jika kamu memasang `pytest` lewat `uv add --dev pytest` lalu langsung mengetik `pytest` tanpa mengaktifkan `.venv`, terminal bisa menampilkan `command not found` atau memakai versi global yang salah. Selalu awali perintah proyek dengan `uv run`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Mengedit uv.lock Manual atau Meng-commit .venv/" lang="id">
+  `uv.lock` dikelola sepenuhnya oleh `uv`. Ubah `pyproject.toml` (atau gunakan `uv add` / `uv remove`) dan biarkan `uv` memperbarui `uv.lock`. Masukkan `.venv/` ke dalam `.gitignore`.
+</Callout>
+
+## 8. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M01-EX1"
+  title="Buat & Verifikasi Sandbox uv Pribadimu"
+  difficulty="basic"
+  prerequisites={['uv sudah terpasang di komputer']}
+  objectives={[
+    'Menginisialisasi ruang latihan Python 3.12+ terisolasi dengan uv.',
+    'Membedakan dependensi runtime dan dependensi development.',
+  ]}
+  acceptanceCriteria={[
+    'Folder latihan baru dibuat di luar repositori kurikulum ini.',
+    'pyproject.toml mencantumkan requires-python >= 3.12.',
+    'ruff, pyright, dan pytest tercatat pada grup dev dependencies.',
+    'uv run python --version menampilkan Python 3.12 atau lebih baru.',
+  ]}
+  hints={[
+    'Awali dengan mkdir -p ~/python-practice/phase01-sandbox && cd ~/python-practice/phase01-sandbox.',
+    'Jalankan uv init diikuti uv add --dev pytest ruff pyright.',
+  ]}
+>
+  Buat folder latihan di luar repositori ini, inisialisasi dengan `uv init`, tambahkan `pytest`, `ruff`, dan `pyright` sebagai dependensi development, lalu pastikan ketiganya bisa dijalankan lewat `uv run`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M01-EX2"
+  title="Reproduksi Lingkungan dari Nol"
+  difficulty="challenge"
+  prerequisites={['M01-EX1']}
+  objectives={[
+    'Membuktikan bahwa .venv dapat dibuang dan dibuat ulang selama pyproject.toml serta uv.lock tetap ada.',
+  ]}
+  acceptanceCriteria={[
+    'Menghapus .venv lalu menjalankan uv sync memulihkan lingkungan yang persis sama.',
+    'uv run ruff --version langsung berhasil setelah lingkungan dipulihkan.',
+  ]}
+  hints={[
+    'Di dalam folder latihan pribadimu saja, hapus .venv (rm -rf .venv), lalu jalankan uv sync.',
+  ]}
+>
+  Di folder latihan pribadimu, hapus folder `.venv/` seluruhnya sambil tetap mempertahankan `pyproject.toml` dan `uv.lock`. Jalankan `uv sync` dan pastikan `uv run pytest --version` serta `uv run ruff --version` berjalan identik seperti sebelumnya. Catat dengan bahasamu sendiri mengapa `.venv/` tidak boleh di-commit ke Git.
+</ExerciseCard>
+
+## 9. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 01"
+  questions={[
+    {
+      id: 'M01-ID-Q1',
+      prompt: 'Apa fungsi utama file uv.lock dalam proyek Python?',
+      options: [
+        {
+          label: 'Menyimpan bytecode Python agar eksekusi lebih cepat.',
+          explanation: 'Bytecode disimpan di __pycache__/ (.pyc), bukan di uv.lock.',
+        },
+        {
+          label: 'Mengunci versi eksak dan hash seluruh dependensi langsung maupun turunan agar instalasi dapat direproduksi.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Mencegah developer lain mengedit pyproject.toml.',
+          explanation: 'uv.lock tidak mengunci izin edit file, melainkan mengunci versi paket hasil resolusi.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'uv.lock menjamin setiap anggota tim dan server CI memasang pohon dependensi yang persis sama.',
+    },
+    {
+      id: 'M01-ID-Q2',
+      prompt: 'Mengapa pytest, ruff, dan pyright sebaiknya ditambahkan dengan `uv add --dev` alih-alih `uv add`?',
+      options: [
+        {
+          label: 'Karena dependensi dev hanya dibutuhkan saat pengembangan dan pengujian, bukan saat aplikasi dijalankan di produksi.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena uv add tidak bisa memasang alat CLI.',
+          explanation: 'uv add bisa memasangnya, tetapi mencampur tool dev ke dependensi runtime membuat instalasi produksi membengkak.',
+        },
+        {
+          label: 'Karena --dev melewatkan pencatatan di uv.lock.',
+          explanation: 'Dependensi dev tetap dikunci di uv.lock agar semua developer memakai versi tool yang sama.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Memisahkan dependensi development menjaga lingkungan produksi tetap ramping sambil menjaga konsistensi alat kerja tim.',
+    },
+    {
+      id: 'M01-ID-Q3',
+      prompt: 'File mana yang harus di-commit ke Git pada proyek Python berbasis uv?',
+      options: [
+        {
+          label: 'Hanya .venv/ agar rekan tim tidak perlu mengunduh paket.',
+          explanation: '.venv/ berisi path dan binary spesifik OS sehingga tidak boleh di-commit.',
+        },
+        {
+          label: 'pyproject.toml dan uv.lock (sementara .venv/ diabaikan lewat .gitignore).',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Hanya pyproject.toml; hapus uv.lock sebelum commit.',
+          explanation: 'Tanpa uv.lock, rekan tim berisiko mendapat versi dependensi turunan yang berbeda.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Meng-commit pyproject.toml dan uv.lock sambil mengabaikan .venv/ menghasilkan lingkungan yang portabel dan reproducible.',
+    },
+  ]}
+/>
+
+## 10. Ringkasan
+
+- Python menjalankan file `.py` melalui **interpreter CPython** (kode sumber → bytecode → PVM).
+- **Virtual environment (`.venv/`)** mengisolasi dependensi tiap proyek agar tidak saling bentrok.
+- **`uv`** menyatukan manajemen versi Python, `.venv/`, `pyproject.toml`, dan `uv.lock`.
+- Gunakan `uv add --dev` untuk alat pengembangan (`pytest`, `ruff`, `pyright`) dan `uv run` untuk mengeksekusi perintah di dalam lingkungan proyek.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya dapat membedakan interpreter Python, virtual environment, package, module, dan lockfile.',
+    'Saya sudah membuat folder latihan lokal dengan uv init dan memverifikasi Python 3.12+.',
+    'Saya sudah memasang dev dependencies dengan uv add --dev dan menjalankannya lewat uv run.',
+    'Saya memahami mengapa .venv/ diabaikan Git sedangkan pyproject.toml dan uv.lock harus di-commit.',
+  ]}
+/>
+
+## 11. Bacaan Lanjutan & Referensi Resmi
+
+- [Dokumentasi Resmi uv — Astral](https://docs.astral.sh/uv/)
+- [Panduan Proyek uv — Working on Projects](https://docs.astral.sh/uv/guides/projects/)
+- [Tutorial Resmi Python — Using the Python Interpreter](https://docs.python.org/3/tutorial/interpreter.html)
+- [Python Packaging User Guide — Spesifikasi pyproject.toml](https://packaging.python.org/en/latest/specifications/pyproject-toml/)

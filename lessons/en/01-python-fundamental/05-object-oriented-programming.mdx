@@ -1,0 +1,831 @@
+---
+title: 05 — Object-Oriented Programming
+description: Model real-world entities cleanly in Python using classes, objects, encapsulation, inheritance, polymorphism, abstraction, composition, dataclasses, properties, and special methods.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="90–120 minutes"
+  prerequisites={[
+    'Module 01 — Python Environment and uv',
+    'Module 02 — Python Syntax, Types, and Control Flow',
+    'Module 03 — Built-in Data Structures',
+    'Module 04 — Functions and Scope',
+  ]}
+  items={[
+    'Contrast procedural programming with Object-Oriented Programming (OOP) and decide when classes improve code clarity.',
+    'Define classes, instantiate objects, initialize state in __init__, and explain how self binds to each instance.',
+    'Distinguish instance attributes from class attributes, and choose appropriately between instance, class, and static methods.',
+    'Apply encapsulation, inheritance, polymorphism, abstraction, and composition to model domain concepts such as students, products, and bank accounts.',
+    'Use @dataclass with frozen=True, slots=True, and frozenset accurately, understanding shallow immutability and memory trade-offs.',
+    'Control attribute access with @property and customize object behavior with special (dunder) methods such as __repr__, __str__, __eq__, and __len__.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+As programs grow beyond a few dozen lines, passing loosely structured dictionaries and parallel lists between functions becomes fragile. A single typo in a dictionary key (`"balnce"` instead of `"balance"`) silently creates bugs, and business rules—such as preventing a bank balance from dropping below zero—get duplicated everywhere.
+
+**Object-Oriented Programming (OOP)** bundles **data** (what an entity knows) together with the **behavior** (what that entity can do) into cohesive blueprints called **classes**. Even when you use Python libraries in data science or AI later, almost everything you touch—tensors, dataframes, HTTP clients, and file paths—is an object. Understanding how OOP works in Python makes both reading library code and designing your own software dramatically easier.
+
+## 1. Procedural Programming vs. Object-Oriented Programming
+
+In **procedural programming**, you organize code primarily as a sequence of functions operating on separate data structures (such as `dict` or `list`). In **Object-Oriented Programming (OOP)**, you model domain concepts as **objects** that carry their own state and enforce their own rules.
+
+<Callout variant="intuition" title="Blueprint vs. Constructed Houses">
+  A **class** is like an architectural blueprint for a house: it defines what rooms exist (attributes) and what actions are possible, such as locking doors (methods). An **object** (also called an **instance**) is an actual house built from that blueprint. You can build ten houses from one blueprint—painting House A blue does not change House B's color.
+</Callout>
+
+<ConceptComparison
+  title="Procedural Programming vs. Object-Oriented Programming"
+  leftTitle="Procedural Style"
+  rightTitle="Object-Oriented Style (OOP)"
+  rows={[
+    {
+      aspect: 'Primary building block',
+      left: 'Functions and standalone data structures (dicts, lists, tuples)',
+      right: 'Classes and objects that bundle state and behavior together',
+    },
+    {
+      aspect: 'State protection',
+      left: 'Any function can mutate a shared dictionary arbitrarily',
+      right: 'Methods and properties validate changes and protect invariants',
+    },
+    {
+      aspect: 'Best fit',
+      left: 'Short scripts, data pipelines, pure mathematical transformations',
+      right: 'Entities with identity, lifecycle, rules, and interacting components',
+    },
+    {
+      aspect: 'Python support',
+      left: 'Fully supported (Python is multi-paradigm)',
+      right: 'Fully supported—in fact, every value in Python is already an object',
+    },
+  ]}
+/>
+
+### Essential OOP Terminology
+
+| Term | Clear Meaning | Indonesian Context |
+| --- | --- | --- |
+| **Class** | A blueprint defining attributes and methods for a category of objects. | Cetakan / kerangka objek |
+| **Object (Instance)** | A concrete value created from a class, holding its own data. | Objek nyata hasil cetakan kelas |
+| **Attribute** | A variable stored on a class or instance representing data/state. | Data / properti milik objek |
+| **Method** | A function defined inside a class that operates on objects or the class. | Fungsi yang menempel pada kelas |
+| **Constructor (`__init__`)** | Special method automatically invoked when a new instance is created to set initial attributes. | Inisialisasi awal saat objek dibuat |
+| **`self`** | Parameter referring to the specific instance on which a method is called. | Referensi ke objek saat ini |
+
+## 2. Classes, Objects, Constructors (`__init__`), and `self`
+
+Let's start with a clean `Student` class. Notice how:
+1. Class names use **PascalCase** (`Student`, `BankAccount`).
+2. `__init__` initializes the instance's attributes and has an explicit `-> None` return annotation.
+3. Every instance method takes `self` as its first parameter. When you call `student.is_honors()`, Python automatically passes `student` as `self`.
+
+<CodeExample
+  title="student_basic.py — Defining a Class and Creating Objects"
+  badge="Python 3.12+"
+  expectedOutput={`Student: Budi Santoso (S001) | GPA: 3.75 | Honors: True\nStudent: Citra Dewi (S002) | GPA: 3.20 | Honors: False\nSame object? False`}
+  explanation="Student(...) creates two independent instances in memory. When student_a.summary() runs, Python binds self to student_a; when student_b.summary() runs, self binds to student_b."
+>
+```python
+class Student:
+    def __init__(self, student_id: str, name: str, gpa: float) -> None:
+        self.student_id = student_id
+        self.name = name
+        self.gpa = gpa
+
+    def is_honors(self) -> bool:
+        return self.gpa >= 3.5
+
+    def summary(self) -> str:
+        return (
+            f"Student: {self.name} ({self.student_id}) "
+            f"| GPA: {self.gpa:.2f} | Honors: {self.is_honors()}"
+        )
+
+
+student_a = Student(student_id="S001", name="Budi Santoso", gpa=3.75)
+student_b = Student(student_id="S002", name="Citra Dewi", gpa=3.20)
+
+print(student_a.summary())
+print(student_b.summary())
+print(f"Same object? {student_a is student_b}")
+```
+</CodeExample>
+
+### Step-by-Step: What Happens During `Student(student_id="S001", ...)`?
+
+1. Python allocates a brand-new empty `Student` object in memory.
+2. Python calls `Student.__init__(self=<new_object>, student_id="S001", name="Budi Santoso", gpa=3.75)`.
+3. Inside `__init__`, `self.student_id = student_id` attaches `"S001"` to that specific object.
+4. Python returns the initialized object and binds the variable `student_a` to it.
+
+## 3. Instance Attributes vs. Class Attributes
+
+Not all data belongs to a single object:
+- **Instance attributes** are assigned on `self` (typically inside `__init__`). Each object keeps its own separate value.
+- **Class attributes** are defined directly in the class body. Every instance shares the same class attribute (ideal for constants like tax rates or counters).
+
+<CodeExample
+  title="product_attributes.py — Instance vs. Class Attributes"
+  badge="Python 3.12+"
+  expectedOutput={`Notebook total (IDR): 49950.00\nPen total (IDR): 11100.00\nTotal products created: 2`}
+  explanation="tax_rate and total_created are class attributes shared by every Product. Each Product has its own name and base_price instance attributes."
+>
+```python
+class Product:
+    tax_rate: float = 0.11
+    total_created: int = 0
+
+    def __init__(self, name: str, base_price: float) -> None:
+        self.name = name
+        self.base_price = base_price
+        Product.total_created += 1
+
+    def price_with_tax(self) -> float:
+        return self.base_price * (1.0 + Product.tax_rate)
+
+
+notebook = Product(name="Notebook", base_price=45_000.0)
+pen = Product(name="Pen", base_price=10_000.0)
+
+print(f"{notebook.name} total (IDR): {notebook.price_with_tax():.2f}")
+print(f"{pen.name} total (IDR): {pen.price_with_tax():.2f}")
+print(f"Total products created: {Product.total_created}")
+```
+</CodeExample>
+
+<Callout variant="mistake" title="Incorrect Example: Mutable Class Attributes">
+  Never put a mutable container like `enrolled_courses: list[str] = []` directly on the class body if each object needs its own list! All instances would mutate the **same** list.
+
+  ```python
+  # INCORRECT EXAMPLE — Do not do this!
+  class BrokenStudent:
+      courses: list[str] = []  # Shared across EVERY BrokenStudent!
+
+      def __init__(self, name: str) -> None:
+          self.name = name
+
+      def enroll(self, course: str) -> None:
+          self.courses.append(course)
+
+
+  a = BrokenStudent(name="Alya")
+  b = BrokenStudent(name="Rafi")
+  a.enroll(course="Python 101")
+  print(b.courses)  # Unexpectedly prints ['Python 101']!
+  ```
+
+  **Fix:** Initialize per-object mutable lists inside `__init__`: `self.courses: list[str] = []`.
+</Callout>
+
+## 4. Instance Methods, Class Methods, and Static Methods
+
+Python supports three kinds of methods inside a class:
+
+| Method Kind | Decorator | First Parameter | When to Use |
+| --- | --- | --- | --- |
+| **Instance method** | None | `self` (the object) | Needs to read or modify a specific object's state. |
+| **Class method** | `@classmethod` | `cls` (the class itself) | Alternative constructors (e.g., parsing from strings/dicts) or accessing class-level configuration. |
+| **Static method** | `@staticmethod` | None | Pure utility function logically grouped with the class that needs neither `self` nor `cls`. |
+
+<CodeExample
+  title="student_methods.py — Instance, Class, and Static Methods"
+  badge="Python 3.12+"
+  expectedOutput={`Valid ID S009? True\nValid ID 009? False\nParsed student: Nadia Putri (GPA: 3.85)`}
+  explanation="from_record() is a @classmethod factory returning a new Student instance (typed with Self from typing, which refers to the current class). is_valid_student_id() is a @staticmethod utility that checks format without needing an existing Student object."
+>
+```python
+from typing import Self
+
+
+class Student:
+    def __init__(self, student_id: str, name: str, gpa: float) -> None:
+        if not Student.is_valid_student_id(student_id=student_id):
+            raise ValueError(f"Invalid student ID: {student_id}")
+        self.student_id = student_id
+        self.name = name
+        self.gpa = gpa
+
+    def label(self) -> str:
+        return f"{self.name} (GPA: {self.gpa:.2f})"
+
+    @classmethod
+    def from_record(cls, raw_record: str) -> Self:
+        student_id, name, raw_gpa = raw_record.split(",")
+        return cls(
+            student_id=student_id.strip(),
+            name=name.strip(),
+            gpa=float(raw_gpa.strip()),
+        )
+
+    @staticmethod
+    def is_valid_student_id(student_id: str) -> bool:
+        return student_id.startswith("S") and student_id[1:].isdigit()
+
+
+print(f"Valid ID S009? {Student.is_valid_student_id(student_id='S009')}")
+print(f"Valid ID 009? {Student.is_valid_student_id(student_id='009')}")
+
+nadia = Student.from_record(raw_record="S009, Nadia Putri, 3.85")
+print(f"Parsed student: {nadia.label()}")
+```
+</CodeExample>
+
+## 5. Encapsulation and Properties (`@property`)
+
+**Encapsulation** means protecting an object's internal state so external code cannot accidentally put the object into an invalid state (for example, setting a bank account balance to `-999_999`).
+
+In Python:
+- A **single leading underscore** (`_balance`) signals *"internal attribute—do not modify directly from outside the class."*
+- **`@property`** exposes a method as if it were a read-only attribute, and an optional **`@name.setter`** validates assignments cleanly without forcing callers to write awkward Java-style `get_balance()` / `set_balance()` calls.
+
+<CodeExample
+  title="bank_account.py — Encapsulation with @property"
+  badge="Python 3.12+"
+  expectedOutput={`Account owner: Dimas | Balance: 150000.00\nAfter deposit: 200000.00\nAfter withdrawal: 125000.00\nMinimum reserve met? True`}
+  explanation="_balance is encapsulated inside BankAccount. Callers read account.balance cleanly through @property, while deposit() and withdraw() enforce business rules so the balance never becomes negative."
+>
+```python
+class BankAccount:
+    def __init__(self, owner: str, initial_balance: float = 0.0) -> None:
+        if initial_balance < 0.0:
+            raise ValueError("Initial balance cannot be negative.")
+        self._owner = owner
+        self._balance = initial_balance
+
+    @property
+    def owner(self) -> str:
+        return self._owner
+
+    @property
+    def balance(self) -> float:
+        return self._balance
+
+    @property
+    def meets_minimum_reserve(self) -> bool:
+        return self._balance >= 50_000.0
+
+    def deposit(self, amount: float) -> None:
+        if amount <= 0.0:
+            raise ValueError("Deposit amount must be positive.")
+        self._balance += amount
+
+    def withdraw(self, amount: float) -> None:
+        if amount <= 0.0:
+            raise ValueError("Withdrawal amount must be positive.")
+        if amount > self._balance:
+            raise ValueError("Insufficient balance.")
+        self._balance -= amount
+
+
+account = BankAccount(owner="Dimas", initial_balance=150_000.0)
+print(f"Account owner: {account.owner} | Balance: {account.balance:.2f}")
+
+account.deposit(amount=50_000.0)
+print(f"After deposit: {account.balance:.2f}")
+
+account.withdraw(amount=75_000.0)
+print(f"After withdrawal: {account.balance:.2f}")
+print(f"Minimum reserve met? {account.meets_minimum_reserve}")
+```
+</CodeExample>
+
+You can also add a **setter** when controlled mutation makes sense—for example, updating a `Product`'s `base_price` only if the new price is non-negative:
+
+<CodeExample
+  title="property_setter.py — Validated Setter"
+  badge="Python 3.12+"
+  expectedOutput={`Initial price: 120000.00\nUpdated price: 95000.00`}
+  explanation="Assigning item.base_price = 95_000.0 automatically executes the @base_price.setter method, ensuring negative prices are always rejected."
+>
+```python
+class PricedItem:
+    def __init__(self, name: str, base_price: float) -> None:
+        self.name = name
+        self._base_price = 0.0
+        self.base_price = base_price  # Reuses setter validation!
+
+    @property
+    def base_price(self) -> float:
+        return self._base_price
+
+    @base_price.setter
+    def base_price(self, value: float) -> None:
+        if value < 0.0:
+            raise ValueError("Price cannot be negative.")
+        self._base_price = value
+
+
+item = PricedItem(name="USB-C Cable", base_price=120_000.0)
+print(f"Initial price: {item.base_price:.2f}")
+
+item.base_price = 95_000.0
+print(f"Updated price: {item.base_price:.2f}")
+```
+</CodeExample>
+
+## 6. Abstraction, Inheritance, Polymorphism, and Composition
+
+These four design principles help you structure larger programs without duplicating code:
+
+- **Abstraction**: Define a clean, minimal contract (what an object *does*) while hiding internal complexity (how it does it). In Python, `abc.ABC` and `@abstractmethod` enforce that subclasses implement required methods.
+- **Inheritance ("is-a")**: A child class (subclass) extends a parent class (base class), reusing shared logic and overriding or adding specialized behavior via `super()`.
+- **Polymorphism ("many forms")**: Different classes share the same method interface (e.g., `calculate_total()`), so caller code can treat them uniformly without `if/elif` type checks.
+- **Composition ("has-a")**: A class holds instances of other classes as attributes (e.g., an `Order` *has* a list of `CatalogItem` objects). When in doubt, **favor composition over deep inheritance hierarchies**—composition is far easier to change and test.
+
+```mermaid
+classDiagram
+    class CatalogItem {
+        <<abstract>>
+        +str sku
+        +str name
+        +float base_price
+        +calculate_total() float
+    }
+    class PhysicalProduct {
+        +float shipping_fee
+        +calculate_total() float
+    }
+    class DigitalProduct {
+        +float license_discount
+        +calculate_total() float
+    }
+    class ShoppingCart {
+        +str customer_name
+        -list~CatalogItem~ _items
+        +add_item(item) None
+        +checkout_total() float
+    }
+    CatalogItem <|-- PhysicalProduct : Inheritance (is-a)
+    CatalogItem <|-- DigitalProduct : Inheritance (is-a)
+    ShoppingCart *-- CatalogItem : Composition (has-a)
+```
+
+<CodeExample
+  title="oop_pillars.py — Abstraction, Inheritance, Polymorphism, and Composition"
+  badge="Python 3.12+"
+  expectedOutput={`[SKU-01] Mechanical Keyboard -> 875000.00\n[SKU-02] Python E-Book -> 135000.00\nCart total for Sinta (2 items): 1010000.00`}
+  explanation="CatalogItem is an abstract base class (abstraction). PhysicalProduct and DigitalProduct inherit from it (inheritance) and provide their own calculate_total() implementations (polymorphism). ShoppingCart holds CatalogItem objects (composition) and sums their totals without caring which concrete subclass each item is."
+>
+```python
+from abc import ABC, abstractmethod
+
+
+class CatalogItem(ABC):
+    def __init__(self, sku: str, name: str, base_price: float) -> None:
+        self.sku = sku
+        self.name = name
+        self.base_price = base_price
+
+    @abstractmethod
+    def calculate_total(self) -> float:
+        """Return the final payable price for this item."""
+
+
+class PhysicalProduct(CatalogItem):
+    def __init__(
+        self,
+        sku: str,
+        name: str,
+        base_price: float,
+        shipping_fee: float,
+    ) -> None:
+        super().__init__(sku=sku, name=name, base_price=base_price)
+        self.shipping_fee = shipping_fee
+
+    def calculate_total(self) -> float:
+        return self.base_price + self.shipping_fee
+
+
+class DigitalProduct(CatalogItem):
+    def __init__(
+        self,
+        sku: str,
+        name: str,
+        base_price: float,
+        discount_rate: float,
+    ) -> None:
+        super().__init__(sku=sku, name=name, base_price=base_price)
+        self.discount_rate = discount_rate
+
+    def calculate_total(self) -> float:
+        return self.base_price * (1.0 - self.discount_rate)
+
+
+class ShoppingCart:
+    def __init__(self, customer_name: str) -> None:
+        self.customer_name = customer_name
+        self._items: list[CatalogItem] = []
+
+    def add_item(self, item: CatalogItem) -> None:
+        self._items.append(item)
+
+    def checkout_total(self) -> float:
+        return sum(item.calculate_total() for item in self._items)
+
+    def receipt_lines(self) -> list[str]:
+        return [
+            f"[{item.sku}] {item.name} -> {item.calculate_total():.2f}"
+            for item in self._items
+        ]
+
+
+keyboard = PhysicalProduct(
+    sku="SKU-01",
+    name="Mechanical Keyboard",
+    base_price=850_000.0,
+    shipping_fee=25_000.0,
+)
+ebook = DigitalProduct(
+    sku="SKU-02",
+    name="Python E-Book",
+    base_price=150_000.0,
+    discount_rate=0.10,
+)
+
+cart = ShoppingCart(customer_name="Sinta")
+cart.add_item(item=keyboard)
+cart.add_item(item=ebook)
+
+for line in cart.receipt_lines():
+    print(line)
+
+print(
+    f"Cart total for {cart.customer_name} ({len(cart.receipt_lines())} items): "
+    f"{cart.checkout_total():.2f}"
+)
+```
+</CodeExample>
+
+## 7. Dataclasses, `frozen=True`, `slots=True`, and `frozenset`
+
+When a class mainly stores structured data (like a `StudentRecord` or `ProductSpec`), writing `__init__`, `__repr__`, and `__eq__` manually is repetitive boilerplate. Python's standard library provides **`@dataclass`** to generate those methods automatically from type-annotated fields.
+
+### 7.1. Basic `@dataclass`
+
+```python
+from dataclasses import dataclass, field
+
+
+@dataclass
+class StudentRecord:
+    student_id: str
+    name: str
+    gpa: float
+    completed_courses: list[str] = field(default_factory=list)
+```
+
+Notice `field(default_factory=list)`—just like with normal classes, you must never write `completed_courses: list[str] = []` in a dataclass (Python actually raises a `ValueError` to save you from that bug!).
+
+### 7.2. `frozen=True` and the Truth About Shallow Immutability
+
+Adding `frozen=True` to `@dataclass(frozen=True)` tells Python to reject attribute reassignment (`obj.gpa = 4.0` raises `FrozenInstanceError`) and automatically generates `__hash__` so the instance can be stored in a `set` or used as a `dict` key (provided all its fields are also hashable).
+
+<Callout variant="note" title="Critical Distinction: frozen=True Is Shallow Immutability, NOT Deep Immutability">
+  `frozen=True` only prevents **rebinding fields** on the dataclass instance itself. If one of those fields holds a **mutable object** such as a `list` or `dict`, Python does **not** freeze the contents inside that list! The reference stays locked, yet the list's elements can still be mutated in place.
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/python-memory-references.svg"
+  alt="Diagram showing Python variables holding references to mutable versus immutable objects in memory"
+  caption="In Python, attributes store references to objects. frozen=True locks the reference slot on the dataclass, but a referenced mutable list can still be modified in place unless you use immutable collections like tuple or frozenset."
+  lightSurface={true}
+/>
+
+Look closely at the contrast below—first an incorrect assumption about `frozen=True`, then the truly immutable design using `tuple` and **`frozenset`**:
+
+<CodeExample
+  title="frozen_shallow_vs_immutable.py — Shallow Immutability vs. tuple & frozenset"
+  badge="Python 3.12+"
+  expectedOutput={`Shallow frozen tags after .append(): ['audio', 'sale']\nImmutable product: P-100 | Price: 250000.00 | Tags: ['audio', 'wireless']\nReassignment blocked: FrozenInstanceError\nHashable for set membership? True`}
+  explanation="In ShallowFrozenProduct, frozen=True stops you from assigning bad.tags = ['new'], yet bad.tags.append('sale') still succeeds because the underlying list is mutable. Switching to frozenset[str] makes the tags truly immutable and makes ProductSnapshot hashable."
+>
+```python
+from dataclasses import FrozenInstanceError, dataclass
+
+
+# INCORRECT ASSUMPTION: frozen=True with a mutable list field
+@dataclass(frozen=True)
+class ShallowFrozenProduct:
+    sku: str
+    tags: list[str]
+
+
+bad_product = ShallowFrozenProduct(sku="P-099", tags=["audio"])
+bad_product.tags.append("sale")  # Succeeds! The list itself is still mutable.
+print(f"Shallow frozen tags after .append(): {bad_product.tags}")
+
+
+# BETTER: frozen=True paired with immutable types (str, float, tuple, frozenset)
+@dataclass(frozen=True, slots=True)
+class ProductSnapshot:
+    sku: str
+    price: float
+    tags: frozenset[str]
+
+
+good_product = ProductSnapshot(
+    sku="P-100",
+    price=250_000.0,
+    tags=frozenset(["wireless", "audio"]),
+)
+print(
+    f"Immutable product: {good_product.sku} | "
+    f"Price: {good_product.price:.2f} | Tags: {sorted(good_product.tags)}"
+)
+
+try:
+    good_product.price = 199_000.0  # type: ignore[misc]
+except FrozenInstanceError as exc:
+    print(f"Reassignment blocked: {type(exc).__name__}")
+
+catalog_cache: set[ProductSnapshot] = {good_product}
+print(f"Hashable for set membership? {good_product in catalog_cache}")
+```
+</CodeExample>
+
+### 7.3. Understanding `frozenset` and `slots=True` Trade-Offs
+
+- **`frozenset`**: An immutable version of `set`. It supports set membership (`"audio" in tags`), union (`|`), intersection (`&`), and difference (`-`), but has no `.add()` or `.remove()`. Because it cannot change, it is **hashable**—making it ideal for tags or permissions inside `frozen=True` dataclasses or as dictionary keys.
+- **`slots=True`** (available on `@dataclass(slots=True)` in Python 3.10+): Normally, every Python object stores its attributes in a flexible per-instance dictionary (`__dict__`). With `slots=True`, Python reserves fixed memory slots for only the declared fields:
+  - **Pros**: Lower memory footprint when creating thousands or millions of objects, slightly faster attribute access, and instant `AttributeError` if you accidentally mistype a new attribute name (e.g., `product.prcie = 10`).
+  - **Trade-offs**: You cannot dynamically attach arbitrary new attributes at runtime, and combining `slots=True` with complex multiple inheritance requires extra care.
+
+<ConceptComparison
+  title="Mutable vs. Immutable & Slotted Dataclass Options"
+  leftTitle="Default @dataclass"
+  rightTitle="@dataclass(frozen=True, slots=True)"
+  rows={[
+    {
+      aspect: 'Attribute reassignment',
+      left: 'Allowed freely after creation',
+      right: 'Blocked with FrozenInstanceError (shallow immutability)',
+    },
+    {
+      aspect: 'Hashability (usable in sets/dict keys)',
+      left: 'Not hashable by default',
+      right: 'Hashable when all field types are immutable (str, int, tuple, frozenset)',
+    },
+    {
+      aspect: 'Per-instance __dict__',
+      left: 'Present (uses more memory, allows dynamic attributes)',
+      right: 'Removed by slots=True (lower memory, rejects typos/dynamic attributes)',
+    },
+    {
+      aspect: 'Best use case',
+      left: 'Entities whose state legitimately evolves (e.g., active shopping cart)',
+      right: 'Value objects, configs, snapshots, and large collections of records',
+    },
+  ]}
+/>
+
+## 8. Special (Dunder) Methods & Object Representation
+
+Python lets your custom classes integrate seamlessly with built-in syntax (`print()`, `repr()`, `==`, `len()`) through **special methods**—often called **dunder methods** (short for *double underscore*):
+
+| Special Method | Triggered By | Purpose |
+| --- | --- | --- |
+| `__repr__(self) -> str` | `repr(obj)`, debugger, REPL, list printing | Unambiguous, developer-focused representation (ideally looks like valid constructor syntax). |
+| `__str__(self) -> str` | `str(obj)`, `print(obj)` | Friendly, human-readable text for end users. Falls back to `__repr__` if omitted. |
+| `__eq__(self, other: object) -> bool` | `obj_a == obj_b` | Value-based equality instead of default memory-address identity. |
+| `__len__(self) -> int` | `len(obj)` | Returns the logical size/count of a container object. |
+
+<CodeExample
+  title="roster_dunder.py — __repr__, __str__, __eq__, and __len__"
+  badge="Python 3.12+"
+  expectedOutput={`str(): Course Python 101 (2 students)\nrepr(): CourseRoster(code='PY101', title='Python 101', count=2)\nLength: 2\nEqual rosters? True`}
+  explanation="__str__ produces readable output for print(), while __repr__ gives developers exact state details. __len__ makes len(roster) work naturally, and __eq__ compares rosters by code and student list rather than memory address."
+>
+```python
+class CourseRoster:
+    def __init__(self, code: str, title: str, student_ids: list[str]) -> None:
+        self.code = code
+        self.title = title
+        self.student_ids = list(student_ids)
+
+    def __repr__(self) -> str:
+        return (
+            f"CourseRoster(code={self.code!r}, title={self.title!r}, "
+            f"count={len(self.student_ids)})"
+        )
+
+    def __str__(self) -> str:
+        return f"Course {self.title} ({len(self.student_ids)} students)"
+
+    def __len__(self) -> int:
+        return len(self.student_ids)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CourseRoster):
+            return NotImplemented
+        return (
+            self.code == other.code
+            and self.student_ids == other.student_ids
+        )
+
+
+roster_a = CourseRoster(
+    code="PY101",
+    title="Python 101",
+    student_ids=["S001", "S002"],
+)
+roster_b = CourseRoster(
+    code="PY101",
+    title="Python 101",
+    student_ids=["S001", "S002"],
+)
+
+print(f"str(): {roster_a}")
+print(f"repr(): {roster_a!r}")
+print(f"Length: {len(roster_a)}")
+print(f"Equal rosters? {roster_a == roster_b}")
+```
+</CodeExample>
+
+## 9. Common Mistakes in OOP
+
+<Callout variant="mistake" title="Mistake 1: Forgetting self in Method Definitions">
+  Writing `def deposit(amount: float) -> None:` inside a class causes `TypeError: BankAccount.deposit() takes 1 positional argument but 2 were given` when called on an instance, because Python automatically supplies the instance as the first argument. Always declare `self` on instance methods (or use `@staticmethod` if the method genuinely needs no instance).
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Treating frozen=True as Deep Immutability">
+  Putting a `list` or `dict` inside a `@dataclass(frozen=True)` still permits `.append()` or key mutation in place. If you need true immutability and hashability, store `tuple` instead of `list` and `frozenset` instead of `set`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Overusing Inheritance Where Composition Fits Better">
+  Avoid making `ShoppingCart` inherit from `Product` or `Student` inherit from `Course`. Ask the **"is-a" test**: a `DigitalProduct` *is a* `CatalogItem` (inheritance), whereas a `ShoppingCart` *has* `CatalogItem`s (composition).
+</Callout>
+
+## 10. Practical Exercises
+
+<ExerciseCard
+  id="M05-EX1"
+  title="Build an Encapsulated BankAccount with Transaction History"
+  difficulty="basic"
+  prerequisites={['Classes, __init__, @property, and dunder methods']}
+  objectives={[
+    'Enforce non-negative balance invariants through methods and properties.',
+    'Implement readable __str__ and unambiguous __repr__ representations.',
+  ]}
+  acceptanceCriteria={[
+    'BankAccount stores _balance and _history privately and exposes read-only balance and transaction_count properties.',
+    'deposit(amount=...) and withdraw(amount=...) reject non-positive amounts and overdrafts with ValueError.',
+    'len(account) returns the number of recorded transactions.',
+    'All user-defined methods have complete type annotations and are called with explicit keyword arguments.',
+  ]}
+  hints={[
+    'Store transaction descriptions or amounts in self._history: list[str] = [] inside __init__.',
+    'Implement __len__(self) -> int returning len(self._history).',
+  ]}
+>
+  In your personal practice project, create a `BankAccount` class that tracks `_owner`, `_balance`, and `_history`. Add `deposit`, `withdraw`, read-only `@property` accessors for `balance` and `owner`, plus `__repr__`, `__str__`, and `__len__`. Verify that invalid deposits or overdrafts raise `ValueError`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M05-EX2"
+  title="Design an Immutable Order System with Composition & Dataclasses"
+  difficulty="challenge"
+  prerequisites={['M05-EX1', 'ABC, @dataclass(frozen=True, slots=True), frozenset']}
+  objectives={[
+    'Combine frozen slotted dataclasses, frozenset, abstraction, and composition cleanly.',
+    'Prove why immutable value objects prevent accidental side effects across shared orders.',
+  ]}
+  acceptanceCriteria={[
+    'ProductSpec is a @dataclass(frozen=True, slots=True) with sku: str, name: str, unit_price: float, and tags: frozenset[str].',
+    'DiscountPolicy is an abstract base class with an abstract apply(subtotal: float) -> float method, with at least two subclasses (NoDiscount and PercentageDiscount).',
+    'Order uses composition to hold a list of OrderLine objects and a DiscountPolicy, computing final_total() polymorphically.',
+    'Demonstrate that ProductSpec is hashable and cannot be mutated after creation.',
+  ]}
+  hints={[
+    'Create an OrderLine frozen dataclass containing product: ProductSpec and quantity: int.',
+    'Inject discount_policy: DiscountPolicy into Order.__init__ via keyword argument.',
+  ]}
+>
+  Build a mini store billing module combining `ProductSpec` (`@dataclass(frozen=True, slots=True)` with `frozenset[str]` tags), an abstract `DiscountPolicy` hierarchy, and an `Order` class using composition. Write a short script testing two different discount policies on the same products and confirm `ProductSpec` objects can be placed in a `set`.
+</ExerciseCard>
+
+## 11. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 05 Knowledge Check"
+  questions={[
+    {
+      id: 'M05-Q1',
+      prompt: 'You define @dataclass(frozen=True) class Student with a field courses: list[str]. What happens if you call student.courses.append("Math")?',
+      options: [
+        {
+          label: 'Python raises FrozenInstanceError because frozen=True deeply freezes every nested field.',
+          explanation: 'Incorrect—frozen=True only blocks reassigning attributes on Student itself; it does not freeze mutable objects referenced by those attributes.',
+        },
+        {
+          label: 'The append succeeds because frozen=True provides shallow immutability and does not freeze the underlying list.',
+          explanation: 'Correct! To prevent mutation, use an immutable collection such as tuple[str, ...] or frozenset[str].',
+        },
+        {
+          label: 'Python automatically converts the list into a tuple at runtime.',
+          explanation: 'Dataclasses do not automatically convert field types at runtime.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'frozen=True prevents attribute reassignment on the instance (shallow immutability). Pair it with tuple or frozenset for truly immutable collections.',
+    },
+    {
+      id: 'M05-Q2',
+      prompt: 'Why should you use @dataclass(slots=True) when storing 500,000 coordinate or product records in memory?',
+      options: [
+        {
+          label: 'It eliminates the per-instance __dict__, reducing memory overhead and preventing accidental dynamic attribute creation.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It automatically makes every field read-only like frozen=True.',
+          explanation: 'slots=True controls memory layout and allowed attribute names, not mutability. You still need frozen=True for read-only fields.',
+        },
+        {
+          label: 'It encrypts internal attributes so external code cannot read them.',
+          explanation: 'slots=True is a memory and attribute-layout optimization, not a security or encryption feature.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'slots=True replaces the per-instance dictionary with fixed slots, saving significant memory at scale and catching attribute typos early.',
+    },
+    {
+      id: 'M05-Q3',
+      prompt: 'When should you prefer composition over inheritance?',
+      options: [
+        {
+          label: 'Whenever two classes share at least one attribute name.',
+          explanation: 'Sharing an attribute name does not justify inheritance or composition by itself.',
+        },
+        {
+          label: 'When one object "has-a" relationship with another (such as an Order containing Products) rather than a strict "is-a" specialization.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Never—inheritance is always better in OOP.',
+          explanation: 'Deep inheritance trees become rigid quickly; composition is usually more flexible and modular.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Use inheritance for genuine "is-a" specializations and composition when combining collaborating objects ("has-a").',
+    },
+    {
+      id: 'M05-Q4',
+      prompt: 'What is the primary difference between __repr__ and __str__ in Python?',
+      options: [
+        {
+          label: '__repr__ is intended for unambiguous developer/debugging output, whereas __str__ is intended for readable user-facing display.',
+          explanation: 'Correct!',
+        },
+        {
+          label: '__str__ is only used inside dataclasses, while __repr__ is only used in plain classes.',
+          explanation: 'Both special methods work on any Python class.',
+        },
+        {
+          label: '__repr__ must return an integer, while __str__ returns text.',
+          explanation: 'Both __repr__ and __str__ must return a str.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Always implement a clear __repr__ for debugging and logs; add __str__ when end users need a friendlier presentation.',
+    },
+  ]}
+/>
+
+## 12. Summary
+
+- **OOP** organizes related data (**attributes**) and behavior (**methods**) into **classes** that instantiate **objects**.
+- Use `__init__(self, ...) -> None` to set per-instance state, class attributes for shared constants (never shared mutable lists), `@classmethod` for alternative constructors, and `@staticmethod` for stateless helpers.
+- Protect invariants with **encapsulation** (`_attribute`) and **`@property`**.
+- Combine **abstraction** (`ABC`), **inheritance**, **polymorphism**, and **composition** cleanly—favoring composition for *"has-a"* relationships.
+- Use **`@dataclass`** for structured data models, **`frozen=True`** for shallow immutability (paired with `tuple` or **`frozenset`** for true immutability), and **`slots=True`** for lower memory usage.
+- Implement **`__repr__`**, **`__str__`**, **`__eq__`**, and **`__len__`** so your objects behave idiomatically in Python.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can write a typed Python class with __init__, instance/class/static methods, and @property validation.',
+    'I understand why mutable class attributes cause shared-state bugs.',
+    'I can explain encapsulation, inheritance, polymorphism, abstraction, and composition with concrete examples.',
+    'I accurately understand what @dataclass(frozen=True, slots=True) does—including why frozen=True is shallow immutability and when to use frozenset.',
+    'I implemented __repr__, __str__, __eq__, and __len__ and completed the practical exercises.',
+  ]}
+/>
+
+## 13. Further Reading & Official References
+
+- [Official Python Tutorial — Classes](https://docs.python.org/3/tutorial/classes.html)
+- [Python Standard Library — dataclasses](https://docs.python.org/3/library/dataclasses.html)
+- [Python Standard Library — abc (Abstract Base Classes)](https://docs.python.org/3/library/abc.html)
+- [Python Data Model — Special Method Names](https://docs.python.org/3/reference/datamodel.html#special-method-names)

@@ -1,0 +1,399 @@
+---
+title: Challenge Python Exercises
+description: Four integrative Phase 01 problem-solving challenges combining data structures, functions, OOP, error handling, file processing, type safety, and testable design.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  estimatedTime="4–6 hours total (60–90 minutes per challenge)"
+  prerequisites={[
+    'Completed Modules 01 through 11 (Environment & uv through Testing with pytest)',
+    'Comfortable with Basic and Intermediate Phase 01 exercises',
+    'A personal uv practice workspace with ruff, pyright, and pytest configured',
+  ]}
+  items={[
+    'Combine multiple Phase 01 concepts—nested data structures, typed functions, dataclasses, custom exceptions, pathlib I/O, and pytest-friendly boundaries—into cohesive programs.',
+    'Design defensive parsing, validation, and rollback strategies that handle malformed input and edge cases cleanly.',
+    'Select appropriate Python standard-library structures (dict, set, deque, Counter, Protocol, dataclass) based on algorithmic and maintainability trade-offs.',
+    'Write clean Python 3.12+ code with explicit type annotations and explicit keyword arguments that passes Ruff, Pyright, and pytest.',
+  ]}
+/>
+
+## How to Approach Challenge Exercises
+
+Challenge exercises do **not** introduce hidden advanced frameworks, concurrency, or third-party libraries. Every problem below can be solved cleanly using **only** the Python 3.12+ standard library and concepts taught in Modules 01 through 11. The challenge comes from **combining multiple skills thoughtfully** and handling realistic edge cases without fragile code.
+
+<Callout variant="note" title="No Solutions on This Page">
+  Solve each challenge in your own local `uv` practice directory (never inside this repository's `src/` folder). Write `pytest` unit tests for every acceptance criterion and edge case. Only after your tests pass—or after you have genuinely exhausted the collapsible hints—compare your design against the [Challenge Exercise Solutions](/learning-ai/01-python-fundamental/editorial/exercises/challenge-solutions/).
+</Callout>
+
+<Callout variant="tip" title="Phase 01 Code Quality Checklist">
+  Before considering any challenge complete, verify that your implementation:
+  1. Uses explicit parameter and return type annotations on every user-defined function and method.
+  2. Uses explicit keyword arguments when calling your own functions, methods, and classes.
+  3. Separates pure core logic from filesystem I/O wherever practical so unit tests stay fast and isolated.
+  4. Passes `uv run ruff check .`, `uv run pyright`, and `uv run pytest` cleanly.
+</Callout>
+
+---
+
+## EX-C01 — Resilient Expense Ledger CSV-to-JSON Aggregator
+
+<ExerciseCard
+  id="EX-C01"
+  title="Resilient Expense Ledger CSV-to-JSON Aggregator"
+  difficulty="challenge"
+  prerequisites={[
+    'Module 03 — Data Structures',
+    'Module 05 — Object-Oriented Programming (dataclasses)',
+    'Module 06 — Error Handling and Debugging',
+    'Module 07 — File Processing (pathlib, CSV, JSON)',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Validate and normalize tabular CSV records defensively without silently dropping or crashing on bad rows.',
+    'Model structured domain summaries using frozen dataclasses and nested dictionaries.',
+    'Distinguish fatal file/header errors (which raise custom exceptions) from recoverable row-level validation errors (which are collected into a structured report).',
+    'Produce deterministic, well-typed JSON output using pathlib.',
+  ]}
+  acceptanceCriteria={[
+    'Missing input files raise a custom LedgerFileError; missing required CSV columns raise a custom LedgerHeaderError.',
+    'Valid rows are normalized (category trimmed and lowercased, currency trimmed and uppercased) and aggregated per currency and per category with count, total, min_amount, max_amount, and average.',
+    'Malformed rows (blank category, non-numeric or <= 0 amount, non-finite float such as nan/inf, or currency code not consisting of 3 ASCII letters) are skipped and recorded with their 1-based CSV line number and a clear reason.',
+    'An empty CSV containing only the valid header produces a valid report with valid_rows=0, invalid_rows=0, and empty summaries.',
+    'JSON output is deterministically sorted by currency code and category name, with parent directories created automatically if needed.',
+    'All user-defined functions and methods have explicit type annotations and are called with explicit keyword arguments.',
+  ]}
+  hints={[
+    'Define a small custom exception hierarchy (LedgerError -> LedgerFileError, LedgerHeaderError) for fatal errors, and a frozen dataclass RowError(line_number, reason) for row-level validation issues.',
+    'Use enumerate(reader, start=2) when iterating csv.DictReader so line_number matches the actual 1-based line number in the CSV file (since line 1 is the header).',
+    'Check math.isfinite(amount) in addition to amount > 0 so strings like "nan" or "inf" cannot slip past float() conversion.',
+    'Keep row validation and aggregation in pure functions that take an iterable of rows, then wrap them in a thin pathlib file-reading/writing entry point for easy pytest coverage.',
+  ]}
+>
+  ### Problem Description
+
+  A small team tracks project expenses in UTF-8 CSV files exported from multiple spreadsheets. Because people edit these spreadsheets manually, files frequently contain inconsistent casing (`" Food "` vs. `"food"`), mixed currencies (`"usd"` vs. `"USD"`), and occasional malformed rows (missing amounts, negative values, or typos).
+
+  Build a typed expense aggregation module that reads a CSV ledger from a `pathlib.Path`, aggregates all valid expenses by currency and category, collects detailed diagnostics for every invalid row without aborting the entire batch, and writes a clean summary report to a JSON file.
+
+  ### Input Description
+
+  - `input_path: Path` — Path to a UTF-8 CSV file whose header must include at least these four columns: `date`, `category`, `amount`, and `currency` (an optional `note` column may also appear).
+  - `output_path: Path` — Path where the resulting JSON report should be written.
+
+  Example CSV input:
+
+  ```text
+  date,category,amount,currency,note
+  2026-03-01, Food ,12.50,usd,Team lunch
+  2026-03-02,food,7.50,USD,Coffee
+  2026-03-02,transport,45000,idr,Airport taxi
+  2026-03-03,,15.00,USD,Missing category
+  2026-03-04,lodging,-20.00,USD,Negative amount
+  2026-03-05,tools,nan,USD,Not a finite number
+  ```
+
+  ### Output Description
+
+  1. A `LedgerReport` dataclass returned by the processing function containing:
+     - `valid_rows: int`
+     - `invalid_rows: int`
+     - `summaries: dict[str, dict[str, CategorySummary]]` (outer key: uppercase currency code; inner key: lowercase category name; value: `CategorySummary` with `count`, `total`, `min_amount`, `max_amount`, `average`)
+     - `errors: tuple[RowError, ...]` (each with `line_number: int` and `reason: str`)
+  2. A UTF-8 JSON file written to `output_path` representing the same structure, with currency keys and category keys sorted alphabetically and monetary values rounded to 2 decimal places.
+
+  ### Constraints
+
+  - Use only the Python 3.12+ standard library (`csv`, `json`, `math`, `pathlib`, `dataclasses`, `collections`).
+  - Do **not** crash on malformed data rows; record them in `errors` and continue processing remaining rows.
+  - A valid `currency` code must be exactly 3 ASCII alphabetic characters after trimming whitespace (e.g., `"USD"`, `"IDR"`, `"EUR"`).
+  - A valid `amount` must parse as a finite `float` strictly greater than `0`.
+  - A valid `category` and `date` must be non-empty after stripping whitespace.
+  - Do **not** rely on hardcoded OS-specific paths.
+
+  ### Expected Behavior & Edge Cases
+
+  - **Missing input file**: Raise `LedgerFileError` (do not return an empty report).
+  - **Missing required header columns** (e.g., `amount` missing, or completely empty 0-byte file with no header): Raise `LedgerHeaderError`.
+  - **Header-only CSV (0 data rows)**: Return `LedgerReport(valid_rows=0, invalid_rows=0, summaries={}, errors=())` and write valid JSON.
+  - **Casing & whitespace variations**: `" Food "` and `"food"` under `"usd"` and `"USD"` must merge into `summaries["USD"]["food"]` with `count=2`, `total=20.0`, `min_amount=7.5`, `max_amount=12.5`, `average=10.0`.
+  - **Malformed float literals**: `"abc"`, `""`, `"nan"`, `"inf"`, `"-inf"`, `"0"`, and `"-5"` must all be rejected as row errors with their exact 1-based line numbers.
+  - **Non-existent output parent directory**: Automatically create parent directories via `output_path.parent.mkdir(parents=True, exist_ok=True)` before writing JSON.
+</ExerciseCard>
+
+---
+
+## EX-C02 — Course Prerequisite Planner & Cycle Detector
+
+<ExerciseCard
+  id="EX-C02"
+  title="Course Prerequisite Planner & Cycle Detector"
+  difficulty="challenge"
+  prerequisites={[
+    'Module 03 — Data Structures (dict, set, deque, Big-O)',
+    'Module 04 — Functions',
+    'Module 05 — Object-Oriented Programming (frozen dataclasses)',
+    'Module 06 — Error Handling and Debugging',
+    'Module 10 — Type Safety and Modern Python',
+  ]}
+  objectives={[
+    'Represent dependency relationships cleanly with adjacency mappings and in-degree counts.',
+    'Detect missing prerequisites, duplicate definitions, credit-cap violations, and circular dependencies with specific custom exceptions.',
+    'Use collections.deque and deterministic sorting to construct a valid term-by-term study schedule.',
+    'Support targeted dependency resolution (scheduling only a requested subset of courses and their transitive prerequisites).',
+  ]}
+  acceptanceCriteria={[
+    'Duplicate course codes raise DuplicateCourseError; references to undefined prerequisites raise UnknownCourseError.',
+    'Invalid credit values (credits <= 0, max_credits_per_term <= 0, or any required course with credits > max_credits_per_term) raise InvalidCreditLimitError.',
+    'Any prerequisite cycle (including a self-loop such as A -> A or a multi-node cycle A -> B -> C -> A) raises PrerequisiteCycleError listing the blocked course codes.',
+    'Every prerequisite appears in a strictly earlier term than every course that depends on it.',
+    'No term exceeds max_credits_per_term, and ties among available courses are broken deterministically in alphabetical order by course code.',
+    'When target_codes is provided, only those courses and their transitive prerequisites are included in the plan.',
+  ]}
+  hints={[
+    'First validate catalog integrity (unique codes, valid credit counts, all referenced prerequisites exist in the catalog).',
+    'When target_codes is given, collect the required subset by walking backward from target_codes using a collections.deque and a visited set.',
+    'Track each required course in-degree (how many uncompleted prerequisites it still needs) and a dependents map (prerequisite -> courses unlocked by it).',
+    'Schedule one term at a time: sort currently ready courses (in-degree == 0) by code, greedily select those that fit into remaining term credits, and only decrement dependents in-degrees after the term finishes so a course and its prerequisite never land in the same term.',
+    'If the ready pool becomes empty while unscheduled courses still remain, the remaining courses contain a cycle—raise PrerequisiteCycleError.',
+  ]}
+>
+  ### Problem Description
+
+  A university advising tool needs to turn a catalog of courses and prerequisite rules into a valid, term-by-term study plan. Each course carries a credit weight, and students cannot exceed a maximum credit load per term. Even more importantly, a student must finish every prerequisite in an **earlier** term before enrolling in a dependent course.
+
+  Build a typed course-planning function `build_study_plan(courses, max_credits_per_term, target_codes=None)` that validates the catalog, resolves required prerequisites, detects impossible circular dependencies, and returns a deterministic `StudyPlan`.
+
+  ### Input Description
+
+  - `courses: list[Course]` — A list of frozen `Course(code: str, credits: int, prerequisites: tuple[str, ...])` objects.
+  - `max_credits_per_term: int` — Maximum total credits allowed in any single term.
+  - `target_codes: list[str] | None = None` — Optional list of desired target course codes. If `None`, schedule the entire catalog.
+
+  Example catalog:
+
+  ```text
+  CS101 (3 credits) -> prerequisites: ()
+  MATH101 (4 credits) -> prerequisites: ()
+  CS102 (4 credits) -> prerequisites: ("CS101",)
+  CS201 (4 credits) -> prerequisites: ("CS102", "MATH101")
+  ART101 (2 credits) -> prerequisites: ()
+  ```
+
+  With `max_credits_per_term = 6` and `target_codes = ["CS201"]`:
+  - Required courses are `CS101`, `MATH101`, `CS102`, and `CS201` (`ART101` is excluded).
+  - Term 1 ready pool: `["CS101", "MATH101"]` (`3 + 4 = 7 > 6`, so alphabetically `"CS101"` is taken first; `"MATH101"` waits).
+  - Term 2 ready pool: `["CS102", "MATH101"]` (`4 + 4 = 8 > 6`, so `"CS102"` is taken first).
+  - Term 3 ready pool: `["MATH101"]` (`4 <= 6`, taken).
+  - Term 4 ready pool: `["CS201"]` (`4 <= 6`, taken).
+
+  ### Output Description
+
+  A frozen `StudyPlan` dataclass containing:
+  - `terms: tuple[TermPlan, ...]` — Ordered sequence of terms, where each `TermPlan` holds `term_number: int` (1-based), `course_codes: tuple[str, ...]`, and `total_credits: int`.
+  - `total_courses: int` — Total number of scheduled courses.
+  - `total_credits: int` — Sum of credits across all scheduled courses.
+
+  ### Constraints
+
+  - Use only the Python 3.12+ standard library (`collections`, `dataclasses`).
+  - Course codes must be non-empty strings after stripping whitespace; duplicate prerequisites on the same course (e.g., `("CS101", "CS101")`) should be deduplicated rather than double-counted.
+  - Within each term, consider ready courses in ascending alphabetical order by `code`, adding a course if `current_term_credits + course.credits <= max_credits_per_term`.
+  - A course unlocked by completing a prerequisite in Term `k` cannot be scheduled until Term `k + 1` or later.
+
+  ### Expected Behavior & Edge Cases
+
+  - **Empty catalog (`courses=[]`)** with `target_codes=None` or `target_codes=[]`: Return an empty `StudyPlan(terms=(), total_courses=0, total_credits=0)`.
+  - **Unknown target course**: If `target_codes` contains a code not in `courses`, raise `UnknownCourseError`.
+  - **Unknown prerequisite**: If any required course references a prerequisite not in `courses`, raise `UnknownCourseError`.
+  - **Self-prerequisite or cycle**: `A -> A` or `A -> B -> C -> A` raises `PrerequisiteCycleError` containing the sorted tuple of blocked course codes.
+  - **Unschedulable course credit weight**: If a required course has `credits > max_credits_per_term`, raise `InvalidCreditLimitError` before scheduling begins (preventing an infinite loop!).
+  - **Unrelated broken course outside target subset**: Decide carefully and validate catalog integrity upfront so malformed definitions are never hidden silently—validate all catalog entries for duplicate codes, positive credits, and valid prerequisite references, then check `course.credits <= max_credits_per_term` and cycles on the required subset.
+</ExerciseCard>
+
+---
+
+## EX-C03 — Composable Log Analyzer & Sliding-Window Alert Pipeline
+
+<ExerciseCard
+  id="EX-C03"
+  title="Composable Log Analyzer & Sliding-Window Alert Pipeline"
+  difficulty="challenge"
+  prerequisites={[
+    'Module 03 — Data Structures (deque, Counter, defaultdict)',
+    'Module 05 — Object-Oriented Programming (Composition, dataclasses)',
+    'Module 06 — Error Handling and Debugging',
+    'Module 07 — File Processing (pathlib streaming)',
+    'Module 10 — Type Safety (Protocol, Literal, union types)',
+    'Module 11 — Testing Fundamentals',
+  ]}
+  objectives={[
+    'Design extensible alert rules using composition and typing.Protocol instead of rigid inheritance or tangled if/elif chains.',
+    'Process log streams line-by-line via Iterable[str] so large files stay memory-efficient and unit tests need zero temporary files.',
+    'Implement an O(1) amortized sliding time window per service using collections.deque.',
+    'Handle malformed log lines and out-of-order timestamps defensively with explicit types and clear invariants.',
+  ]}
+  acceptanceCriteria={[
+    'Log lines follow "YYYY-MM-DD HH:MM:SS | LEVEL | SERVICE | MESSAGE" and preserve extra "|" characters inside MESSAGE using maxsplit=3.',
+    'Malformed lines (wrong field count, invalid timestamp, unsupported level, or empty service/message) are skipped and their 1-based line numbers are recorded in report.malformed_lines.',
+    'AlertRule is defined as a typing.Protocol with evaluate(self, entry: LogEntry) -> Alert | None.',
+    'CriticalSeverityRule emits an Alert for every entry whose level is in its configured severities (default ("CRITICAL",)).',
+    'ErrorBurstRule tracks per-service ERROR/CRITICAL timestamps with a collections.deque, expires events older than window_seconds (strictly > window_seconds), raises OutOfOrderTimestampError if a service timestamp moves backward, emits an Alert when the window reaches threshold, and resets that service deque upon triggering to avoid duplicate alert storms.',
+    'analyze_lines() accepts any Iterable[str] for pure in-memory unit testing, while analyze_log_file() streams lines from a pathlib.Path using a context manager.',
+  ]}
+  hints={[
+    'Define LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] and validate parsed level strings against a module-level mapping or tuple so Pyright can narrow the type cleanly without cast().',
+    'Python 3.12 datetime.fromisoformat() parses "2026-03-15 10:00:05" natively.',
+    'In ErrorBurstRule, store dict[str, deque[datetime]] keyed by entry.service. Before appending a new timestamp, check whether the deque is non-empty and new_ts < deque[-1] to detect out-of-order timestamps.',
+    'To expire old timestamps from the left of the deque, pop while (entry.timestamp - window[0]).total_seconds() > self.window_seconds.',
+  ]}
+>
+  ### Problem Description
+
+  Backend services write plain-text operational logs that may grow to hundreds of thousands of lines. Engineers need a lightweight, testable Python analyzer that streams log lines, summarizes event counts by severity and service, and plugs in interchangeable alerting rules—such as alerting immediately on `CRITICAL` events or detecting sudden bursts of errors from a single service within a sliding time window.
+
+  Design a typed, composable log-analysis pipeline built around a `Protocol` for alert rules, a pure streaming `analyze_lines()` core function, and a thin `analyze_log_file()` wrapper using `pathlib.Path`.
+
+  ### Input Description
+
+  - A stream of log lines (`Iterable[str]` or a UTF-8 file at `file_path: Path`), where each valid line has four pipe-separated fields:
+    `YYYY-MM-DD HH:MM:SS | LEVEL | SERVICE | MESSAGE`
+  - A sequence of rule objects implementing `AlertRule`:
+    - `CriticalSeverityRule(levels: tuple[LogLevel, ...] = ("CRITICAL",))`
+    - `ErrorBurstRule(threshold: int, window_seconds: int)`
+
+  Example log input:
+
+  ```text
+  2026-03-15 10:00:00 | INFO | auth | User login succeeded
+  2026-03-15 10:00:05 | ERROR | billing | Gateway timeout | retry=1
+  2026-03-15 10:00:20 | ERROR | billing | Gateway timeout | retry=2
+  2026-03-15 10:00:35 | ERROR | billing | Gateway timeout | retry=3
+  corrupted line without delimiters
+  2026-03-15 10:01:00 | CRITICAL | database | Primary connection pool exhausted
+  ```
+
+  ### Output Description
+
+  A frozen `AnalysisReport` dataclass containing:
+  - `total_lines: int` — Total lines inspected (excluding nothing; every yielded line counts).
+  - `parsed_entries: int` — Count of valid `LogEntry` records parsed.
+  - `malformed_lines: tuple[int, ...]` — 1-based line numbers of lines that failed parsing.
+  - `counts_by_level: dict[LogLevel, int]` — Counts across all 5 levels (initialized to `0` for consistency).
+  - `errors_by_service: dict[str, int]` — Count of `"ERROR"` and `"CRITICAL"` entries per service.
+  - `alerts: tuple[Alert, ...]` — Ordered alerts emitted by the configured rules.
+
+  ### Constraints
+
+  - Use only the Python 3.12+ standard library (`collections`, `collections.abc`, `dataclasses`, `datetime`, `pathlib`, `typing`).
+  - Do **not** read the entire log file into a list of strings before processing; stream line by line.
+  - `ErrorBurstRule` must reject `threshold <= 0` or `window_seconds < 0` with `ValueError` in its constructor.
+  - An event at `t2` is considered **inside** the window with an earlier event `t1` when `(t2 - t1).total_seconds() <= window_seconds`.
+  - Messages containing additional `|` characters must remain intact.
+
+  ### Expected Behavior & Edge Cases
+
+  - **Empty file / empty iterable**: Returns `total_lines=0`, `parsed_entries=0`, `malformed_lines=()`, all five level counts set to `0`, `errors_by_service={}`, and `alerts=()`.
+  - **Extra pipes inside message**: `"2026-03-15 10:00:05 | ERROR | billing | Timeout | code=504"` parses with `message="Timeout | code=504"`.
+  - **Exact window boundary**: With `window_seconds=30` and `threshold=3`, errors at `10:00:00`, `10:00:15`, and `10:00:30` trigger a burst alert (`30 - 0 <= 30`). If the third error arrives at `10:00:31`, the `10:00:00` event expires (`31 > 30`), leaving only 2 events in the window and triggering no alert.
+  - **Burst reset behavior**: Once `ErrorBurstRule` emits an alert for a service upon reaching `threshold`, clear that service's deque so a 4th immediate error starts counting toward the next burst instead of emitting duplicate alerts for the same burst.
+  - **Out-of-order timestamp**: If `ErrorBurstRule` receives an error for a service with a timestamp earlier than the most recent error timestamp recorded for that same service, raise `OutOfOrderTimestampError`.
+  - **Blank lines**: Whitespace-only lines count toward `total_lines` and are recorded in `malformed_lines` (so line numbers stay accurate and unexpected blank lines are visible).
+</ExerciseCard>
+
+---
+
+## EX-C04 — Atomic Inventory Store & Validated JSON Persistence
+
+<ExerciseCard
+  id="EX-C04"
+  title="Atomic Inventory Store & Validated JSON Persistence"
+  difficulty="challenge"
+  prerequisites={[
+    'Module 03 — Data Structures',
+    'Module 05 — Object-Oriented Programming (Encapsulation, Properties, Dataclasses)',
+    'Module 06 — Error Handling and Debugging',
+    'Module 07 — File Processing (pathlib, JSON)',
+    'Module 10 — Type Safety (Static vs Runtime Validation)',
+    'Module 11 — Testing Fundamentals',
+  ]}
+  objectives={[
+    'Enforce all-or-nothing transactional atomicity on multi-line orders so failed operations never leave partially mutated state.',
+    'Protect internal object invariants through encapsulation, defensive copying, and immutable snapshots.',
+    'Distinguish static type checking from runtime JSON schema validation when loading untrusted data from disk.',
+    'Build a clean custom exception hierarchy that carries structured diagnostic context.',
+  ]}
+  acceptanceCriteria={[
+    'Adding duplicate SKUs, negative/non-finite unit prices, negative quantities, or blank SKU/name raises specific custom exceptions.',
+    'process_order() validates every order line—including aggregated quantities when the same SKU appears multiple times in one order—before deducting any stock.',
+    'If any line in an order fails validation (duplicate order_id, empty items, quantity <= 0, unknown SKU, or insufficient combined stock), the appropriate exception is raised and all product quantities and order receipts remain completely unchanged.',
+    'External inspection methods return immutable values (frozen Product copies or tuples of OrderReceipt) so callers cannot mutate internal inventory state by aliasing.',
+    'save_to_json() writes a versioned JSON snapshot (creating parent directories if needed), and load_from_json() reconstructs an equivalent InventoryStore while rejecting missing, corrupted, or schema-invalid JSON files with InventoryStorageError.',
+    'All user-defined functions, methods, and classes use explicit type annotations and explicit keyword arguments at call sites.',
+  ]}
+  hints={[
+    'In process_order(), build a dict[str, int] of total requested quantity per SKU first. Validate every SKU in that aggregated dictionary against current inventory before performing any deduction.',
+    'Keep internal state private (for example, self._products: dict[str, Product] and self._receipts: dict[str, OrderReceipt]) and replace immutable frozen Product instances when quantities change.',
+    'When loading JSON, annotate the parsed object as object (not Any), then validate every field step by step using isinstance() checks—remembering that in Python bool is a subclass of int, so check isinstance(val, int) and not isinstance(val, bool)!',
+    'To prevent half-written files on save, you can write to a temporary sibling file in the same directory and replace the target path with temp_path.replace(file_path).',
+  ]}
+>
+  ### Problem Description
+
+  In an order-fulfillment system, partial updates are worse than crashes. Imagine a customer ordering 2 keyboards and 5 mice when only 3 mice remain in stock: if your code deducts the 2 keyboards first and then throws an error on the mice, the inventory is now silently corrupted!
+
+  Build a typed `InventoryStore` class that manages products and order receipts in memory, guarantees **all-or-nothing atomic order processing**, protects its internal state against external mutation, and supports validated save/load persistence via JSON files.
+
+  ### Input Description
+
+  - Product registration via `add_product(product: Product) -> None`, where `Product` is a frozen dataclass with `sku: str`, `name: str`, `unit_price: float`, and `quantity: int`.
+  - Restocking via `restock(sku: str, quantity: int) -> Product`.
+  - Order execution via `process_order(order_id: str, items: list[OrderLine]) -> OrderReceipt`, where `OrderLine` is a frozen dataclass with `sku: str` and `quantity: int`.
+  - Persistence via `save_to_json(file_path: Path) -> None` and `@classmethod load_from_json(cls, file_path: Path) -> InventoryStore`.
+
+  ### Output Description
+
+  - `process_order(...)` returns an immutable `OrderReceipt` dataclass containing `order_id: str`, `lines: tuple[ReceiptLine, ...]` (each storing `sku`, `quantity`, `unit_price`, `line_total`), and `total_amount: float`.
+  - `list_products()` returns `tuple[Product, ...]` sorted alphabetically by `sku`.
+  - `list_receipts()` returns `tuple[OrderReceipt, ...]` in order of execution.
+  - `save_to_json(...)` writes a UTF-8 JSON object with `"schema_version": 1`, `"products": [...]`, and `"receipts": [...]`.
+
+  ### Constraints
+
+  - Use only the Python 3.12+ standard library (`dataclasses`, `json`, `math`, `pathlib`).
+  - `sku`, `name`, and `order_id` must be non-empty after stripping whitespace.
+  - `unit_price` must be a finite `float` with `unit_price >= 0.0`.
+  - Initial product `quantity` must be `>= 0`; restock `quantity` and order line `quantity` must be `>= 1`.
+  - In Python, `isinstance(True, int)` is `True`! Runtime validation during JSON loading must explicitly reject booleans where integers or floats are expected.
+  - Never use `Any`, `cast()`, or `# type: ignore`.
+
+  ### Expected Behavior & Edge Cases
+
+  - **Duplicate SKU within one order**: If `"KB-01"` has stock `5` and an order includes `[OrderLine(sku="KB-01", quantity=3), OrderLine(sku="KB-01", quantity=4)]`, total demand is `7 > 5`. `process_order()` must raise `InsufficientStockError` and leave `"KB-01"` at stock `5` with no receipt recorded.
+  - **Valid duplicate SKU within one order**: If `"KB-01"` has stock `10` and an order includes two lines for `"KB-01"` (quantities `3` and `2`), both lines succeed (or aggregate cleanly—specify clearly: deduct total `5`, leaving stock `5`, and record accurate receipt totals).
+  - **Duplicate `order_id`**: Calling `process_order()` twice with the same `order_id` raises `DuplicateOrderError` without changing stock.
+  - **Empty `items` list**: Raises `InvalidOrderError`.
+  - **Round-trip persistence**: Saving a populated `InventoryStore` to JSON and loading it back produces identical products, quantities, and order receipts—and rejects a subsequent duplicate `order_id` that was already in the loaded receipts.
+  - **Corrupted or invalid JSON**: Missing file, invalid JSON syntax, unsupported `schema_version`, missing required fields, negative stock, or boolean values pretending to be ints (e.g., `"quantity": true`) all raise `InventoryStorageError`.
+</ExerciseCard>
+
+---
+
+## Next Steps
+
+<CompletionChecklist
+  client:visible
+  title="Challenge Exercises Completion Checklist"
+  items={[
+    'Implemented EX-C01 and verified edge cases (missing file, bad header, NaN/inf amounts, normalization) with pytest.',
+    'Implemented EX-C02 and verified cycle detection, credit limits, and target-subset scheduling with pytest.',
+    'Implemented EX-C03 and verified Protocol rules, sliding-window boundaries, and streaming I/O with pytest.',
+    'Implemented EX-C04 and verified atomic order rollback, duplicate-SKU demand aggregation, and strict JSON validation with pytest.',
+    'Verified all four solutions pass uv run ruff check . and uv run pyright before reading the Editorial solutions.',
+  ]}
+/>

@@ -1,0 +1,560 @@
+---
+title: 06 — Penanganan Error dan Debugging
+description: Pelajari cara membedakan syntax, runtime, dan logical error, menangani exception dengan try/except/else/finally, membuat custom exception, membaca traceback, memakai logging, dan menerapkan defensive programming.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="75–100 menit"
+  prerequisites={[
+    'Modul 02 — Sintaks, Tipe Data, dan Alur Kontrol Python',
+    'Modul 04 — Fungsi dan Scope',
+    'Modul 05 — Pemrograman Berorientasi Objek (OOP)',
+  ]}
+  items={[
+    'Membedakan syntax error, runtime error, dan logical error beserta ciri masing-masing.',
+    'Menjelaskan cara kerja exception Python, memahami hierarki exception bawaan, serta alasan mengapa bare except: berbahaya.',
+    'Menangani dan memulihkan kegagalan secara rapi memakai try, except, else, finally, dan raise.',
+    'Merancang class custom exception sesuai domain serta memahami penggunaan assert yang tepat untuk invarian internal.',
+    'Membaca traceback Python secara sistematis dari bawah ke atas dan menerapkan strategi debugging terstruktur.',
+    'Mengganti debugging berbasis print() dengan modul logging bawaan serta menerapkan defensive programming di batas input.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Program di dunia nyata jarang sekali menerima input yang selalu sempurna. Pengguna bisa mengetik `"abc"` saat diminta angka umur, file konfigurasi bisa hilang, koneksi jaringan terputus di tengah jalan, atau file CSV memiliki sel kosong dan rusak. Tanpa penanganan error yang terencana, satu nilai tak terduga saja bisa membuat seluruh program crash—atau lebih buruk lagi, menghasilkan data salah secara diam-diam.
+
+Menguasai **penanganan error dan debugging** mengubah pesan merah yang menakutkan menjadi petunjuk diagnostik yang jelas, sekaligus memberimu cara untuk memvalidasi data sedini mungkin, pulih dengan aman bila memungkinkan, dan mencatat log yang informatif saat terjadi kegagalan.
+
+## 1. Tiga Kategori Error: Syntax, Runtime, dan Logical
+
+Setiap bug di Python termasuk dalam salah satu dari tiga kategori berikut:
+
+<ConceptComparison
+  lang="id"
+  title="Syntax Error vs. Runtime Error vs. Logical Error"
+  leftTitle="Ditangkap Otomatis oleh Python"
+  rightTitle="Bug Diam-Diam (Hanya Terdeteksi lewat Uji & Penalaran)"
+  rows={[
+    {
+      aspect: 'Syntax error (saat parsing)',
+      left: 'Tata bahasa Python salah (mis. lupa titik dua atau tanda kutip tak ditutup). Program sama sekali belum berjalan.',
+      right: 'Tidak ada — Python selalu menolak menjalankan file sampai sintaksnya valid.',
+    },
+    {
+      aspect: 'Runtime error (exception)',
+      left: 'Sintaks valid, tetapi terjadi operasi ilegal saat eksekusi (mis. 10 / 0, int("abc"), kunci dict tidak ditemukan).',
+      right: 'Bisa bersembunyi di cabang kode yang jarang dijalankan sampai terpicu di produksi.',
+    },
+    {
+      aspect: 'Logical error (perilaku keliru)',
+      left: 'Python TIDAK memunculkan error apa pun—program selesai dengan normal.',
+      right: 'Rumus keliru, batas loop meleset satu langkah, atau kondisi terbalik menghasilkan jawaban yang diam-diam salah.',
+    },
+  ]}
+/>
+
+### Mengenali Masing-Masing Jenis Error
+
+```python
+# 1. CONTOH SALAH — SyntaxError (kurung tutup lupa ditulis)
+# def greet(name: str -> str:
+#     return f"Hi {name}"
+
+# 2. CONTOH SALAH — Runtime error (ZeroDivisionError saat dijalankan)
+# ratio = 100 / 0
+
+# 3. CONTOH SALAH — Logical error (memakai + alih-alih * untuk luas persegi panjang)
+def broken_rectangle_area(width: float, height: float) -> float:
+    return width + height  # Tidak crash, tetapi hasil perhitungannya salah!
+```
+
+## 2. Exception & Hierarki Exception di Python
+
+Ketika runtime error terjadi, Python membuat sebuah **objek exception** yang menjelaskan apa yang salah lalu melemparnya (**raise**). Kecuali ada blok `try ... except` yang menangkapnya, Python langsung menggulung balik *call stack*—keluar dari fungsi satu demi satu—hingga program berhenti dan mencetak **traceback**.
+
+### Exception Bawaan yang Paling Sering Ditemui
+
+| Exception | Penyebab Umum | Contoh Nyata |
+| --- | --- | --- |
+| `ValueError` | Tipe sudah benar, tetapi nilainya tidak valid | `int("empat-puluh")` atau nominal setoran negatif |
+| `TypeError` | Operasi diterapkan pada tipe yang tidak kompatibel | `"umur: " + 25` atau jumlah argumen salah |
+| `KeyError` | Kunci tidak ditemukan di dalam `dict` | `scores["mahasiswa_asing"]` |
+| `IndexError` | Indeks urutan berada di luar jangkauan | `items[10]` pada list berisi 3 elemen |
+| `ZeroDivisionError` | Pembagian atau modulo dengan nol | `total / count` saat `count == 0` |
+| `AttributeError` | Mengakses atribut/metode yang tidak ada | `"halo".push("!")` |
+| `FileNotFoundError` | Membuka path file yang tidak ada | `Path("hilang.csv").read_text()` |
+
+### Hierarki Pewarisan Exception
+
+Semua exception di Python adalah class yang mewarisi `BaseException`. Error aplikasi biasa mewarisi **`Exception`**, sedangkan sinyal kontrol sistem seperti `KeyboardInterrupt` (Ctrl+C) dan `SystemExit` mewarisi langsung dari `BaseException`—**bukan** `Exception`.
+
+```mermaid
+flowchart TD
+    BE["BaseException"] --> SE["SystemExit"]
+    BE --> KI["KeyboardInterrupt"]
+    BE --> EX["Exception (Tangkap Error Aplikasi di Sini atau Lebih Spesifik)"]
+    EX --> VE["ValueError"]
+    EX --> TE["TypeError"]
+    EX --> LE["LookupError"]
+    EX --> AE["ArithmeticError"]
+    EX --> OE["OSError"]
+    LE --> KE["KeyError"]
+    LE --> IE["IndexError"]
+    AE --> ZDE["ZeroDivisionError"]
+    OE --> FNFE["FileNotFoundError"]
+    OE --> PE["PermissionError"]
+```
+
+<Callout variant="mistake" title="Contoh Salah: Mengapa Bare except: Adalah Pilihan Buruk" lang="id">
+  Menulis `except:` polos tanpa nama exception menangkap **`BaseException`**, yang diam-diam menelan `KeyboardInterrupt` (membuatmu tidak bisa menghentikan skrip dengan Ctrl+C), `SystemExit`, bahkan salah ketik variabel (`NameError`)!
+
+  ```python
+  # CONTOH SALAH — Jangan pernah menulis bare except:
+  def risky_parse(raw_text: str) -> int:
+      try:
+          return int(raw_tect)  # Salah ketik! NameError malah disembunyikan!
+      except:
+          return 0
+  ```
+
+  **Perbaikan:** Selalu tangkap **class exception paling spesifik** yang memang kamu perkirakan (seperti `except ValueError:`) agar kesalahan programmer langsung tampak saat pengembangan.
+</Callout>
+
+## 3. Menangani Exception: `try`, `except`, `else`, dan `finally`
+
+Python menyediakan empat blok yang saling melengkapi untuk penanganan error terstruktur:
+
+1. **`try`**: Bungkus *hanya* baris sempit yang berpotensi gagal.
+2. **`except ErrorSpesifik as exc`**: Berjalan hanya jika jenis exception tersebut (atau turunannya) dilempar. Kamu dapat menumpuk beberapa `except` atau menangkap tuple seperti `except (ValueError, TypeError) as exc:`.
+3. **`else`**: Berjalan **hanya jika blok `try` selesai tanpa melempar exception apa pun**. Meletakkan kode lanjutan di `else` mencegah kamu tidak sengaja menangkap error dari baris lain!
+4. **`finally`**: Berjalan **selalu**—baik saat `try` berhasil, saat error tertangani, maupun saat error tidak tertangani. Cocok untuk pembersihan (*cleanup*) seperti melepas sumber daya atau mencatat penutupan proses.
+
+<Figure
+  src="/learning-ai/media/lessons/python-error-context-flow.svg"
+  alt="Diagram alur eksekusi melalui blok try, except, else, dan finally bersama pembersihan context manager"
+  caption="Perhatikan bahwa else hanya berjalan di jalur sukses, sedangkan finally selalu dieksekusi untuk pembersihan terjamin."
+  lightSurface={true}
+/>
+
+<CodeExample
+  lang="id"
+  title="safe_division.py — Cara Kerja try, except, else, dan finally"
+  badge="Python 3.12+"
+  expectedOutput={`Success: 100 / 4 = 25.00\nCleanup finished for 100 / 4.\nError: Cannot divide by zero.\nCleanup finished for 100 / 0.\nError: Both inputs must be valid numbers ('ten').\nCleanup finished for 100 / ten.`}
+  explanation="Hanya proses konversi dan pembagian yang berada di dalam try. Pencetakan hasil sukses diletakkan di else (sehingga error di bagian format tidak salah dikira error pembagian), dan finally tetap berjalan di setiap kasus."
+>
+```python
+def compute_ratio(raw_numerator: str, raw_denominator: str) -> float | None:
+    try:
+        numerator = float(raw_numerator)
+        denominator = float(raw_denominator)
+        result = numerator / denominator
+    except ZeroDivisionError:
+        print("Error: Cannot divide by zero.")
+        return None
+    except ValueError:
+        print(f"Error: Both inputs must be valid numbers ({raw_denominator!r}).")
+        return None
+    else:
+        print(f"Success: {raw_numerator} / {raw_denominator} = {result:.2f}")
+        return result
+    finally:
+        print(f"Cleanup finished for {raw_numerator} / {raw_denominator}.")
+
+
+compute_ratio(raw_numerator="100", raw_denominator="4")
+compute_ratio(raw_numerator="100", raw_denominator="0")
+compute_ratio(raw_numerator="100", raw_denominator="ten")
+```
+</CodeExample>
+
+## 4. Melempar Exception (`raise`) & Custom Exception
+
+Menangkap error hanyalah separuh dari cerita. Ketika fungsimu sendiri menerima data tidak valid atau menemukan kondisi bisnis yang mustahil, terapkan prinsip **fail fast** dengan melempar exception yang jelas memakai **`raise`**.
+
+### `raise` Bawaan vs. Class Custom Exception
+
+- Gunakan exception bawaan (`ValueError`, `TypeError`) untuk nilai tidak valid atau tipe keliru yang bersifat umum.
+- Buat **custom exception** (dengan mewarisi `Exception`) saat pemanggil perlu membedakan kegagalan khusus domain—misalnya `InsufficientFundsError` versus `InvalidAmountError` pada aplikasi perbankan.
+- Gunakan **`raise ErrorBaru(...) from exc_asal`** (**exception chaining**) ketika menerjemahkan error tingkat rendah menjadi error domain agar akar penyebab aslinya tetap terekam di traceback.
+
+<CodeExample
+  lang="id"
+  title="custom_exceptions.py — Custom Exception Domain dan Pemulihan Error"
+  badge="Python 3.12+"
+  expectedOutput={`Withdrawal denied: requested 200000.00, available 120000.00 (short by 80000.00)\nRecovered safely: withdrew available balance instead -> remaining 0.00`}
+  explanation="InsufficientFundsError mewarisi Exception dan membawa atribut terstruktur (balance dan requested). Pemanggil menangkap khusus InsufficientFundsError sehingga bisa melaporkan kekurangan saldo atau pulih dengan menarik saldo yang tersedia."
+>
+```python
+class AccountError(Exception):
+    """Exception dasar untuk semua error domain perbankan."""
+
+
+class InsufficientFundsError(AccountError):
+    def __init__(self, balance: float, requested: float) -> None:
+        self.balance = balance
+        self.requested = requested
+        self.shortfall = requested - balance
+        super().__init__(
+            f"requested {requested:.2f}, available {balance:.2f} "
+            f"(short by {self.shortfall:.2f})"
+        )
+
+
+def withdraw_funds(balance: float, amount: float) -> float:
+    if amount <= 0.0:
+        raise ValueError("Withdrawal amount must be positive.")
+    if amount > balance:
+        raise InsufficientFundsError(balance=balance, requested=amount)
+    return balance - amount
+
+
+current_balance = 120_000.0
+requested_amount = 200_000.0
+
+try:
+    current_balance = withdraw_funds(
+        balance=current_balance,
+        amount=requested_amount,
+    )
+except InsufficientFundsError as exc:
+    print(f"Withdrawal denied: {exc}")
+    # Contoh pemulihan realistis: tarik seluruh saldo yang tersedia
+    current_balance = withdraw_funds(
+        balance=current_balance,
+        amount=exc.balance,
+    )
+    print(
+        "Recovered safely: withdrew available balance instead "
+        f"-> remaining {current_balance:.2f}"
+    )
+```
+</CodeExample>
+
+## 5. Assertions (`assert`): Khusus Invarian Internal
+
+Pernyataan `assert kondisi, "pesan"` memverifikasi kondisi yang **seharusnya selalu benar jika kodemu sendiri bebas bug** (*invarian internal*). Jika kondisi bernilai salah, Python melempar `AssertionError`.
+
+<Callout variant="mistake" title="Contoh Salah: Memakai assert untuk Validasi Input Pengguna atau Keamanan" lang="id">
+  Python menghapus seluruh pernyataan `assert` saat dijalankan dalam mode optimasi (`python -O script.py`)! Oleh karena itu, **jangan pernah** mengandalkan `assert` untuk memvalidasi input pengguna, mengecek hak akses, atau melindungi perhitungan finansial.
+
+  ```python
+  # CONTOH SALAH — assert bisa dimatikan dengan python -O!
+  def unsafe_apply_discount(price: float, percent: float) -> float:
+      assert 0.0 <= percent <= 100.0, "Discount out of range"
+      return price * (1.0 - percent / 100.0)
+  ```
+
+  **Perbaikan:** Gunakan pengecekan `if ...: raise ValueError(...)` secara eksplisit untuk validasi input, dan simpan `assert` khusus untuk pengecekan kewarasan internal dan tes otomatis (`pytest`).
+</Callout>
+
+## 6. Membaca Traceback & Strategi Debugging yang Efektif
+
+Ketika exception tidak tertangani, Python mencetak **traceback** yang memperlihatkan rantai pemanggilan fungsi hingga titik kegagalan:
+
+```text
+Traceback (most recent call last):
+  File "gradebook.py", line 14, in <module>
+    report = build_report(scores=[80.0, 90.0], divisor=0)
+  File "gradebook.py", line 8, in build_report
+    avg = compute_average(total=sum(scores), count=divisor)
+  File "gradebook.py", line 3, in compute_average
+    return total / count
+ZeroDivisionError: float division by zero
+```
+
+### Cara Membaca Traceback (Dari Bawah ke Atas!)
+
+1. **Mulai dari baris paling bawah**: Kenali **jenis exception** (`ZeroDivisionError`) dan **pesannya** (`float division by zero`).
+2. **Lihat bingkai tepat di atasnya**: `File "gradebook.py", line 3, in compute_average` menunjuk baris persis tempat crash (`return total / count`).
+3. **Telusuri ke atas ke pemanggilnya**: Baris 8 (`build_report`) mengirim `count=divisor`, dan baris 14 (`<module>`) mengirim `divisor=0`. Kini kamu tahu *di mana* crash terjadi sekaligus *dari mana* nilai bermasalah itu berasal.
+
+### Lima Strategi Debugging yang Andal
+
+1. **Reproduksi sekecil mungkin**: Cari input paling sederhana yang memicu bug.
+2. **Baca traceback secara utuh**: Jangan menebak sebelum membaca baris error paling bawah dan nomor baris di file milikmu.
+3. **Verifikasi asumsi, bukan harapan**: Periksa tipe dan nilai sebenarnya (`repr(nilai)` langsung memperlihatkan spasi tersembunyi seperti `" 42 "` vs `"42"`).
+4. **Gunakan debugger interaktif (`breakpoint()`)**: Letakkan `breakpoint()` sebelum baris mencurigakan; Python akan berhenti di `pdb` tempat kamu bisa mengetik `p variabel` (cetak), `n` (baris berikutnya), `s` (masuk ke fungsi), dan `c` (lanjutkan).
+5. **Bagi dan isolasi**: Persempit langkah mana dalam alur proses yang pertama kali menghasilkan nilai menyimpang sebelum mengubah kode.
+
+## 7. Dasar-Dasar `logging` (Mengapa `logging` Lebih Baik daripada `print()`)
+
+Memakai `print()` untuk debugging cukup membantu di skrip 15 baris, tetapi cepat merepotkan di proyek nyata: kamu harus menghapus `print()` sebelum rilis, tidak ada stempel waktu, dan kamu tidak bisa memisahkan pesan debug rinci dari error serius.
+
+Modul bawaan **`logging`** menyelesaikan semua itu dengan lima tingkat keparahan standar (dari terendah ke tertinggi):
+
+| Level | Nilai Numerik | Kapan Digunakan |
+| --- | --- | --- |
+| `DEBUG` | 10 | Informasi diagnostik rinci selama pengembangan. |
+| `INFO` | 20 | Peristiwa normal aplikasi (mis. "Berhasil memuat 120 data mahasiswa"). |
+| `WARNING` | 30 | Sesuatu yang tak terduga terjadi, tetapi program bisa pulih dan lanjut berjalan. |
+| `ERROR` | 40 | Operasi tertentu gagal (mis. gagal mem-parsing satu baris/file). |
+| `CRITICAL` | 50 | Kegagalan fatal yang membuat aplikasi tidak dapat melanjutkan eksekusi. |
+
+## 8. Defensive Programming: Validasi & Pemulihan Realistis
+
+**Defensive programming** berarti memvalidasi data di batas sistem (input pengguna, file, API), gagal cepat saat aturan utama dilanggar, dan pulih secara terukur saat kegagalan parsial masih dapat ditoleransi (misalnya melewati baris rusak dalam impor massal sambil mencatat `WARNING`).
+
+<CodeExample
+  lang="id"
+  title="defensive_batch_parser.py — Logging, Validasi, dan Pemulihan Parsial"
+  badge="Python 3.12+"
+  expectedOutput={`WARNING: skipping malformed row 'S002,Rafi,invalid' (could not convert string to float: 'invalid')\nWARNING: skipping out-of-range GPA for 'S003' (GPA 4.80 must be between 0.0 and 4.0)\nINFO: Parsed 2 valid student records out of 4 raw rows.\nValid records: {'S001': 3.75, 'S004': 3.4}`}
+  explanation="Setiap baris mentah divalidasi ketat di dalam parse_student_row(). Loop batch menangkap ValueError per baris, mencatat WARNING terstruktur yang menjelaskan kegagalan secara persis, lalu tetap memproses baris valid lainnya tanpa membuat seluruh proses crash."
+>
+```python
+import logging
+import sys
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s: %(message)s",
+    stream=sys.stdout,
+)
+logger = logging.getLogger(__name__)
+
+
+def parse_student_row(raw_row: str) -> tuple[str, float]:
+    parts = [part.strip() for part in raw_row.split(",")]
+    if len(parts) != 3:
+        raise ValueError(f"expected 3 columns, got {len(parts)}")
+
+    student_id, _name, raw_gpa = parts
+    gpa = float(raw_gpa)
+    if not (0.0 <= gpa <= 4.0):
+        raise ValueError(
+            f"out-of-range GPA for {student_id!r} "
+            f"(GPA {gpa:.2f} must be between 0.0 and 4.0)"
+        )
+    return student_id, gpa
+
+
+def import_gpa_records(raw_rows: list[str]) -> dict[str, float]:
+    valid_records: dict[str, float] = {}
+    for row in raw_rows:
+        try:
+            student_id, gpa = parse_student_row(raw_row=row)
+        except ValueError as exc:
+            if "out-of-range GPA" in str(exc):
+                logger.warning("skipping %s", exc)
+            else:
+                logger.warning("skipping malformed row %r (%s)", row, exc)
+        else:
+            valid_records[student_id] = gpa
+
+    logger.info(
+        "Parsed %d valid student records out of %d raw rows.",
+        len(valid_records),
+        len(raw_rows),
+    )
+    return valid_records
+
+
+sample_rows = [
+    "S001, Budi, 3.75",
+    "S002,Rafi,invalid",
+    "S003, Dina, 4.80",
+    "S004, Eko, 3.40",
+]
+
+parsed = import_gpa_records(raw_rows=sample_rows)
+print(f"Valid records: {parsed}")
+```
+</CodeExample>
+
+<Callout variant="intuition" title="Mengapa Memakai Format % di logger.warning(...)?" lang="id">
+  Perhatikan `logger.warning("skipping %s", exc)` alih-alih f-string. Pada modul `logging`, mengirim argumen terpisah menunda pemformatan string sampai level log tersebut benar-benar aktif—sehingga panggilan `logger.debug(...)` yang sedang nonaktif nyaris tanpa beban performa.
+</Callout>
+
+## 9. Kesalahan Umum dalam Penanganan Error
+
+<Callout variant="mistake" title="Kesalahan 1: Menelan Exception Diam-Diam (except Exception: pass)" lang="id">
+  Menulis `except Exception: pass` menyembunyikan bug sepenuhnya, membuat program gagal secara misterius di fungsi lain yang jauh dari sumber masalah. Selalu **tangani dan catat di log** secara jelas, atau biarkan exception naik ke pemanggil.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Membungkus 50 Baris dalam Satu Blok try Raksasa" lang="id">
+  Blok `try:` yang terlalu besar membuatmu sulit mengetahui baris *mana* yang memicu `ValueError` atau `KeyError`. Jaga `try:` tetap ringkas hanya di sekitar operasi yang berisiko gagal, lalu pindahkan langkah lanjutan ke `else:`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Memakai assert sebagai Pengganti Exception untuk Validasi Input" lang="id">
+  Karena `python -O` menonaktifkan `assert`, jangan pernah memakainya untuk memvalidasi data eksternal. Lempar `ValueError`, `TypeError`, atau subclass `Exception` buatan sendiri.
+</Callout>
+
+## 10. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M06-EX1"
+  title="Bangun Kalkulator Nilai Defensif dengan Custom Exception"
+  difficulty="basic"
+  prerequisites={['try/except/else/finally, raise, custom exceptions']}
+  objectives={[
+    'Mendefinisikan class custom exception spesifik domain yang mewarisi Exception.',
+    'Memvalidasi rentang input secara eksplisit tanpa bare except: maupun assert.',
+  ]}
+  acceptanceCriteria={[
+    'Mendefinisikan EmptyScoresError dan InvalidScoreError(score: float) yang mewarisi GradeError(Exception).',
+    'calculate_letter_grade(scores: list[float]) -> str melempar EmptyScoresError jika list kosong dan InvalidScoreError jika ada nilai di luar 0.0–100.0.',
+    'Skrip penguji mengetes input valid, list kosong, dan nilai di luar rentang dengan blok except spesifik.',
+    'Seluruh fungsi dan constructor buatan sendiri memiliki anotasi tipe lengkap dan dipanggil dengan keyword arguments eksplisit.',
+  ]}
+  hints={[
+    'Periksa if not scores: terlebih dahulu, lalu iterasi nilai untuk mengecek 0.0 <= score <= 100.0.',
+    'Simpan self.score = score pada InvalidScoreError sebelum memanggil super().__init__(...).',
+  ]}
+>
+  Di folder latihan pribadimu, buat modul bertipe `grade_validator.py` berisi custom exception `GradeError`, `EmptyScoresError`, dan `InvalidScoreError`. Implementasikan `calculate_letter_grade(scores: list[float]) -> str` dan demonstrasikan penanganan tiap kasus kegagalan memakai `try`, `except`, `else`, dan `finally`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M06-EX2"
+  title="Pemroses Batch Sensor Tangguh dengan Logging dan Exception Chaining"
+  difficulty="challenge"
+  prerequisites={['M06-EX1', 'modul logging, exception chaining (raise ... from exc)']}
+  objectives={[
+    'Mempraktikkan exception chaining untuk membungkus error parsing tingkat rendah menjadi error domain.',
+    'Menggabungkan validasi batas defensif, logging terstruktur, dan pemulihan batch parsial.',
+  ]}
+  acceptanceCriteria={[
+    'Mendefinisikan SensorReadingError(Exception) dengan atribut raw_line.',
+    'parse_reading(raw_line: str) -> tuple[str, float] mem-parsing "SENSOR_ID:TEMP_C", memvalidasi suhu antara -50.0 hingga 150.0, dan menerjemahkan ValueError menjadi SensorReadingError lewat raise ... from exc.',
+    'process_batch(lines: list[str]) -> dict[str, list[float]] pulih dari baris rusak dengan mencatat pesan WARNING sambil mengumpulkan pembacaan valid per sensor.',
+    'Mencatat ringkasan akhir level INFO berisi jumlah baris valid versus yang dilewati.',
+  ]}
+  hints={[
+    'Pisahkan string dengan split(":", maxsplit=1) dan pastikan len(parts) == 2.',
+    'Gunakan logger = logging.getLogger(__name__) dan konfigurasi logging.basicConfig(level=logging.INFO).',
+  ]}
+>
+  Buat pemroses batch sensor yang menerima campuran baris suhu valid dan rusak (seperti `"S-01:24.5"`, `"S-01:bukan_angka"`, `"BARIS_RUSAK"`, `"S-02:999.0"`). Terjemahkan error tingkat rendah menggunakan `raise SensorReadingError(...) from exc`, catat baris yang dilewati dengan `logging.warning`, lalu kembalikan data suhu valid yang sudah dikelompokkan tanpa crash.
+</ExerciseCard>
+
+## 11. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 06"
+  questions={[
+    {
+      id: 'M06-ID-Q1',
+      prompt: 'Mengapa blok `except:` polos (bare except) sangat tidak disarankan di Python?',
+      options: [
+        {
+          label: 'Karena bare except: adalah syntax error di Python 3.12.',
+          explanation: 'Bare except: masih valid secara sintaks di Python 3.12, justru itulah mengapa kita harus sadar menghindarinya.',
+        },
+        {
+          label: 'Karena ia menangkap BaseException—termasuk KeyboardInterrupt, SystemExit, dan bug tak terkait seperti NameError—sehingga menyembunyikan bug dan menghalangi Ctrl+C.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena bare except: tidak bisa digabungkan dengan blok finally.',
+          explanation: 'Ia bisa digabungkan dengan finally; masalah utamanya adalah cakupan tangkapannya yang terlalu luas.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Selalu tangkap jenis exception paling sempit yang memang diperkirakan (mis. ValueError atau KeyError) agar sinyal sistem dan bug programmer tidak tersembunyi.',
+    },
+    {
+      id: 'M06-ID-Q2',
+      prompt: 'Kapan blok `else:` yang menyertai `try ... except` dieksekusi?',
+      options: [
+        {
+          label: 'Hanya ketika exception terjadi dan tertangani oleh blok except.',
+          explanation: 'Itu kebalikan dari perilaku try/else.',
+        },
+        {
+          label: 'Selalu dijalankan, baik ada exception maupun tidak.',
+          explanation: 'Itu adalah perilaku blok finally, bukan else.',
+        },
+        {
+          label: 'Hanya ketika blok try selesai tanpa melempar exception apa pun.',
+          explanation: 'Benar!',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Meletakkan kode lanjutan di else menjaga blok try tetap kecil dan mencegah error lanjutan tertangkap secara tidak sengaja.',
+    },
+    {
+      id: 'M06-ID-Q3',
+      prompt: 'Mengapa kamu TIDAK boleh menggunakan `assert amount > 0` untuk memvalidasi input pengguna di kode produksi?',
+      options: [
+        {
+          label: 'Karena pernyataan assert dinonaktifkan sepenuhnya ketika Python dijalankan dengan flag optimasi -O.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena assert hanya bisa membandingkan string, bukan angka.',
+          explanation: 'assert menerima ekspresi boolean apa pun; risikonya adalah ia bisa dihapus saat runtime.',
+        },
+        {
+          label: 'Karena AssertionError tidak dapat ditangkap oleh try/except.',
+          explanation: 'AssertionError mewarisi Exception dan bisa ditangkap, meskipun umumnya tidak disarankan.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Gunakan pengecekan if eksplisit dengan raise ValueError(...) untuk validasi input eksternal; gunakan assert hanya untuk invarian internal dan pengujian.',
+    },
+    {
+      id: 'M06-ID-Q4',
+      prompt: 'Bagian mana yang sebaiknya kamu baca pertama kali saat melihat traceback Python?',
+      options: [
+        {
+          label: 'Baris paling atas untuk melihat jenis exception.',
+          explanation: 'Baris paling atas menunjukkan titik masuk paling luar, bukan jenis exception.',
+        },
+        {
+          label: 'Baris paling bawah untuk mengetahui class exception dan pesannya, lalu telusuri ke atas mengikuti call stack.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Abaikan traceback lalu segera tambahkan bare except: agar tidak muncul lagi.',
+          explanation: 'Menyembunyikan error tidak pernah memperbaiki akar masalahnya.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Traceback Python mencetak jenis exception dan pesan error di bagian paling bawah, tepat di bawah baris terdalam yang mengalami crash.',
+    },
+  ]}
+/>
+
+## 12. Ringkasan
+
+- **Syntax error** gagal sebelum eksekusi, **runtime error** melempar exception saat program berjalan, dan **logical error** diam-diam menghasilkan output keliru.
+- Pahami **hierarki exception** Python: tangkap subclass spesifik dari `Exception`, jangan pernah memakai bare `except:`.
+- Gunakan **`try`**, **`except`**, **`else`** (kelanjutan jalur sukses), dan **`finally`** (pembersihan terjamin) dengan blok `try` yang ringkas.
+- Validasi input memakai **`raise`** dan custom `Exception`; gunakan **`assert`** khusus untuk invarian internal dan tes.
+- Baca **traceback dari bawah ke atas**, manfaatkan `breakpoint()` untuk inspeksi state, dan utamakan **`logging`** dibanding `print()` yang tersebar.
+- Terapkan **defensive programming** untuk memvalidasi batas input lebih awal serta pulih dengan diagnostik yang jelas.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya mampu membedakan syntax, runtime, dan logical error serta memahami hierarki exception Python.',
+    'Saya memahami mengapa bare except: dan validasi pengguna berbasis assert adalah anti-pattern berbahaya.',
+    'Saya dapat menggabungkan try, except, else, finally, raise, dan custom exception secara rapi.',
+    'Saya bisa membaca traceback dari bawah ke atas dan melakukan debugging sistematis dengan logging atau breakpoint().',
+    'Saya telah menyelesaikan kedua latihan penanganan error dengan anotasi tipe dan keyword arguments eksplisit.',
+  ]}
+/>
+
+## 13. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Errors and Exceptions](https://docs.python.org/3/tutorial/errors.html)
+- [Dokumentasi Standard Library — Built-in Exceptions & Hierarchy](https://docs.python.org/3/library/exceptions.html#exception-hierarchy)
+- [Dokumentasi Standard Library — logging HOWTO](https://docs.python.org/3/howto/logging.html)
+- [Dokumentasi Standard Library — pdb (The Python Debugger)](https://docs.python.org/3/library/pdb.html)

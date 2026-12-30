@@ -1,0 +1,564 @@
+---
+title: Editorial — Solusi Latihan Dasar (EX-B01 – EX-B05)
+description: Solusi referensi langkah demi langkah, analisis kompleksitas, pendekatan alternatif, dan kompromi desain untuk Latihan Dasar Fase 01 EX-B01 hingga EX-B05.
+---
+
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+
+<Callout variant="tip" title="Cara Memanfaatkan Solusi Editorial Secara Maksimal" lang="id">
+  Bandingkan implementasi mandirimu dengan pembahasan di bawah ini. Tidak perlu identik kata per kata—fokuslah pada **urutan validasi**, **penanganan edge case**, **pemecahan fungsi**, **anotasi tipe**, dan **argumen kata kunci eksplisit**. Jika belum mencoba soalnya, kembali terlebih dahulu ke [Latihan Dasar (EX-B01 – EX-B05)](/learning-ai/id/01-python-fundamental/exercises/basic/).
+</Callout>
+
+---
+
+## EX-B01 — Konverter Suhu & Penasihat Kenyamanan Termal
+
+### 1. Pendekatan yang Dituju
+
+Pecah masalah menjadi tiga fungsi kohesif dengan tanggung jawab tunggal:
+1. `convert_temperature(value: float, source_unit: str) -> tuple[float, str]` menormalisasi `source_unit`, memvalidasi batas nol mutlak langsung pada skala asalnya, menghitung nilai konversi, dan membulatkan ke 2 angka desimal.
+2. `classify_comfort(celsius: float) -> str` menggunakan tangga `if` terurut ketat sehingga setiap bilangan real tepat masuk ke satu kategori kenyamanan.
+3. `format_temperature_report(value: float, source_unit: str) -> str` mengorkestrasi kedua fungsi pembantu menggunakan argumen kata kunci eksplisit lalu memformat string hasil.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Menormalisasi `source_unit.strip().upper()` sekali mencegah pengecekan huruf besar/kecil berulang dan menangani input seperti `" c "` atau `"f"` secara rapi.
+- Memeriksa nol mutlak pada **skala asal** (`-273.15` untuk `"C"`, `-459.67` untuk `"F"`) sebelum melakukan pembagian float menghindari galat pembulatan float biner di mana `(-459.67 - 32.0) * 5.0 / 9.0` bisa menghasilkan `-273.15000000000003` lalu keliru menolak suhu nol mutlak Fahrenheit yang valid.
+- Memisahkan konversi, klasifikasi, dan pemformatan teks membuat tiap fungsi mudah diuji secara mandiri.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-B01 — Konverter Suhu & Kenyamanan Termal"
+  badge="Python 3.12+"
+  expectedOutput={`25.00 C = 77.00 F (Comfort: warm)\n-40.00 F = -40.00 C (Comfort: freezing)\n-273.15 C = -459.67 F (Comfort: freezing)`}
+  explanation="Setiap fungsi mencantumkan tipe parameter dan nilai kembalian secara eksplisit. Perhatikan bagaimana format_temperature_report() memanggil convert_temperature() dan classify_comfort() menggunakan argumen kata kunci eksplisit."
+>
+```python
+ABSOLUTE_ZERO_C: float = -273.15
+ABSOLUTE_ZERO_F: float = -459.67
+
+
+def convert_temperature(value: float, source_unit: str) -> tuple[float, str]:
+    normalized_unit = source_unit.strip().upper()
+
+    if normalized_unit == "C":
+        if value < ABSOLUTE_ZERO_C:
+            raise ValueError(f"Temperature {value} C is below absolute zero ({ABSOLUTE_ZERO_C} C).")
+        converted = round((value * 9.0 / 5.0) + 32.0, 2)
+        return (converted, "F")
+
+    if normalized_unit == "F":
+        if value < ABSOLUTE_ZERO_F:
+            raise ValueError(f"Temperature {value} F is below absolute zero ({ABSOLUTE_ZERO_F} F).")
+        converted = round((value - 32.0) * 5.0 / 9.0, 2)
+        return (converted, "C")
+
+    raise ValueError(f"Unsupported temperature unit: {source_unit!r}. Expected 'C' or 'F'.")
+
+
+def classify_comfort(celsius: float) -> str:
+    if celsius <= 0.0:
+        return "freezing"
+    if celsius < 15.0:
+        return "cold"
+    if celsius < 25.0:
+        return "mild"
+    if celsius < 35.0:
+        return "warm"
+    return "hot"
+
+
+def format_temperature_report(value: float, source_unit: str) -> str:
+    normalized_unit = source_unit.strip().upper()
+    converted_value, target_unit = convert_temperature(
+        value=value,
+        source_unit=normalized_unit,
+    )
+    celsius_value = value if normalized_unit == "C" else converted_value
+    comfort_band = classify_comfort(celsius=celsius_value)
+    return (
+        f"{value:.2f} {normalized_unit} = "
+        f"{converted_value:.2f} {target_unit} (Comfort: {comfort_band})"
+    )
+
+
+if __name__ == "__main__":
+    print(format_temperature_report(value=25.0, source_unit=" c "))
+    print(format_temperature_report(value=-40.0, source_unit="f"))
+    print(format_temperature_report(value=-273.15, source_unit="C"))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(1)` — jumlah operasi aritmetika dan percabangan tetap konstan tanpa bergantung besar nilai input.
+- **Kompleksitas Ruang**: `O(1)` — hanya mengalokasikan variabel skalar dan string pendek berukuran tetap.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Pencocokan pola (`match` / `case`)**: Mengganti percabangan `if normalized_unit == "C"` / `"F"` dengan `match normalized_unit:` berjalan rapi di Python 3.12+ dengan kompleksitas `O(1)` yang sama.
+- **Ambang batas berbasis data (*data-driven*)**: Menyimpan pasangan `((0.0, "freezing"), (15.0, "cold"), ...)` di dalam tuple lalu melakukan iterasi bermanfaat jika kategori suhu dimuat dinamis dari konfigurasi.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Mengembalikan string error alih-alih memunculkan `ValueError`**: Mengembalikan `("Invalid unit", "")` merusak kontrak tipe `tuple[float, str]` dan memaksa pemanggil mengecek string khusus alih-alih menangani exception secara standar.
+- **Memakai `if` terpisah yang saling tumpang tindih tanpa `elif` atau `return`**: Menulis `if celsius < 25.0:` lalu `if celsius < 35.0:` tanpa `elif`/`return` membuat cabang berikutnya menimpa hasil cabang sebelumnya.
+
+---
+
+## EX-B02 — Struk Belanja Pintar & Kalkulator Diskon Bertingkat
+
+### 1. Pendekatan yang Dituju
+
+Pisahkan perhitungan keuangan (`calculate_receipt`) dari pemformatan tampilan (`render_receipt`):
+1. Validasi `tax_rate` di awal sebelum memproses item.
+2. Iterasi `items`, validasi nama, harga, dan kuantitas setiap tuple, lewati item berkuantitas nol (`quantity == 0`), lalu akumulasi `subtotal`.
+3. Hitung tarif diskon dari batas tertinggi ke terendah (`>= 250.0`, lalu `>= 100.0`, selain itu `0.0`), kenakan pajak pada subtotal setelah diskon, dan bulatkan seluruh angka moneter secara konsisten.
+4. Pada `render_receipt`, delegasikan seluruh aritmetika ke `calculate_receipt(items=items, tax_rate=tax_rate)` lalu susun baris struk ke dalam `list[str]` sebelum digabung dengan `"\n"`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Memvalidasi **setiap** item (meskipun `quantity == 0`) memastikan data rusak seperti `("Pen", -5.0, 0)` langsung ditolak alih-alih lolos diam-diam.
+- Memeriksa batas tertinggi (`>= 250.0`) sebelum batas menengah (`>= 100.0`) menjamin belanja `300.0` tidak keliru masuk ke diskon 5%.
+- Memanggil `calculate_receipt` dari `render_receipt` menciptakan satu sumber kebenaran (*single source of truth*) untuk perhitungan harga.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-B02 — Struk Belanja & Diskon Bertingkat"
+  badge="Python 3.12+"
+  expectedOutput={`=== RECEIPT ===\nPython Book x2 @ 60.00 = 120.00\nNotebook x1 @ 20.00 = 20.00\n---------------\nSubtotal: 140.00\nDiscount (5%): -7.00\nTax (11%): 14.63\nTotal: 147.63`}
+  explanation="calculate_receipt() melakukan validasi dan perhitungan diskon tanpa memodifikasi list items, sedangkan render_receipt() memformat item yang ditagih dan mendelegasikan perhitungan total kembali ke calculate_receipt() dengan argumen kata kunci eksplisit."
+>
+```python
+def determine_discount_rate(subtotal: float) -> float:
+    if subtotal >= 250.0:
+        return 0.10
+    if subtotal >= 100.0:
+        return 0.05
+    return 0.0
+
+
+def calculate_receipt(
+    items: list[tuple[str, float, int]],
+    tax_rate: float = 0.11,
+) -> dict[str, float]:
+    if tax_rate < 0.0 or tax_rate > 1.0:
+        raise ValueError(f"tax_rate must be between 0.0 and 1.0, got {tax_rate}.")
+
+    subtotal = 0.0
+    for item_name, unit_price, quantity in items:
+        if not item_name.strip():
+            raise ValueError("Item name must not be empty.")
+        if unit_price < 0.0:
+            raise ValueError(f"Unit price cannot be negative for {item_name!r}.")
+        if quantity < 0:
+            raise ValueError(f"Quantity cannot be negative for {item_name!r}.")
+        if quantity == 0:
+            continue
+        subtotal += unit_price * quantity
+
+    subtotal = round(subtotal, 2)
+    discount_rate = determine_discount_rate(subtotal=subtotal)
+    discount_amount = round(subtotal * discount_rate, 2)
+    taxable_amount = subtotal - discount_amount
+    tax_amount = round(taxable_amount * tax_rate, 2)
+    total = round(taxable_amount + tax_amount, 2)
+
+    return {
+        "subtotal": subtotal,
+        "discount_rate": discount_rate,
+        "discount_amount": discount_amount,
+        "tax_amount": tax_amount,
+        "total": total,
+    }
+
+
+def render_receipt(
+    items: list[tuple[str, float, int]],
+    tax_rate: float = 0.11,
+) -> str:
+    summary = calculate_receipt(items=items, tax_rate=tax_rate)
+    billable_items = [
+        (name.strip(), price, qty)
+        for name, price, qty in items
+        if qty > 0
+    ]
+    if not billable_items:
+        return "Cart is empty."
+
+    lines: list[str] = ["=== RECEIPT ==="]
+    for name, price, qty in billable_items:
+        line_total = round(price * qty, 2)
+        lines.append(f"{name} x{qty} @ {price:.2f} = {line_total:.2f}")
+
+    discount_pct = int(round(summary["discount_rate"] * 100))
+    tax_pct = int(round(tax_rate * 100))
+    lines.extend(
+        [
+            "---------------",
+            f"Subtotal: {summary['subtotal']:.2f}",
+            f"Discount ({discount_pct}%): -{summary['discount_amount']:.2f}",
+            f"Tax ({tax_pct}%): {summary['tax_amount']:.2f}",
+            f"Total: {summary['total']:.2f}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    sample_cart: list[tuple[str, float, int]] = [
+        ("Python Book", 60.0, 2),
+        ("Bookmark", 5.0, 0),
+        ("Notebook", 20.0, 1),
+    ]
+    print(render_receipt(items=sample_cart, tax_rate=0.11))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(n)` dengan `n = len(items)` — setiap item divalidasi dan diformat dalam satu lintasan linear.
+- **Kompleksitas Ruang**: `O(1)` ruang tambahan pada `calculate_receipt`, dan `O(n)` pada `render_receipt` untuk menampung baris struk.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `decimal.Decimal` untuk akuntansi presisi tinggi**: Pada aplikasi finansial produksi, `Decimal` menghindari perilaku representasi float biner (seperti `0.1 + 0.2 = 0.30000000000000004`). Untuk tingkat dasar Fase 01, `float` dengan `round(..., 2)` yang konsisten sudah sesuai spesifikasi.
+- **Memodelkan item dengan `@dataclass`**: Setelah mempelajari Modul 05, mengganti tuple `(str, float, int)` menjadi dataclass `CartItem` mencegah kesalahan tertukarnya `unit_price` dan `quantity`.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menggabungkan string di dalam loop (`receipt += line + "\n"`)**: Penjumlahan string immutable berulang membuat salinan string baru di tiap iterasi; membangun `list[str]` lalu `"\n".join(lines)` jauh lebih bersih dan `O(n)`.
+- **Menghapus item berkuantitas nol langsung dari `items`**: Memodifikasi list milik pemanggil menimbulkan efek samping tak terduga di luar fungsi.
+
+---
+
+## EX-B03 — Analisis Kehadiran & Rangkaian Hadir Beruntun
+
+### 1. Pendekatan yang Dituju
+
+Lakukan satu lintasan atas `records` sambil memelihara empat penghitung status (`present`, `late`, `absent`, `excused`) serta dua variabel streak (`current_streak`, `longest_streak`). Setelah loop selesai, hitung `active_days = present + late + absent`, lindungi pembagian dari nilai nol saat `active_days == 0`, dan evaluasi boolean `at_risk`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Memperbarui `longest_streak` langsung **di dalam** cabang `"P"` memastikan rangkaian hadir yang berakhir tepat pada elemen terakhir `records` tetap tercatat.
+- Memproses `"E"` dengan menambah `excused` tanpa menyentuh `current_streak` menepati spesifikasi (hari izin menjeda streak tanpa memutus atau menambahnya).
+- Pemeriksaan eksplisit `active_days == 0` menangani list kosong (`[]`) maupun list berisi izin semua (`["E", "E"]`) tanpa memicu `ZeroDivisionError`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-B03 — Analisis Kehadiran & Streak"
+  badge="Python 3.12+"
+  expectedOutput={`{'present': 5, 'late': 1, 'absent': 0, 'excused': 1, 'attendance_rate': 100.0, 'longest_present_streak': 3, 'at_risk': False}\n{'present': 0, 'late': 0, 'absent': 0, 'excused': 2, 'attendance_rate': 100.0, 'longest_present_streak': 0, 'at_risk': False}`}
+  explanation="Satu lintasan linear menormalisasi tiap kode, memvalidasi keabsahan kode, melacak streak melintasi hari izin, dan mencegah pembagian dengan nol."
+>
+```python
+def analyze_attendance(records: list[str]) -> dict[str, int | float | bool]:
+    present = 0
+    late = 0
+    absent = 0
+    excused = 0
+    current_streak = 0
+    longest_streak = 0
+
+    for raw_code in records:
+        code = raw_code.strip().upper()
+
+        if code == "P":
+            present += 1
+            current_streak += 1
+            if current_streak > longest_streak:
+                longest_streak = current_streak
+        elif code == "L":
+            late += 1
+            current_streak = 0
+        elif code == "A":
+            absent += 1
+            current_streak = 0
+        elif code == "E":
+            excused += 1
+        else:
+            raise ValueError(
+                f"Invalid attendance code: {raw_code!r}. Expected 'P', 'L', 'A', or 'E'."
+            )
+
+    active_days = present + late + absent
+    if active_days == 0:
+        attendance_rate = 100.0
+        at_risk = False
+    else:
+        attendance_rate = round(((present + late) / active_days) * 100.0, 2)
+        at_risk = attendance_rate < 75.0 or absent >= 3
+
+    return {
+        "present": present,
+        "late": late,
+        "absent": absent,
+        "excused": excused,
+        "attendance_rate": attendance_rate,
+        "longest_present_streak": longest_streak,
+        "at_risk": at_risk,
+    }
+
+
+if __name__ == "__main__":
+    sample_records = ["P", "P", "E", "P", "L", " p ", "P"]
+    print(analyze_attendance(records=sample_records))
+    print(analyze_attendance(records=["E", " e "]))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(n)` dengan `n = len(records)` — setiap entri diperiksa tepat sekali.
+- **Kompleksitas Ruang**: `O(1)` — hanya membutuhkan sejumlah kecil variabel penghitung dan dictionary hasil berisi 7 kunci.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Menyaring `"E"` ke list terpisah lebih dulu**: Membuat `non_excused = [code for code in normalized if code != "E"]` lalu menghitung streak di `non_excused` tetap benar dan mudah dibaca, meski memakai memori ekstra `O(n)` dan dua lintasan.
+- **Memakai `collections.Counter` untuk penghitungan ditambah loop streak**: Mengurangi kode penambahan penghitung manual, namun satu loop eksplisit sudah ringkas dan langsung memvalidasi kode tak dikenal.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menggabungkan elemen jadi string lalu memisahkannya dengan `.split("A")`**: Trik seperti `"".join(records).replace("E", "").split("A")` menjadi rapuh ketika harus memisah berdasarkan `"A"` sekaligus `"L"` dan gagal memvalidasi entri multi-karakter seperti `"PP"`.
+- **Memperbarui `longest_streak` hanya ketika streak putus (saat `"L"` atau `"A"`)**: Ini bug klasik—jika streak terpanjang berakhir pada elemen terakhir, nilainya tidak pernah tersimpan kecuali diperbarui ulang setelah loop.
+
+---
+
+## EX-B04 — Penghitung Frekuensi Kata dengan Penyaring Stop-Word
+
+### 1. Pendekatan yang Dituju
+
+1. Validasi `top_n >= 0` di awal dan tangani kasus `top_n == 0` lebih cepat.
+2. Bangun `set[str]` stop-word ternormalisasi (`{word.strip().lower() for word in stop_words}`) tanpa mengubah set milik pemanggil.
+3. Pecah `text` berdasarkan spasi, buang tanda baca pinggir setiap token, ubah ke huruf kecil, lewati token kosong maupun stop-word, lalu hitung frekuensi di `dict[str, int]`.
+4. Urutkan pasangan `(word, count)` memakai `key=lambda pair: (-pair[1], pair[0])` dan potong `[:top_n]`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Pengecekan keanggotaan `cleaned in normalized_stops` berjalan dalam waktu rata-rata `O(1)` karena `normalized_stops` adalah `set` berbasis hash.
+- `str.strip(PUNCTUATION_CHARS)` menghapus tanda baca di sisi luar (`"python,"` → `"python"`) sambil mempertahankan karakter internal (`"well-tested"`, `"python's"`).
+- Menegasikan frekuensi (`-pair[1]`) di dalam tuple kunci pengurutan menghasilkan urutan jumlah menurun sekaligus urutan kata alfabetis menaik dalam satu panggilan `sorted()`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-B04 — Frekuensi Kata & Filter Stop-Word"
+  badge="Python 3.12+"
+  expectedOutput={`[('python', 3), ('data', 2)]\n[('cat', 2), ('dog', 2)]`}
+  explanation="Set stop-word ternormalisasi memberi penyaringan O(1), dan kunci tuple (-count, word) menjamin pemecahan seri alfabetis yang deterministik."
+>
+```python
+PUNCTUATION_CHARS: str = ".,!?;:\"'()[]-"
+
+
+def normalize_token(raw_token: str) -> str:
+    return raw_token.strip(PUNCTUATION_CHARS).lower()
+
+
+def top_word_frequencies(
+    text: str,
+    stop_words: set[str],
+    top_n: int = 5,
+) -> list[tuple[str, int]]:
+    if top_n < 0:
+        raise ValueError(f"top_n must be non-negative, got {top_n}.")
+    if top_n == 0 or not text.strip():
+        return []
+
+    normalized_stops: set[str] = {
+        word.strip().lower()
+        for word in stop_words
+        if word.strip()
+    }
+
+    counts: dict[str, int] = {}
+    for raw_token in text.split():
+        cleaned = normalize_token(raw_token=raw_token)
+        if not cleaned or cleaned in normalized_stops:
+            continue
+        counts[cleaned] = counts.get(cleaned, 0) + 1
+
+    ranked = sorted(
+        counts.items(),
+        key=lambda pair: (-pair[1], pair[0]),
+    )
+    return ranked[:top_n]
+
+
+if __name__ == "__main__":
+    sample_text = "Python, python! Learn python; love data, data."
+    print(
+        top_word_frequencies(
+            text=sample_text,
+            stop_words={"Learn"},
+            top_n=2,
+        )
+    )
+    print(
+        top_word_frequencies(
+            text="cat dog apple cat dog",
+            stop_words=set(),
+            top_n=2,
+        )
+    )
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(W + S + U log U)` dengan `W` jumlah token dalam `text`, `S` ukuran `stop_words`, dan `U` jumlah kata unik yang tersisa (pengurutan mendominasi saat `U` besar).
+- **Kompleksitas Ruang**: `O(S + U)` untuk set stop-word ternormalisasi dan dictionary frekuensi.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Memakai `collections.Counter`**: Mengganti dictionary `counts` dengan `Counter` sangat ringkas, tetapi perhatikan bahwa `Counter.most_common(top_n)` **tidak** menjamin pemecahan seri alfabetis—kamu tetap perlu `sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:top_n]` agar urutan seri konsisten.
+- **Memakai `re.findall`**: Ekspresi reguler berguna untuk aturan tokenisasi kompleks (seperti memecah `"word1/word2"`), namun `split()` + `strip()` lebih sederhana dan jelas bagi pemula.
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menyimpan `stop_words` sebagai `list` saat pencarian**: Mengecek `cleaned in stop_list` memindai secara linear (`O(S)` per token), mengubah tahap penyaringan menjadi `O(W * S)`.
+- **Memakai `sorted(..., reverse=True)` dengan `key=lambda pair: (pair[1], pair[0])`**: `reverse=True` membalik *baik* jumlah maupun urutan kata, menghasilkan seri terbalik (`"dog"` sebelum `"cat"`), yang melanggar spesifikasi.
+
+---
+
+## EX-B05 — Auditor Kekuatan Kata Sandi & Pemeriksa CLI Interaktif
+
+### 1. Pendekatan yang Dituju
+
+Pisahkan tanggung jawab menjadi tiga lapisan:
+1. `audit_password(password: str) -> dict[str, str | int | list[str]]`: mesin aturan murni yang mengecek panjang, huruf besar ASCII, huruf kecil ASCII, angka ASCII, simbol khusus, dan keberadaan *whitespace*, sambil mengumpulkan daftar masalah serta menghitung `score` dan `rating`.
+2. `format_audit_report(password: str) -> str`: pemformat tampilan murni yang memanggil `audit_password(password=password)`.
+3. `run_password_cli() -> None`: perulangan terminal tipis yang menangani `input()`, `EOFError`, dan perintah keluar `"quit"`.
+
+### 2. Mengapa Pendekatan Ini Bekerja dengan Baik
+
+- Mengecek `char.isascii() and char.isupper()` (serta pola serupa untuk huruf kecil dan angka) memastikan pencocokan ASCII ketat tanpa keliru meloloskan huruf beraksen atau digit Unicode non-ASCII.
+- Memisahkan `audit_password` dari `run_password_cli` membuat seluruh aturan bisnis 100% dapat diuji otomatis tanpa perlu memalsukan `stdin`/`stdout`.
+- Pengecekan `isinstance(raw_issues, list)` pada `format_audit_report` memungkinkan pemeriksa tipe statis seperti Pyright mempersempit tipe union `str | int | list[str]` secara aman tanpa `Any` maupun `cast()`.
+
+### 3. Implementasi Python 3.12+ Bertipe Langkah demi Langkah
+
+<CodeExample
+  lang="id"
+  title="Solusi Referensi EX-B05 — Auditor Kata Sandi & CLI Interaktif"
+  badge="Python 3.12+"
+  expectedOutput={`Rating: STRONG (5/5)\nIssues: None\n---\nRating: WEAK (4/5)\nIssues:\n- Must not contain any whitespace characters.`}
+  explanation="Logika audit murni dipisahkan dari input() interaktif. Perhatikan pemakaian argumen kata kunci eksplisit pada setiap pemanggilan audit_password() dan format_audit_report()."
+>
+```python
+SPECIAL_CHARS: frozenset[str] = frozenset("!@#$%^&*()-_=+[]{}|;:,.<>?/")
+
+
+def audit_password(password: str) -> dict[str, str | int | list[str]]:
+    issues: list[str] = []
+    passed_rules = 0
+
+    if len(password) >= 10:
+        passed_rules += 1
+    else:
+        issues.append("Must be at least 10 characters long.")
+
+    if any(char.isascii() and char.isupper() for char in password):
+        passed_rules += 1
+    else:
+        issues.append("Must contain at least one uppercase ASCII letter (A-Z).")
+
+    if any(char.isascii() and char.islower() for char in password):
+        passed_rules += 1
+    else:
+        issues.append("Must contain at least one lowercase ASCII letter (a-z).")
+
+    if any(char.isascii() and char.isdigit() for char in password):
+        passed_rules += 1
+    else:
+        issues.append("Must contain at least one ASCII digit (0-9).")
+
+    if any(char in SPECIAL_CHARS for char in password):
+        passed_rules += 1
+    else:
+        issues.append("Must contain at least one special character.")
+
+    has_whitespace = any(char.isspace() for char in password)
+    if has_whitespace:
+        issues.append("Must not contain any whitespace characters.")
+
+    score = max(0, passed_rules - (1 if has_whitespace else 0))
+
+    if has_whitespace or passed_rules < 3:
+        rating = "weak"
+    elif passed_rules == 5:
+        rating = "strong"
+    else:
+        rating = "moderate"
+
+    return {
+        "rating": rating,
+        "score": score,
+        "issues": issues,
+    }
+
+
+def format_audit_report(password: str) -> str:
+    result = audit_password(password=password)
+    rating = str(result["rating"]).upper()
+    score = result["score"]
+    raw_issues = result["issues"]
+
+    lines: list[str] = [f"Rating: {rating} ({score}/5)"]
+    if isinstance(raw_issues, list) and raw_issues:
+        lines.append("Issues:")
+        for issue in raw_issues:
+            lines.append(f"- {issue}")
+    else:
+        lines.append("Issues: None")
+
+    return "\n".join(lines)
+
+
+def run_password_cli() -> None:
+    print("Password Strength Auditor (type 'quit' to exit)")
+    while True:
+        try:
+            candidate = input("Enter password to check: ")
+        except EOFError:
+            print("\nExiting auditor.")
+            break
+
+        if candidate.strip().lower() == "quit":
+            print("Goodbye.")
+            break
+
+        report = format_audit_report(password=candidate)
+        print(report)
+        print()
+
+
+if __name__ == "__main__":
+    print(format_audit_report(password="Python312!"))
+    print("---")
+    print(format_audit_report(password="Python312! "))
+```
+</CodeExample>
+
+### 4. Kompleksitas Waktu dan Ruang
+
+- **Kompleksitas Waktu**: `O(n)` dengan `n = len(password)` — setiap predikat melakukan maksimal satu pemindaian dengan *short-circuit*, dan pencarian keanggotaan pada `SPECIAL_CHARS` bernilai `O(1)`.
+- **Kompleksitas Ruang**: `O(1)` — list `issues` menampung maksimal 6 pesan tetap.
+
+### 5. Pendekatan Alternatif yang Umum
+
+- **Satu lintasan karakter tunggal**: Memindai `password` satu kali sambil mengubah 5 bendera boolean (`has_upper`, `has_lower`, dsb.) di dalam satu loop `for char in password:` menghindari banyak lintasan, meskipun untuk panjang kata sandi normal (8–128 karakter) `any(...)` sama cepat dan lebih deklaratif.
+- **Mengembalikan `@dataclass` atau `TypedDict`**: Setelah mempelajari Modul 05 dan 10, memodelkan hasil sebagai dataclass `PasswordAudit` menghilangkan kebutuhan penyempitan tipe union (`isinstance(raw_issues, list)`).
+
+### 6. Mengapa Pendekatan Tertentu Kurang Cocok
+
+- **Menanamkan `input()` dan `print()` langsung di dalam `audit_password()`**: Mencampur I/O dengan evaluasi aturan mempersulit pengujian otomatis dan menghalangi penggunaan ulang fungsi di aplikasi web atau skrip batch.
+- **Memakai satu regex rumit dengan banyak lookahead**: Pola seperti `^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)...$` hanya menjawab *lulus/gagal*—tidak bisa melaporkan *aturan spesifik mana yang gagal* tanpa tetap melakukan pemeriksaan satu per satu.

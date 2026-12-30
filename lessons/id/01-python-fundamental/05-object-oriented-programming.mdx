@@ -1,0 +1,846 @@
+---
+title: 05 — Pemrograman Berorientasi Objek (OOP)
+description: Modelkan entitas dunia nyata secara rapi di Python menggunakan class, object, enkapsulasi, pewarisan, polimorfisme, abstraksi, komposisi, dataclass, property, dan special methods.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="90–120 menit"
+  prerequisites={[
+    'Modul 01 — Lingkungan Python dan uv',
+    'Modul 02 — Sintaks, Tipe Data, dan Alur Kontrol Python',
+    'Modul 03 — Struktur Data Bawaan',
+    'Modul 04 — Fungsi dan Scope',
+  ]}
+  items={[
+    'Membedakan pemrograman prosedural dengan Pemrograman Berorientasi Objek (OOP) serta memilih kapan class meningkatkan keterbacaan kode.',
+    'Mendefinisikan class, membuat object, menginisialisasi state di __init__, dan memahami cara self terikat ke tiap instance.',
+    'Membedakan instance attribute dari class attribute, serta memilih dengan tepat antara instance method, class method, dan static method.',
+    'Menerapkan enkapsulasi, pewarisan (inheritance), polimorfisme, abstraksi, dan komposisi pada contoh nyata seperti data mahasiswa, produk, dan rekening bank.',
+    'Menggunakan @dataclass dengan frozen=True, slots=True, dan frozenset secara akurat, termasuk memahami shallow immutability dan trade-off memori.',
+    'Mengontrol akses atribut memakai @property serta menyesuaikan perilaku objek dengan special (dunder) methods seperti __repr__, __str__, __eq__, dan __len__.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Saat program berkembang lebih dari beberapa puluh baris, melempar `dict` dan `list` yang terpisah-pisah antar fungsi menjadi sangat rapuh. Satu salah ketik pada kunci kamus (`"balnce"` alih-alih `"balance"`) langsung memunculkan bug diam-diam, dan aturan bisnis—misalnya melarang saldo rekening bernilai negatif—akhirnya terduplikasi di banyak tempat.
+
+**Pemrograman Berorientasi Objek (OOP)** menyatukan **data** (apa yang dimiliki suatu entitas) bersama **perilakunya** (apa yang bisa dilakukan entitas tersebut) ke dalam satu cetakan terpadu bernama **class**. Bahkan saat nanti kamu memakai pustaka data science atau AI di Python, hampir semua yang kamu sentuh—tensor, dataframe, HTTP client, hingga path file—adalah objek. Memahami OOP membuatmu jauh lebih mudah membaca kode pustaka maupun merancang aplikasimu sendiri.
+
+## 1. Pemrograman Prosedural vs. Pemrograman Berorientasi Objek
+
+Pada **pemrograman prosedural**, kode disusun sebagai urutan fungsi yang memproses struktur data terpisah (`dict`, `list`). Pada **OOP**, kita memodelkan konsep domain sebagai **objek** yang membawa status (*state*) sekaligus menjaga aturan validitasnya sendiri.
+
+<Callout variant="intuition" title="Analogi Cetak Biru vs. Rumah Nyata" lang="id">
+  **Class** ibarat cetak biru (*blueprint*) arsitektur rumah: ia menentukan ruangan apa saja yang ada (atribut) dan aksi apa yang bisa dilakukan seperti mengunci pintu (metode). **Object** (atau **instance**) adalah rumah nyata yang dibangun dari cetak biru itu. Kamu bisa membangun sepuluh rumah dari satu cetak biru—mengecat Rumah A menjadi biru tidak mengubah warna Rumah B.
+</Callout>
+
+<ConceptComparison
+  lang="id"
+  title="Pemrograman Prosedural vs. Pemrograman Berorientasi Objek (OOP)"
+  leftTitle="Gaya Prosedural"
+  rightTitle="Gaya Berorientasi Objek (OOP)"
+  rows={[
+    {
+      aspect: 'Unit penyusun utama',
+      left: 'Fungsi dan struktur data terpisah (dict, list, tuple)',
+      right: 'Class dan object yang membungkus data dan perilaku bersama',
+    },
+    {
+      aspect: 'Perlindungan state',
+      left: 'Fungsi mana saja bisa mengubah isi dict secara bebas',
+      right: 'Method dan property memvalidasi perubahan serta menjaga aturan bisnis',
+    },
+    {
+      aspect: 'Paling cocok untuk',
+      left: 'Skrip singkat, pipeline data, transformasi matematis murni',
+      right: 'Entitas dengan identitas, siklus hidup, aturan ketat, dan komponen yang berinteraksi',
+    },
+    {
+      aspect: 'Dukungan di Python',
+      left: 'Didukung penuh (Python bersifat multi-paradigma)',
+      right: 'Didukung penuh—faktanya, setiap nilai di Python sudah merupakan objek',
+    },
+  ]}
+/>
+
+### Istilah Inti OOP
+
+| Istilah | Arti Sederhana |
+| --- | --- |
+| **Class** | Cetakan (*blueprint*) yang mendefinisikan atribut dan metode untuk suatu kategori objek. |
+| **Object (Instance)** | Nilai nyata yang dibuat dari sebuah class dan memiliki datanya sendiri. |
+| **Attribute** | Variabel yang menempel pada class atau objek untuk menyimpan data/status. |
+| **Method** | Fungsi yang didefinisikan di dalam class untuk bekerja dengan objek atau class tersebut. |
+| **Constructor (`__init__`)** | Metode khusus yang dipanggil otomatis saat objek baru dibuat untuk mengisi atribut awal. |
+| **`self`** | Parameter yang merujuk pada objek spesifik tempat metode tersebut sedang dipanggil. |
+
+## 2. Class, Object, Constructor (`__init__`), dan `self`
+
+Mari mulai dengan class `Student` yang bersih. Perhatikan:
+1. Nama class memakai gaya **PascalCase** (`Student`, `BankAccount`).
+2. `__init__` mengisi atribut awal objek dan wajib diberi anotasi pengembalian `-> None`.
+3. Setiap *instance method* menerima `self` sebagai parameter pertama. Saat kamu memanggil `student.is_honors()`, Python otomatis meneruskan `student` sebagai `self`.
+
+<CodeExample
+  lang="id"
+  title="student_basic.py — Mendefinisikan Class dan Membuat Object"
+  badge="Python 3.12+"
+  expectedOutput={`Student: Budi Santoso (S001) | GPA: 3.75 | Honors: True\nStudent: Citra Dewi (S002) | GPA: 3.20 | Honors: False\nSame object? False`}
+  explanation="Student(...) membuat dua instance terpisah di memori. Ketika student_a.summary() dipanggil, Python mengikat self ke student_a; ketika student_b.summary() dipanggil, self terikat ke student_b."
+>
+```python
+class Student:
+    def __init__(self, student_id: str, name: str, gpa: float) -> None:
+        self.student_id = student_id
+        self.name = name
+        self.gpa = gpa
+
+    def is_honors(self) -> bool:
+        return self.gpa >= 3.5
+
+    def summary(self) -> str:
+        return (
+            f"Student: {self.name} ({self.student_id}) "
+            f"| GPA: {self.gpa:.2f} | Honors: {self.is_honors()}"
+        )
+
+
+student_a = Student(student_id="S001", name="Budi Santoso", gpa=3.75)
+student_b = Student(student_id="S002", name="Citra Dewi", gpa=3.20)
+
+print(student_a.summary())
+print(student_b.summary())
+print(f"Same object? {student_a is student_b}")
+```
+</CodeExample>
+
+### Langkah demi Langkah: Apa yang Terjadi Saat `Student(student_id="S001", ...)` Dijalankan?
+
+1. Python mengalokasikan objek `Student` kosong yang baru di memori.
+2. Python memanggil `Student.__init__(self=<objek_baru>, student_id="S001", name="Budi Santoso", gpa=3.75)`.
+3. Di dalam `__init__`, pernyataan `self.student_id = student_id` menempelkan `"S001"` ke objek baru itu.
+4. Python mengembalikan objek yang sudah siap pakai dan mengikat variabel `student_a` ke objek tersebut.
+
+## 3. Instance Attribute vs. Class Attribute
+
+Tidak semua data dimiliki oleh satu objek saja:
+- **Instance attribute** ditetapkan pada `self` (umumnya di dalam `__init__`). Setiap objek punya salinan nilainya sendiri.
+- **Class attribute** didefinisikan langsung di tubuh class. Semua objek berbagi nilai class attribute yang sama (cocok untuk konstanta seperti tarif pajak atau penghitung global).
+
+<CodeExample
+  lang="id"
+  title="product_attributes.py — Instance Attribute vs. Class Attribute"
+  badge="Python 3.12+"
+  expectedOutput={`Notebook total (IDR): 49950.00\nPen total (IDR): 11100.00\nTotal products created: 2`}
+  explanation="tax_rate dan total_created adalah class attribute yang dipakai bersama oleh seluruh Product. Masing-masing Product tetap memiliki instance attribute name dan base_price sendiri."
+>
+```python
+class Product:
+    tax_rate: float = 0.11
+    total_created: int = 0
+
+    def __init__(self, name: str, base_price: float) -> None:
+        self.name = name
+        self.base_price = base_price
+        Product.total_created += 1
+
+    def price_with_tax(self) -> float:
+        return self.base_price * (1.0 + Product.tax_rate)
+
+
+notebook = Product(name="Notebook", base_price=45_000.0)
+pen = Product(name="Pen", base_price=10_000.0)
+
+print(f"{notebook.name} total (IDR): {notebook.price_with_tax():.2f}")
+print(f"{pen.name} total (IDR): {pen.price_with_tax():.2f}")
+print(f"Total products created: {Product.total_created}")
+```
+</CodeExample>
+
+<Callout variant="mistake" title="Contoh Salah: Class Attribute Bertipe Mutable" lang="id">
+  Jangan pernah meletakkan wadah mutable seperti `courses: list[str] = []` langsung di tubuh class jika setiap objek seharusnya punya daftar sendiri! Semua objek akan memodifikasi **list yang sama**.
+
+  ```python
+  # CONTOH SALAH — Jangan lakukan ini!
+  class BrokenStudent:
+      courses: list[str] = []  # Dipakai bersama oleh SEMUA BrokenStudent!
+
+      def __init__(self, name: str) -> None:
+          self.name = name
+
+      def enroll(self, course: str) -> None:
+          self.courses.append(course)
+
+
+  a = BrokenStudent(name="Alya")
+  b = BrokenStudent(name="Rafi")
+  a.enroll(course="Python 101")
+  print(b.courses)  # Tak terduga mencetak ['Python 101']!
+  ```
+
+  **Perbaikan:** Inisialisasi list per objek di dalam `__init__`: `self.courses: list[str] = []`.
+</Callout>
+
+## 4. Instance Method, Class Method, dan Static Method
+
+Python menyediakan tiga jenis metode di dalam class:
+
+| Jenis Metode | Dekorator | Parameter Pertama | Kapan Digunakan |
+| --- | --- | --- | --- |
+| **Instance method** | Tidak ada | `self` (objek) | Perlu membaca atau mengubah data milik objek tertentu. |
+| **Class method** | `@classmethod` | `cls` (class itu sendiri) | Constructor alternatif (mis. parsing dari string/dict) atau membaca konfigurasi level class. |
+| **Static method** | `@staticmethod` | Tidak ada | Fungsi utilitas murni yang secara logis berkaitan dengan class, tanpa butuh `self` maupun `cls`. |
+
+<CodeExample
+  lang="id"
+  title="student_methods.py — Instance, Class, dan Static Method"
+  badge="Python 3.12+"
+  expectedOutput={`Valid ID S009? True\nValid ID 009? False\nParsed student: Nadia Putri (GPA: 3.85)`}
+  explanation="from_record() adalah @classmethod pembuat objek yang mengembalikan instance Student baru (bertipe Self dari modul typing yang merujuk pada class ini). is_valid_student_id() adalah @staticmethod untuk memvalidasi format tanpa perlu membuat objek Student terlebih dahulu."
+>
+```python
+from typing import Self
+
+
+class Student:
+    def __init__(self, student_id: str, name: str, gpa: float) -> None:
+        if not Student.is_valid_student_id(student_id=student_id):
+            raise ValueError(f"Invalid student ID: {student_id}")
+        self.student_id = student_id
+        self.name = name
+        self.gpa = gpa
+
+    def label(self) -> str:
+        return f"{self.name} (GPA: {self.gpa:.2f})"
+
+    @classmethod
+    def from_record(cls, raw_record: str) -> Self:
+        student_id, name, raw_gpa = raw_record.split(",")
+        return cls(
+            student_id=student_id.strip(),
+            name=name.strip(),
+            gpa=float(raw_gpa.strip()),
+        )
+
+    @staticmethod
+    def is_valid_student_id(student_id: str) -> bool:
+        return student_id.startswith("S") and student_id[1:].isdigit()
+
+
+print(f"Valid ID S009? {Student.is_valid_student_id(student_id='S009')}")
+print(f"Valid ID 009? {Student.is_valid_student_id(student_id='009')}")
+
+nadia = Student.from_record(raw_record="S009, Nadia Putri, 3.85")
+print(f"Parsed student: {nadia.label()}")
+```
+</CodeExample>
+
+## 5. Enkapsulasi dan Property (`@property`)
+
+**Enkapsulasi** berarti melindungi status internal objek agar kode dari luar tidak bisa sembarangan membuat objek berada dalam kondisi tidak valid (misalnya mengubah saldo rekening menjadi `-999_999`).
+
+Di Python:
+- **Satu garis bawah di depan** (`_balance`) adalah konvensi untuk menandai *"atribut internal—jangan ubah langsung dari luar class."*
+- **`@property`** mengekspos metode seolah-olah atribut baca-saja (*read-only*), sedangkan **`@nama.setter`** opsional memvalidasi pengubahan nilai secara elegan tanpa perlu metode kaku seperti `get_balance()` / `set_balance()`.
+
+<CodeExample
+  lang="id"
+  title="bank_account.py — Enkapsulasi dengan @property"
+  badge="Python 3.12+"
+  expectedOutput={`Account owner: Dimas | Balance: 150000.00\nAfter deposit: 200000.00\nAfter withdrawal: 125000.00\nMinimum reserve met? True`}
+  explanation="_balance dienkapsulasi di dalam BankAccount. Kode pemanggil membaca account.balance secara bersih lewat @property, sementara deposit() dan withdraw() menjaga agar saldo tidak pernah negatif."
+>
+```python
+class BankAccount:
+    def __init__(self, owner: str, initial_balance: float = 0.0) -> None:
+        if initial_balance < 0.0:
+            raise ValueError("Initial balance cannot be negative.")
+        self._owner = owner
+        self._balance = initial_balance
+
+    @property
+    def owner(self) -> str:
+        return self._owner
+
+    @property
+    def balance(self) -> float:
+        return self._balance
+
+    @property
+    def meets_minimum_reserve(self) -> bool:
+        return self._balance >= 50_000.0
+
+    def deposit(self, amount: float) -> None:
+        if amount <= 0.0:
+            raise ValueError("Deposit amount must be positive.")
+        self._balance += amount
+
+    def withdraw(self, amount: float) -> None:
+        if amount <= 0.0:
+            raise ValueError("Withdrawal amount must be positive.")
+        if amount > self._balance:
+            raise ValueError("Insufficient balance.")
+        self._balance -= amount
+
+
+account = BankAccount(owner="Dimas", initial_balance=150_000.0)
+print(f"Account owner: {account.owner} | Balance: {account.balance:.2f}")
+
+account.deposit(amount=50_000.0)
+print(f"After deposit: {account.balance:.2f}")
+
+account.withdraw(amount=75_000.0)
+print(f"After withdrawal: {account.balance:.2f}")
+print(f"Minimum reserve met? {account.meets_minimum_reserve}")
+```
+</CodeExample>
+
+Kamu juga bisa menambahkan **setter** bila atribut memang boleh diubah dengan validasi—misalnya memperbarui `base_price` produk asalkan nilainya tidak negatif:
+
+<CodeExample
+  lang="id"
+  title="property_setter.py — Setter dengan Validasi"
+  badge="Python 3.12+"
+  expectedOutput={`Initial price: 120000.00\nUpdated price: 95000.00`}
+  explanation="Penugasan item.base_price = 95_000.0 otomatis memanggil metode @base_price.setter sehingga harga negatif akan selalu ditolak."
+>
+```python
+class PricedItem:
+    def __init__(self, name: str, base_price: float) -> None:
+        self.name = name
+        self._base_price = 0.0
+        self.base_price = base_price  # Memakai ulang validasi setter!
+
+    @property
+    def base_price(self) -> float:
+        return self._base_price
+
+    @base_price.setter
+    def base_price(self, value: float) -> None:
+        if value < 0.0:
+            raise ValueError("Price cannot be negative.")
+        self._base_price = value
+
+
+item = PricedItem(name="USB-C Cable", base_price=120_000.0)
+print(f"Initial price: {item.base_price:.2f}")
+
+item.base_price = 95_000.0
+print(f"Updated price: {item.base_price:.2f}")
+```
+</CodeExample>
+
+## 6. Abstraksi, Pewarisan, Polimorfisme, dan Komposisi
+
+Keempat prinsip desain ini membantu menyusun program besar tanpa duplikasi kode:
+
+- **Abstraksi (*Abstraction*)**: Mendefinisikan kontrak perilaku yang bersih (apa yang *bisa dilakukan* objek) sambil menyembunyikan detail internalnya. Di Python, `abc.ABC` dan `@abstractmethod` mewajibkan class turunan mengimplementasikan metode inti.
+- **Pewarisan (*Inheritance* — hubungan "adalah / is-a")**: Class anak (*subclass*) mewarisi sifat class induk (*base class*), memakai ulang logika umum lewat `super()`, lalu menambahkan atau menimpa perilaku khusus.
+- **Polimorfisme (*Polymorphism* — "banyak bentuk")**: Berbagai class berbeda menyediakan antarmuka metode yang sama (misalnya `calculate_total()`), sehingga pemanggil cukup memanggil metode itu secara seragam tanpa percabangan `if/elif` berdasarkan tipe.
+- **Komposisi (*Composition* — hubungan "memiliki / has-a")**: Sebuah class menyimpan objek dari class lain sebagai atributnya (misalnya `ShoppingCart` *memiliki* daftar `CatalogItem`). Bila ragu, **utamakan komposisi dibanding hierarki pewarisan yang dalam** karena komposisi jauh lebih fleksibel dan mudah diuji.
+
+```mermaid
+classDiagram
+    class CatalogItem {
+        <<abstract>>
+        +str sku
+        +str name
+        +float base_price
+        +calculate_total() float
+    }
+    class PhysicalProduct {
+        +float shipping_fee
+        +calculate_total() float
+    }
+    class DigitalProduct {
+        +float discount_rate
+        +calculate_total() float
+    }
+    class ShoppingCart {
+        +str customer_name
+        -list~CatalogItem~ _items
+        +add_item(item) None
+        +checkout_total() float
+    }
+    CatalogItem <|-- PhysicalProduct : Pewarisan (is-a)
+    CatalogItem <|-- DigitalProduct : Pewarisan (is-a)
+    ShoppingCart *-- CatalogItem : Komposisi (has-a)
+```
+
+<CodeExample
+  lang="id"
+  title="oop_pillars.py — Abstraksi, Pewarisan, Polimorfisme, dan Komposisi"
+  badge="Python 3.12+"
+  expectedOutput={`[SKU-01] Mechanical Keyboard -> 875000.00\n[SKU-02] Python E-Book -> 135000.00\nCart total for Sinta (2 items): 1010000.00`}
+  explanation="CatalogItem adalah abstract base class (abstraksi). PhysicalProduct dan DigitalProduct mewarisinya (pewarisan) dan masing-masing mendefinisikan calculate_total() (polimorfisme). ShoppingCart menyimpan objek CatalogItem (komposisi) dan menjumlahkan totalnya tanpa perlu tahu jenis turunan spesifik tiap item."
+>
+```python
+from abc import ABC, abstractmethod
+
+
+class CatalogItem(ABC):
+    def __init__(self, sku: str, name: str, base_price: float) -> None:
+        self.sku = sku
+        self.name = name
+        self.base_price = base_price
+
+    @abstractmethod
+    def calculate_total(self) -> float:
+        """Kembalikan harga akhir yang harus dibayar untuk item ini."""
+
+
+class PhysicalProduct(CatalogItem):
+    def __init__(
+        self,
+        sku: str,
+        name: str,
+        base_price: float,
+        shipping_fee: float,
+    ) -> None:
+        super().__init__(sku=sku, name=name, base_price=base_price)
+        self.shipping_fee = shipping_fee
+
+    def calculate_total(self) -> float:
+        return self.base_price + self.shipping_fee
+
+
+class DigitalProduct(CatalogItem):
+    def __init__(
+        self,
+        sku: str,
+        name: str,
+        base_price: float,
+        discount_rate: float,
+    ) -> None:
+        super().__init__(sku=sku, name=name, base_price=base_price)
+        self.discount_rate = discount_rate
+
+    def calculate_total(self) -> float:
+        return self.base_price * (1.0 - self.discount_rate)
+
+
+class ShoppingCart:
+    def __init__(self, customer_name: str) -> None:
+        self.customer_name = customer_name
+        self._items: list[CatalogItem] = []
+
+    def add_item(self, item: CatalogItem) -> None:
+        self._items.append(item)
+
+    def checkout_total(self) -> float:
+        return sum(item.calculate_total() for item in self._items)
+
+    def receipt_lines(self) -> list[str]:
+        return [
+            f"[{item.sku}] {item.name} -> {item.calculate_total():.2f}"
+            for item in self._items
+        ]
+
+
+keyboard = PhysicalProduct(
+    sku="SKU-01",
+    name="Mechanical Keyboard",
+    base_price=850_000.0,
+    shipping_fee=25_000.0,
+)
+ebook = DigitalProduct(
+    sku="SKU-02",
+    name="Python E-Book",
+    base_price=150_000.0,
+    discount_rate=0.10,
+)
+
+cart = ShoppingCart(customer_name="Sinta")
+cart.add_item(item=keyboard)
+cart.add_item(item=ebook)
+
+for line in cart.receipt_lines():
+    print(line)
+
+print(
+    f"Cart total for {cart.customer_name} ({len(cart.receipt_lines())} items): "
+    f"{cart.checkout_total():.2f}"
+)
+```
+</CodeExample>
+
+## 7. Dataclass, `frozen=True`, `slots=True`, dan `frozenset`
+
+Ketika sebuah class utamanya berfungsi menyimpan data terstruktur (seperti `StudentRecord` atau `ProductSpec`), menulis `__init__`, `__repr__`, dan `__eq__` secara manual terasa berulang. Standard library Python menyediakan **`@dataclass`** untuk menghasilkan metode-metode tersebut otomatis dari deklarasi field bertipe.
+
+### 7.1. Dasar `@dataclass`
+
+```python
+from dataclasses import dataclass, field
+
+
+@dataclass
+class StudentRecord:
+    student_id: str
+    name: str
+    gpa: float
+    completed_courses: list[str] = field(default_factory=list)
+```
+
+Perhatikan penggunaan `field(default_factory=list)`—sama seperti class biasa, kamu tidak boleh menulis `completed_courses: list[str] = []` di dalam dataclass (Python bahkan langsung melempar `ValueError` untuk melindungimu dari bug berbagi list!).
+
+### 7.2. `frozen=True` dan Fakta tentang *Shallow Immutability*
+
+Menambahkan `frozen=True` pada `@dataclass(frozen=True)` membuat Python menolak pengubahan ulang atribut (`obj.gpa = 4.0` memicu `FrozenInstanceError`) dan otomatis menghasilkan `__hash__` agar objek bisa dimasukkan ke `set` atau dijadikan kunci `dict` (selama semua field-nya juga *hashable*).
+
+<Callout variant="note" title="Pembedaan Penting: frozen=True Adalah Shallow Immutability, BUKAN Deep Immutability" lang="id">
+  `frozen=True` hanya mencegah **pengikatan ulang (*reassignment*) atribut** pada objek dataclass itu sendiri. Jika salah satu field menyimpan **objek mutable** seperti `list` atau `dict`, Python **tidak membekukan** isi di dalam list tersebut! Referensi atributnya memang terkunci, tetapi elemen list masih bisa diubah di tempat (*in-place*).
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/python-memory-references.svg"
+  alt="Diagram yang menunjukkan variabel Python menyimpan referensi ke objek mutable versus immutable di memori"
+  caption="Di Python, atribut menyimpan referensi ke objek. frozen=True mengunci slot referensi pada dataclass, tetapi list mutable yang dirujuk tetap bisa dimodifikasi kecuali kamu memakai koleksi immutable seperti tuple atau frozenset."
+  lightSurface={true}
+/>
+
+Bandingkan contoh asumsi yang keliru dengan desain immutable yang benar menggunakan `tuple` dan **`frozenset`**:
+
+<CodeExample
+  lang="id"
+  title="frozen_shallow_vs_immutable.py — Shallow Immutability vs. tuple & frozenset"
+  badge="Python 3.12+"
+  expectedOutput={`Shallow frozen tags after .append(): ['audio', 'sale']\nImmutable product: P-100 | Price: 250000.00 | Tags: ['audio', 'wireless']\nReassignment blocked: FrozenInstanceError\nHashable for set membership? True`}
+  explanation="Pada ShallowFrozenProduct, frozen=True memang melarang bad.tags = ['new'], tetapi bad.tags.append('sale') tetap berhasil karena list di baliknya bersifat mutable. Menggantinya ke frozenset[str] membuat tag benar-benar immutable dan menjadikan ProductSnapshot hashable."
+>
+```python
+from dataclasses import FrozenInstanceError, dataclass
+
+
+# CONTOH SALAH ASUMSI: frozen=True dengan field list yang mutable
+@dataclass(frozen=True)
+class ShallowFrozenProduct:
+    sku: str
+    tags: list[str]
+
+
+bad_product = ShallowFrozenProduct(sku="P-099", tags=["audio"])
+bad_product.tags.append("sale")  # Tetap berhasil! List-nya masih mutable.
+print(f"Shallow frozen tags after .append(): {bad_product.tags}")
+
+
+# LEBIH BAIK: frozen=True dipadukan tipe immutable (str, float, tuple, frozenset)
+@dataclass(frozen=True, slots=True)
+class ProductSnapshot:
+    sku: str
+    price: float
+    tags: frozenset[str]
+
+
+good_product = ProductSnapshot(
+    sku="P-100",
+    price=250_000.0,
+    tags=frozenset(["wireless", "audio"]),
+)
+print(
+    f"Immutable product: {good_product.sku} | "
+    f"Price: {good_product.price:.2f} | Tags: {sorted(good_product.tags)}"
+)
+
+try:
+    good_product.price = 199_000.0  # type: ignore[misc]
+except FrozenInstanceError as exc:
+    print(f"Reassignment blocked: {type(exc).__name__}")
+
+catalog_cache: set[ProductSnapshot] = {good_product}
+print(f"Hashable for set membership? {good_product in catalog_cache}")
+```
+</CodeExample>
+
+### 7.3. Memahami `frozenset` dan Trade-Off `slots=True`
+
+- **`frozenset`**: Versi immutable dari `set`. Mendukung pengecekan keanggotaan (`"audio" in tags`), gabungan (`|`), irisan (`&`), dan selisih (`-`), tetapi tidak punya `.add()` atau `.remove()`. Karena isinya tidak bisa berubah, `frozenset` bersifat **hashable**—ideal untuk tag atau daftar izin di dalam `@dataclass(frozen=True)` maupun sebagai kunci `dict`.
+- **`slots=True`** (tersedia pada `@dataclass(slots=True)` sejak Python 3.10+): Normalnya, setiap objek Python menyimpan atributnya di kamus fleksibel per objek bernama `__dict__`. Dengan `slots=True`, Python menyiapkan slot memori tetap hanya untuk field yang dideklarasikan:
+  - **Keuntungan**: Pemakaian memori jauh lebih hemat saat membuat ribuan atau jutaan objek, akses atribut sedikit lebih cepat, dan langsung melempar `AttributeError` bila kamu salah ketik nama atribut baru saat runtime (mis. `product.prcie = 10`).
+  - **Trade-off**: Kamu tidak bisa menambahkan atribut baru secara dinamis di luar definisi class, dan menggabungkan `slots=True` pada pewarisan berganda (*multiple inheritance*) yang kompleks memerlukan perhatian ekstra.
+
+<ConceptComparison
+  lang="id"
+  title="Perbandingan Opsi Dataclass Mutable vs. Immutable & Slotted"
+  leftTitle="@dataclass Standar"
+  rightTitle="@dataclass(frozen=True, slots=True)"
+  rows={[
+    {
+      aspect: 'Pengubahan ulang atribut',
+      left: 'Diizinkan bebas setelah objek dibuat',
+      right: 'Diblokir dengan FrozenInstanceError (shallow immutability)',
+    },
+    {
+      aspect: 'Hashability (bisa di set/kunci dict)',
+      left: 'Tidak hashable secara default',
+      right: 'Hashable jika seluruh tipe field immutable (str, int, tuple, frozenset)',
+    },
+    {
+      aspect: '__dict__ per instance',
+      left: 'Ada (memakai memori lebih besar, boleh tambah atribut dinamis)',
+      right: 'Dihapus oleh slots=True (hemat memori, menolak salah ketik/atribut liar)',
+    },
+    {
+      aspect: 'Kasus penggunaan terbaik',
+      left: 'Entitas yang statusnya memang berubah (mis. keranjang belanja aktif)',
+      right: 'Objek nilai, konfigurasi, snapshot, dan koleksi data berukuran besar',
+    },
+  ]}
+/>
+
+## 8. Special (Dunder) Methods & Representasi Objek
+
+Python memungkinkan class buatanmu bekerja mulus dengan sintaks bawaan (`print()`, `repr()`, `==`, `len()`) lewat **special methods**—sering disebut **dunder methods** (singkatan dari *double underscore*):
+
+| Special Method | Dipicu Oleh | Fungsi |
+| --- | --- | --- |
+| `__repr__(self) -> str` | `repr(obj)`, debugger, REPL, mencetak isi list | Representasi tegas untuk developer (idealnya mirip sintaks pemanggilan constructor). |
+| `__str__(self) -> str` | `str(obj)`, `print(obj)` | Teks ramah baca untuk pengguna akhir. Jika tidak dibuat, Python memakai `__repr__`. |
+| `__eq__(self, other: object) -> bool` | `obj_a == obj_b` | Perbandingan kesetaraan berbasis nilai, bukan sekadar alamat memori. |
+| `__len__(self) -> int` | `len(obj)` | Mengembalikan jumlah/ukuran logis dari objek wadah. |
+
+<CodeExample
+  lang="id"
+  title="roster_dunder.py — __repr__, __str__, __eq__, dan __len__"
+  badge="Python 3.12+"
+  expectedOutput={`str(): Course Python 101 (2 students)\nrepr(): CourseRoster(code='PY101', title='Python 101', count=2)\nLength: 2\nEqual rosters? True`}
+  explanation="__str__ menghasilkan teks ringkas untuk print(), sedangkan __repr__ memberi informasi presisi untuk developer. __len__ membuat len(roster) bekerja alami, dan __eq__ membandingkan isi kode serta daftar mahasiswa alih-alih alamat memori."
+>
+```python
+class CourseRoster:
+    def __init__(self, code: str, title: str, student_ids: list[str]) -> None:
+        self.code = code
+        self.title = title
+        self.student_ids = list(student_ids)
+
+    def __repr__(self) -> str:
+        return (
+            f"CourseRoster(code={self.code!r}, title={self.title!r}, "
+            f"count={len(self.student_ids)})"
+        )
+
+    def __str__(self) -> str:
+        return f"Course {self.title} ({len(self.student_ids)} students)"
+
+    def __len__(self) -> int:
+        return len(self.student_ids)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CourseRoster):
+            return NotImplemented
+        return (
+            self.code == other.code
+            and self.student_ids == other.student_ids
+        )
+
+
+roster_a = CourseRoster(
+    code="PY101",
+    title="Python 101",
+    student_ids=["S001", "S002"],
+)
+roster_b = CourseRoster(
+    code="PY101",
+    title="Python 101",
+    student_ids=["S001", "S002"],
+)
+
+print(f"str(): {roster_a}")
+print(f"repr(): {roster_a!r}")
+print(f"Length: {len(roster_a)}")
+print(f"Equal rosters? {roster_a == roster_b}")
+```
+</CodeExample>
+
+## 9. Kesalahan Umum dalam OOP
+
+<Callout variant="mistake" title="Kesalahan 1: Lupa Menulis self di Definisi Method" lang="id">
+  Menulis `def deposit(amount: float) -> None:` di dalam class memicu `TypeError: BankAccount.deposit() takes 1 positional argument but 2 were given` saat dipanggil melalui objek, karena Python otomatis mengirim objek sebagai argumen pertama. Selalu sertakan `self` pada instance method (atau pakai `@staticmethod` jika metode memang tidak butuh objek).
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Mengira frozen=True Membekukan Field Secara Mendalam" lang="id">
+  Meletakkan `list` atau `dict` di dalam `@dataclass(frozen=True)` tetap mengizinkan `.append()` atau perubahan isi di tempat. Jika kamu membutuhkan kekekalan sejati dan *hashability*, gunakan `tuple` sebagai pengganti `list` dan `frozenset` sebagai pengganti `set`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Memaksakan Pewarisan Ketika Komposisi Lebih Tepat" lang="id">
+  Hindari membuat `ShoppingCart` mewarisi `Product` atau `Student` mewarisi `Course`. Gunakan **uji "is-a"**: `DigitalProduct` *adalah* `CatalogItem` (pewarisan), sedangkan `ShoppingCart` *memiliki* banyak `CatalogItem` (komposisi).
+</Callout>
+
+## 10. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M05-EX1"
+  title="Bangun BankAccount Terenkapsulasi dengan Riwayat Transaksi"
+  difficulty="basic"
+  prerequisites={['Class, __init__, @property, dan dunder methods']}
+  objectives={[
+    'Menjaga aturan saldo non-negatif melalui metode dan property.',
+    'Mengimplementasikan __str__ yang ramah dibaca dan __repr__ yang informatif.',
+  ]}
+  acceptanceCriteria={[
+    'BankAccount menyimpan _balance dan _history secara internal serta menyediakan property baca-saja balance dan owner.',
+    'deposit(amount=...) dan withdraw(amount=...) menolak nominal non-positif maupun saldo kurang dengan ValueError.',
+    'len(account) mengembalikan jumlah transaksi yang tercatat.',
+    'Seluruh metode buatan sendiri memiliki anotasi tipe lengkap dan dipanggil menggunakan keyword arguments eksplisit.',
+  ]}
+  hints={[
+    'Simpan catatan transaksi di self._history: list[str] = [] di dalam __init__.',
+    'Implementasikan __len__(self) -> int yang mengembalikan len(self._history).',
+  ]}
+>
+  Di proyek latihan pribadimu, buat class `BankAccount` yang melacak `_owner`, `_balance`, dan `_history`. Tambahkan `deposit`, `withdraw`, `@property` baca-saja untuk `balance` dan `owner`, serta `__repr__`, `__str__`, dan `__len__`. Pastikan setoran tidak valid atau penarikan melebihi saldo memicu `ValueError`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M05-EX2"
+  title="Rancang Sistem Order Immutable dengan Komposisi & Dataclass"
+  difficulty="challenge"
+  prerequisites={['M05-EX1', 'ABC, @dataclass(frozen=True, slots=True), frozenset']}
+  objectives={[
+    'Menggabungkan frozen slotted dataclass, frozenset, abstraksi, dan komposisi secara bersih.',
+    'Membuktikan bagaimana objek nilai yang immutable mencegah efek samping tak sengaja antar pesanan.',
+  ]}
+  acceptanceCriteria={[
+    'ProductSpec berupa @dataclass(frozen=True, slots=True) dengan field sku: str, name: str, unit_price: float, dan tags: frozenset[str].',
+    'DiscountPolicy berupa abstract base class dengan abstract method apply(subtotal: float) -> float, beserta minimal dua turunan (NoDiscount dan PercentageDiscount).',
+    'Order memakai komposisi untuk menyimpan daftar OrderLine dan satu DiscountPolicy, lalu menghitung final_total() secara polimorfik.',
+    'Tunjukkan bahwa ProductSpec bersifat hashable dan tidak bisa diubah setelah dibuat.',
+  ]}
+  hints={[
+    'Buat frozen dataclass OrderLine berisi product: ProductSpec dan quantity: int.',
+    'Berikan discount_policy: DiscountPolicy ke Order.__init__ lewat keyword argument.',
+  ]}
+>
+  Bangun modul penagihan mini yang menggabungkan `ProductSpec` (`@dataclass(frozen=True, slots=True)` dengan tag `frozenset[str]`), hierarki abstrak `DiscountPolicy`, dan class `Order` berbasis komposisi. Tulis skrip singkat untuk menguji dua kebijakan diskon berbeda pada produk yang sama serta verifikasi bahwa `ProductSpec` bisa dimasukkan ke dalam `set`.
+</ExerciseCard>
+
+## 11. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 05"
+  questions={[
+    {
+      id: 'M05-ID-Q1',
+      prompt: 'Kamu membuat @dataclass(frozen=True) class Student dengan field courses: list[str]. Apa yang terjadi jika kamu menjalankan student.courses.append("Math")?',
+      options: [
+        {
+          label: 'Python melempar FrozenInstanceError karena frozen=True membekukan seluruh field beserta isinya secara mendalam.',
+          explanation: 'Kurang tepat—frozen=True hanya memblokir pengikatan ulang atribut pada Student, bukan membekukan objek mutable di dalam atribut tersebut.',
+        },
+        {
+          label: 'Append tetap berhasil karena frozen=True bersifat shallow immutability dan tidak membekukan list di baliknya.',
+          explanation: 'Benar! Untuk mencegah perubahan isi, gunakan koleksi immutable seperti tuple[str, ...] atau frozenset[str].',
+        },
+        {
+          label: 'Python otomatis mengubah list menjadi tuple saat runtime.',
+          explanation: 'Dataclass tidak otomatis mengonversi tipe field saat runtime.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'frozen=True hanya mencegah reassignment atribut pada instance (shallow immutability). Padukan dengan tuple atau frozenset untuk kekekalan sejati.',
+    },
+    {
+      id: 'M05-ID-Q2',
+      prompt: 'Mengapa @dataclass(slots=True) bermanfaat ketika kamu menyimpan 500.000 objek koordinat atau produk di memori?',
+      options: [
+        {
+          label: 'Menghilangkan __dict__ per instance sehingga menghemat memori dan mencegah penambahan atribut liar akibat salah ketik.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Otomatis membuat setiap field menjadi read-only seperti frozen=True.',
+          explanation: 'slots=True mengatur tata letak memori dan daftar nama atribut yang diizinkan, bukan kekekalan nilai. Kamu tetap butuh frozen=True untuk read-only.',
+        },
+        {
+          label: 'Mengenkripsi atribut internal agar tidak bisa dibaca kode luar.',
+          explanation: 'slots=True adalah optimasi memori dan struktur atribut, bukan fitur enkripsi.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'slots=True mengganti kamus per objek dengan slot memori tetap, menghemat RAM dalam skala besar sekaligus mendeteksi typo nama atribut lebih dini.',
+    },
+    {
+      id: 'M05-ID-Q3',
+      prompt: 'Kapan kamu sebaiknya memilih komposisi daripada pewarisan?',
+      options: [
+        {
+          label: 'Setiap kali dua class kebetulan punya satu nama atribut yang sama.',
+          explanation: 'Kesamaan nama atribut saja belum menjadi alasan kuat untuk pewarisan ataupun komposisi.',
+        },
+        {
+          label: 'Ketika satu objek memiliki hubungan "has-a" terhadap objek lain (seperti Order berisi Product), bukan spesialisasi "is-a".',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Tidak pernah—pewarisan selalu lebih unggul dalam OOP.',
+          explanation: 'Pohon pewarisan yang dalam cepat menjadi kaku; komposisi umumnya lebih lentur dan modular.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Gunakan pewarisan untuk hubungan spesialisasi "is-a" sejati, dan gunakan komposisi untuk merakit objek yang saling bekerja sama ("has-a").',
+    },
+    {
+      id: 'M05-ID-Q4',
+      prompt: 'Apa perbedaan utama antara __repr__ dan __str__ di Python?',
+      options: [
+        {
+          label: '__repr__ ditujukan untuk representasi developer/debugging yang tegas, sedangkan __str__ untuk tampilan ramah baca bagi pengguna.',
+          explanation: 'Benar!',
+        },
+        {
+          label: '__str__ hanya dipakai di dataclass, sementara __repr__ hanya di class biasa.',
+          explanation: 'Kedua special method bekerja pada semua class Python.',
+        },
+        {
+          label: '__repr__ harus mengembalikan int, sedangkan __str__ mengembalikan str.',
+          explanation: 'Baik __repr__ maupun __str__ wajib mengembalikan str.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Selalu sediakan __repr__ yang jelas untuk debugging dan log; tambahkan __str__ saat pengguna akhir membutuhkan format teks yang lebih ramah.',
+    },
+  ]}
+/>
+
+## 12. Ringkasan
+
+- **OOP** menyatukan data (**atribut**) dan perilaku (**metode**) ke dalam **class** untuk mencetak **object**.
+- Gunakan `__init__(self, ...) -> None` untuk mengisi status per objek, class attribute untuk konstanta bersama (jangan pernah memakai list mutable bersama), `@classmethod` untuk constructor alternatif, dan `@staticmethod` untuk fungsi bantu tanpa state.
+- Lindungi aturan bisnis dengan **enkapsulasi** (`_atribut`) dan **`@property`**.
+- Padukan **abstraksi** (`ABC`), **pewarisan**, **polimorfisme**, dan **komposisi** secara bijak—utamakan komposisi untuk hubungan *"has-a"*.
+- Gunakan **`@dataclass`** untuk model data terstruktur, **`frozen=True`** untuk *shallow immutability* (padukan dengan `tuple` atau **`frozenset`** untuk kekekalan penuh), dan **`slots=True`** untuk efisiensi memori.
+- Implementasikan **`__repr__`**, **`__str__`**, **`__eq__`**, dan **`__len__`** agar objekmu bekerja selaras dengan fitur bawaan Python.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya mampu menulis class Python bertipe lengkap dengan __init__, instance/class/static method, serta validasi @property.',
+    'Saya memahami mengapa class attribute bertipe mutable memicu bug berbagi state antar objek.',
+    'Saya dapat menjelaskan enkapsulasi, pewarisan, polimorfisme, abstraksi, dan komposisi dengan contoh nyata.',
+    'Saya memahami perilaku akurat @dataclass(frozen=True, slots=True)—termasuk sifat shallow immutability dan peran frozenset.',
+    'Saya sudah menerapkan __repr__, __str__, __eq__, dan __len__ serta menyelesaikan latihan praktik.',
+  ]}
+/>
+
+## 13. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Classes](https://docs.python.org/3/tutorial/classes.html)
+- [Dokumentasi Standard Library — dataclasses](https://docs.python.org/3/library/dataclasses.html)
+- [Dokumentasi Standard Library — abc (Abstract Base Classes)](https://docs.python.org/3/library/abc.html)
+- [Python Data Model — Special Method Names](https://docs.python.org/3/reference/datamodel.html#special-method-names)

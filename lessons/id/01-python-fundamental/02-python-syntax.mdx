@@ -1,0 +1,689 @@
+---
+title: 02 — Sintaks Python dan Konsep Inti
+description: Kuasai variabel, tipe data dasar, operator, alur kontrol, truthiness, mutability, kesetaraan vs identitas (== vs is), serta debugging logika dasar di Python 3.12+.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="75–90 menit"
+  prerequisites={[
+    'Modul 01 selesai: Python 3.12+ terpasang dan mampu menjalankan skrip lewat uv run python',
+  ]}
+  items={[
+    'Membuat variabel dengan penamaan yang baik dan memahami model referensi objek Python.',
+    'Menggunakan int, float, str, bool, None, serta konversi tipe data secara eksplisit.',
+    'Menggabungkan operator aritmatika, perbandingan, logika, dan penugasan dengan urutan prioritas yang benar.',
+    'Mengendalikan alur eksekusi dengan if/elif/else, perulangan for, while, break, continue, dan pass.',
+    'Memahami truthiness, mutability, serta perbedaan penting antara == (kesetaraan nilai) dan is (identitas objek).',
+    'Mendiagnosis dan memperbaiki bug logika dasar secara sistematis.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Setiap program yang kelak kamu bangun—baik pipeline AI, API web, maupun skrip pembersihan data—tersusun dari variabel, tipe data, percabangan, dan perulangan. Lebih penting lagi, banyak bug Python yang halus tidak memunculkan error sintaks; kode tetap berjalan tetapi diam-diam menghasilkan angka yang salah akibat presisi float, salah paham soal truthiness, referensi mutable yang terbagi, atau tertukar antara `==` dan `is`. Menguasai model mental ini sejak awal mengubah coba-coba menjadi rekayasa yang terukur.
+
+## 1. Variabel & Cara Python Menyimpan Objek
+
+<Callout variant="intuition" title="Label yang Menempel pada Objek, Bukan Kotak" lang="id">
+  Banyak tutorial menggambarkan variabel sebagai "kotak" berisi nilai. Di Python, model mental yang lebih akurat adalah **label nama (referensi)** yang menunjuk ke sebuah **objek** di memori. Menulis `b = a` tidak menyalin objek—melainkan menempelkan label kedua `b` ke objek yang persis sama dengan yang ditunjuk `a`.
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/python-memory-references.svg"
+  alt="Diagram variabel Python sebagai referensi yang menunjuk ke objek immutable dan mutable di memori"
+  caption="Di Python, variabel adalah label yang menunjuk ke objek di memori. Rebinding memindahkan label; mutasi mengubah isi objek."
+  lightSurface={true}
+/>
+
+Kamu membuat variabel cukup dengan operator penugasan `=`:
+
+<CodeExample
+  lang="id"
+  title="Membuat dan Memindahkan Referensi Variabel"
+  badge="Python 3.12+"
+  expectedOutput={`Course: Python Fundamentals\nEnrolled students: 32\nUpdated students: 35`}
+  explanation="Setiap penugasan mengikat sebuah nama ke objek. Menugaskan ulang student_count memindahkan label ke objek integer baru (35); integer lama (32) tidak lagi ditunjuk oleh nama tersebut."
+>
+```python
+course_title = "Python Fundamentals"
+student_count = 32
+
+print(f"Course: {course_title}")
+print(f"Enrolled students: {student_count}")
+
+# Pindahkan label student_count ke objek integer baru
+student_count = 35
+print(f"Updated students: {student_count}")
+```
+</CodeExample>
+
+## 2. Aturan & Konvensi Penamaan (PEP 8)
+
+Python menerapkan **aturan sintaks** untuk nama (*identifier*) sekaligus menganjurkan **konvensi gaya PEP 8**:
+
+- **Karakter yang diizinkan**: huruf (`a–z`, `A–Z`), angka (`0–9`), dan garis bawah (`_`), namun nama **tidak boleh diawali angka** (`2nd_score` tidak valid).
+- **Peka huruf besar/kecil** (*case-sensitive*): `score` dan `Score` adalah dua variabel berbeda.
+- **Tidak boleh memakai keyword Python**: kamu tidak boleh menamai variabel `if`, `for`, `class`, `return`, `True`, atau `None`.
+- **Konvensi PEP 8**:
+  - Gunakan **`snake_case`** untuk variabel dan fungsi: `total_price`, `user_email`, `is_active`.
+  - Gunakan **`UPPER_SNAKE_CASE`** untuk konstanta: `MAX_RETRIES = 3`, `TAX_RATE = 0.11`.
+  - Pilih nama deskriptif (`elapsed_seconds`) daripada singkatan samar (`es`, `x1`).
+
+## 3. Tipe Data Dasar & Hierarki Tipe Standar
+
+Setiap nilai di Python adalah objek bertipe tertentu yang menentukan operasi apa saja yang valid. Kamu dapat memeriksa tipe objek memakai `type()`.
+
+| Tipe | Contoh | Kategori | Mutability | Arti Sederhana |
+| --- | --- | --- | --- | --- |
+| `int` | `42`, `-7`, `1_000_000` | Bilangan bulat | Immutable | Angka tanpa koma |
+| `float` | `3.14`, `-0.5`, `1e-3` | Bilangan desimal | Immutable | Angka titik mengambang |
+| `str` | `"halo"`, `'Python'` | Urutan teks | Immutable | String / teks |
+| `bool` | `True`, `False` | Nilai logika | Immutable | Benar atau salah |
+| `NoneType` | `None` | Ketiadaan nilai | Immutable | Kosong / tidak bernilai |
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c4/Python_3._The_standard_type_hierarchy-en.svg"
+  alt="Diagram hierarki tipe data standar Python 3 meliputi None, Numbers, Sequences, Set types, dan Mappings"
+  caption="Hierarki tipe standar Python 3. Perhatikan bahwa bool adalah subtipe dari int, dan string berada di kelompok urutan immutable."
+  lightSurface={true}
+/>
+
+### 3.1 Integer (`int`) dan Floating-Point (`float`)
+
+- **`int`** mendukung bilangan bulat sebesar apa pun tanpa overflow. Garis bawah (`1_000_000`) membantu keterbacaan dan diabaikan oleh Python.
+- **`float`** memakai representasi biner IEEE 754. Karena sebagian pecahan desimal (seperti `0.1` dan `0.2`) berulang tak terhingga dalam biner, perbandingan `==` langsung pada float bisa menghasilkan kejutan.
+
+<CodeExample
+  lang="id"
+  title="Integer, Float, dan Presisi Biner"
+  badge="Python 3.12+"
+  expectedOutput={`Population: 275000000\nExact float sum: 0.30000000000000004\n0.1 + 0.2 == 0.3 -> False\nmath.isclose -> True`}
+  explanation="0.1 + 0.2 menghasilkan 0.30000000000000004 dalam floating-point biner. Gunakan math.isclose() (atau decimal.Decimal untuk uang) alih-alih == langsung pada hasil komputasi float."
+>
+```python
+import math
+
+population = 275_000_000
+print(f"Population: {population}")
+
+total = 0.1 + 0.2
+print(f"Exact float sum: {total}")
+print(f"0.1 + 0.2 == 0.3 -> {total == 0.3}")
+print(f"math.isclose -> {math.isclose(total, 0.3)}")
+```
+</CodeExample>
+
+### 3.2 String (`str`)
+
+String menyimpan teks Unicode yang diapit tanda kutip tunggal (`'...'`), ganda (`"..."`), atau tiga kutip (`"""..."""` untuk teks multibaris). **f-string** (`f"..."`) memungkinkan kamu menyisipkan ekspresi dan memformat angka dengan rapi:
+
+<CodeExample
+  lang="id"
+  title="String dan Pemformatan f-string"
+  badge="Python 3.12+"
+  expectedOutput={`Cleaned: bima pratama\nTitle: Bima Pratama\nReceipt: Item 'Coffee' costs $4.50`}
+  explanation="Metode string seperti .strip(), .lower(), dan .title() selalu mengembalikan objek string baru tanpa mengubah string aslinya karena str bersifat immutable."
+>
+```python
+raw_name = "  BiMa PrAtAmA  "
+cleaned_name = raw_name.strip().lower()
+formatted_name = cleaned_name.title()
+
+item_name = "Coffee"
+unit_price = 4.5
+
+print(f"Cleaned: {cleaned_name}")
+print(f"Title: {formatted_name}")
+print(f"Receipt: Item '{item_name}' costs ${unit_price:.2f}")
+```
+</CodeExample>
+
+### 3.3 Boolean (`bool`)
+
+`bool` hanya memiliki dua nilai: `True` dan `False` (huruf awal kapital). Boolean dihasilkan oleh operator perbandingan dan menjadi dasar keputusan percabangan. Karena `bool` merupakan subtipe `int`, `True == 1` dan `False == 0`.
+
+### 3.4 Konversi Tipe Data (Type Conversion)
+
+Python bersifat **strongly typed**: Python tidak diam-diam menjumlahkan string `"10"` dengan integer `5`. Lakukan konversi eksplisit menggunakan `int()`, `float()`, `str()`, atau `bool()`.
+
+<CodeExample
+  lang="id"
+  title="Konversi Tipe Data secara Eksplisit"
+  badge="Python 3.12+"
+  expectedOutput={`Quantity: 4 (<class 'int'>)\nSubtotal: 49.96\nSummary: Total items = 4`}
+  explanation="Mengonversi teks mentah dari input pengguna atau file memakai int() dan float() membuat perhitungan aman dan eksplisit. Teks tak valid seperti int('abc') akan memunculkan ValueError."
+>
+```python
+raw_quantity = "4"
+raw_price = "12.49"
+
+quantity = int(raw_quantity)
+unit_price = float(raw_price)
+subtotal = quantity * unit_price
+
+print(f"Quantity: {quantity} ({type(quantity)})")
+print(f"Subtotal: {subtotal:.2f}")
+print("Summary: Total items = " + str(quantity))
+```
+</CodeExample>
+
+## 4. Operator
+
+### 4.1 Operator Aritmatika
+
+| Operator | Fungsi | Contoh | Hasil |
+| --- | --- | --- | --- |
+| `+` | Penjumlahan (atau penggabungan string) | `7 + 2` | `9` |
+| `-` | Pengurangan | `7 - 2` | `5` |
+| `*` | Perkalian | `7 * 2` | `14` |
+| `/` | Pembagian desimal (selalu menghasilkan `float`) | `7 / 2` | `3.5` |
+| `//` | Pembagian bulat ke bawah (*floor division*) | `7 // 2` | `3` |
+| `%` | Modulo (sisa bagi) | `7 % 2` | `1` |
+| `**` | Perpangkatan | `2 ** 3` | `8` |
+
+**Prioritas operator** mengikuti aturan matematika: tanda kurung `()` terlebih dahulu, lalu `**`, kemudian `*`, `/`, `//`, `%`, lalu `+`, `-`. Saat ragu, tambahkan tanda kurung agar maksud kode tetap jelas.
+
+### 4.2 Operator Perbandingan
+
+Operator perbandingan menghasilkan `bool`: `==` (sama dengan), `!=` (tidak sama dengan), `<` (kurang dari), `<=` (kurang dari atau sama dengan), `>` (lebih besar dari), `>=` (lebih besar atau sama dengan). Python juga mendukung **perbandingan berantai** (*chained comparisons*):
+
+```python
+score = 84
+is_b_grade = 80 <= score < 90  # True (setara dengan 80 <= score and score < 90)
+```
+
+### 4.3 Operator Logika (`and`, `or`, `not`)
+
+- `a and b`: `True` hanya jika **kedua** kondisi bernilai truthy.
+- `a or b`: `True` jika **minimal satu** kondisi bernilai truthy.
+- `not a`: membalik nilai kebenaran (`not True` menjadi `False`).
+
+Python menerapkan **short-circuit evaluation**: pada `divisor != 0 and (100 / divisor > 5)`, bila `divisor` bernilai `0`, Python langsung berhenti tanpa mengeksekusi pembagian sehingga terhindar dari `ZeroDivisionError`.
+
+### 4.4 Operator Penugasan (Assignment Operators)
+
+Operator penugasan gabungan menyederhanakan pembaruan nilai: `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`. Misalnya, `points += 10` menambahkan `10` ke `points`.
+
+<CodeExample
+  lang="id"
+  title="Menggabungkan Operator Aritmatika, Perbandingan, Logika, dan Penugasan"
+  badge="Python 3.12+"
+  expectedOutput={`Total minutes: 135 -> 2h 15m\nEligible for discount: True\nFinal balance: 85.0`}
+  explanation="Floor division (//) mengambil jam penuh dan modulo (%) mengambil sisa menit. Logika short-circuit memeriksa status member dan belanja minimum sebelum mengurangi saldo dengan -=."
+>
+```python
+total_minutes = 135
+hours = total_minutes // 60
+remaining_minutes = total_minutes % 60
+print(f"Total minutes: {total_minutes} -> {hours}h {remaining_minutes}m")
+
+is_member = True
+cart_total = 100.0
+eligible = is_member and cart_total >= 50.0
+print(f"Eligible for discount: {eligible}")
+
+if eligible:
+    cart_total -= 15.0
+print(f"Final balance: {cart_total}")
+```
+</CodeExample>
+
+## 5. Pernyataan Kondisional (`if`, `elif`, `else`)
+
+Python menentukan blok kode lewat **indentasi** (4 spasi sesuai PEP 8), bukan kurung kurawal. Pernyataan kondisional memeriksa syarat dari atas ke bawah dan menjalankan **hanya cabang pertama yang bernilai truthy**.
+
+```mermaid
+flowchart TD
+    A["Mulai: Baca score"] --> B{"score >= 90?"}
+    B -- "Ya" --> C["grade = 'A'"]
+    B -- "Tidak" --> D{"score >= 75?"}
+    D -- "Ya" --> E["grade = 'B'"]
+    D -- "Tidak" --> F{"score >= 60?"}
+    F -- "Ya" --> G["grade = 'C'"]
+    F -- "Tidak" --> H["grade = 'D' (Perlu Review)"]
+    C --> I["Cetak grade"]
+    E --> I
+    G --> I
+    H --> I
+```
+
+<CodeExample
+  lang="id"
+  title="Klasifikasi Nilai Ujian dengan if / elif / else"
+  badge="Python 3.12+"
+  expectedOutput={`Score 82 -> Grade B`}
+  explanation="Langkah demi langkah: 82 >= 90 bernilai False, maka Python memeriksa elif berikutnya. 82 >= 75 bernilai True sehingga grade diisi 'B' dan cabang sisanya dilewati."
+>
+```python
+score = 82
+
+if score >= 90:
+    grade = "A"
+elif score >= 75:
+    grade = "B"
+elif score >= 60:
+    grade = "C"
+else:
+    grade = "D"
+
+print(f"Score {score} -> Grade {grade}")
+```
+</CodeExample>
+
+## 6. Perulangan: `for`, `while`, `break`, `continue`, dan `pass`
+
+### 6.1 Perulangan `for`
+
+Gunakan `for` ketika kamu ingin menelusuri urutan yang sudah jelas (karakter dalam string, elemen list, atau deret angka dari `range()`):
+
+- `range(5)` menghasilkan `0, 1, 2, 3, 4` (batas akhir bersifat **eksklusif**).
+- `range(1, 6)` menghasilkan `1, 2, 3, 4, 5`.
+- `range(0, 10, 2)` menghasilkan `0, 2, 4, 6, 8`.
+
+### 6.2 Perulangan `while`
+
+Gunakan `while` ketika pengulangan bergantung pada kondisi dinamis yang berubah selama eksekusi—seperti menunggu input valid atau menghitung mundur. Pastikan kondisi pada akhirnya menjadi `False` agar tidak terjebak **infinite loop**.
+
+### 6.3 Pengendali Perulangan: `break`, `continue`, dan `pass`
+
+- **`break`**: langsung menghentikan perulangan terdekat.
+- **`continue`**: melompati sisa iterasi saat ini dan langsung menuju iterasi berikutnya.
+- **`pass`**: tidak melakukan apa-apa; dipakai sebagai placeholder sintaks saat Python mewajibkan blok terindentasi.
+
+<CodeExample
+  lang="id"
+  title="Penggunaan for, while, continue, break, dan pass"
+  badge="Python 3.12+"
+  expectedOutput={`Processing valid reading: 12\nProcessing valid reading: 18\nStop signal reached at -999!\nCountdown: 3\nCountdown: 2\nCountdown: 1`}
+  explanation="Angka negatif selain -999 dilewati dengan continue; angka -999 menghentikan loop lewat break. Loop while mengurangi remaining di tiap langkah sehingga berhenti dengan bersih."
+>
+```python
+readings = [12, -1, 18, -999, 25]
+
+for value in readings:
+    if value == -999:
+        print("Stop signal reached at -999!")
+        break
+    if value < 0:
+        continue
+    if value == 0:
+        pass  # Disiapkan untuk penanganan kalibrasi sensor nanti
+    print(f"Processing valid reading: {value}")
+
+remaining = 3
+while remaining > 0:
+    print(f"Countdown: {remaining}")
+    remaining -= 1
+```
+</CodeExample>
+
+## 7. Truthiness
+
+Di Python, objek apa pun—bukan cuma `True` atau `False`—dapat dievaluasi dalam kondisi `if` atau `while`. Sifat ini disebut **truthiness**.
+
+Semua objek bawaan bernilai **truthy** kecuali daftar kecil nilai **falsy** berikut:
+- `False`
+- `None`
+- Angka nol: `0`, `0.0`, `0j`
+- Koleksi dan string kosong: `""`, `[]`, `()`, `{}`, `set()`
+
+<CodeExample
+  lang="id"
+  title="Pengecekan Truthiness Idiomatik vs Pengecekan None Eksplisit"
+  badge="Python 3.12+"
+  expectedOutput={`Username is missing.\nExplicit score provided: 0`}
+  explanation="Memakai 'if not username:' sangat rapi untuk string kosong. Namun untuk angka di mana 0 adalah nilai sah, selalu gunakan 'if exam_score is not None:' alih-alih 'if exam_score:'."
+>
+```python
+username = ""
+if not username:
+    print("Username is missing.")
+
+exam_score: int | None = 0
+if exam_score is not None:
+    print(f"Explicit score provided: {exam_score}")
+```
+</CodeExample>
+
+## 8. Mutability (Objek Mutable vs. Immutable)
+
+- **Objek immutable** (`int`, `float`, `bool`, `str`, `tuple`, `None`) **tidak dapat diubah isinya di tempat**. Operasi yang tampak mengubah nilai sebenarnya menciptakan objek baru lalu memindahkan label variabel.
+- **Objek mutable** (`list`, `dict`, `set`) **dapat diubah isinya di tempat** tanpa mengganti identitas objeknya di memori.
+
+<CodeExample
+  lang="id"
+  title="Rebinding Objek Immutable vs Aliasing Objek Mutable"
+  badge="Python 3.12+"
+  expectedOutput={`Immutable -> original_word: hello, copy_word: hello!\nMutable -> team_a: ['Alya', 'Bima', 'Citra']\nMutable -> team_b: ['Alya', 'Bima', 'Citra']`}
+  explanation="copy_word += '!' membuat objek string baru sehingga original_word tetap utuh. Sebaliknya, team_b = team_a menempelkan dua label ke list yang SAMA; menambahkan elemen lewat team_b ikut mengubah objek yang dilihat team_a."
+>
+```python
+# Immutable: str
+original_word = "hello"
+copy_word = original_word
+copy_word += "!"
+print(f"Immutable -> original_word: {original_word}, copy_word: {copy_word}")
+
+# Mutable: list
+team_a = ["Alya", "Bima"]
+team_b = team_a  # Alias yang menunjuk ke objek list yang persis sama
+team_b.append("Citra")
+print(f"Mutable -> team_a: {team_a}")
+print(f"Mutable -> team_b: {team_b}")
+```
+</CodeExample>
+
+## 9. Kesetaraan (`==`) versus Identitas (`is`)
+
+Ini adalah salah satu pembedaan paling fundamental di Python:
+
+<ConceptComparison
+  lang="id"
+  title="Kesetaraan (==) vs. Identitas (is)"
+  leftTitle="== (Kesetaraan Nilai)"
+  rightTitle="is (Identitas Objek)"
+  rows={[
+    {
+      aspect: 'Pertanyaan yang dijawab',
+      left: 'Apakah kedua objek memiliki nilai yang sama?',
+      right: 'Apakah kedua label menunjuk ke objek yang persis sama di memori (id() sama)?',
+    },
+    {
+      aspect: 'Penggunaan tepat',
+      left: 'Membandingkan angka, string, list, dictionary, dan data pengguna',
+      right: 'Memeriksa singleton: x is None, x is not None, atau cek identitas khusus',
+    },
+    {
+      aspect: 'Risiko jika salah pakai',
+      left: 'Perbandingan objek kustom terhadap None bisa ditimpa oleh __eq__',
+      right: 'Memakai is untuk string atau int bisa gagal tak terduga karena caching internal CPython',
+    },
+  ]}
+/>
+
+<CodeExample
+  lang="id"
+  title="Membedakan == dan is"
+  badge="Python 3.12+"
+  expectedOutput={`list_a == list_b -> True\nlist_a is list_b -> False\nlist_a is list_c -> True\nresult is None -> True`}
+  explanation="list_a dan list_b memiliki isi sama (== bernilai True), tetapi keduanya adalah dua objek list terpisah di memori (is bernilai False). list_c adalah alias list_a sehingga list_a is list_c bernilai True."
+>
+```python
+list_a = [1, 2, 3]
+list_b = [1, 2, 3]
+list_c = list_a
+
+print(f"list_a == list_b -> {list_a == list_b}")
+print(f"list_a is list_b -> {list_a is list_b}")
+print(f"list_a is list_c -> {list_a is list_c}")
+
+result: str | None = None
+print(f"result is None -> {result is None}")
+```
+</CodeExample>
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah: Menggunakan `is` untuk Perbandingan Nilai"
+  badge="Contoh Salah"
+  expectedOutput={`a == b -> True\na is b -> False`}
+  explanation="CPython menyimpan cache integer kecil (-5 sampai 256) sebagai optimasi internal, sehingga pemula sering tertipu mengira `is` membandingkan nilai. Untuk angka besar atau string dinamis, `is` bernilai False meski nilainya sama. Selalu gunakan == untuk membandingkan nilai!"
+>
+```python
+# CONTOH SALAH: jangan gunakan `is` untuk membandingkan angka atau string
+a = int("1000")
+b = int("1000")
+
+print(f"a == b -> {a == b}")
+print(f"a is b -> {a is b}")
+```
+</CodeExample>
+
+## 10. Debugging Logika Dasar
+
+Saat kode berjalan tanpa pesan error namun keluarannya salah, kamu menghadapi **bug logika**. Ikuti siklus debugging empat langkah ini:
+
+1. **Prediksi** nilai yang *seharusnya* dimiliki tiap variabel sebelum kode dijalankan.
+2. **Inspeksi** nilai antara secara nyata menggunakan sintaks f-string `f"{variable=}"`.
+3. **Isolasi** baris terkecil tempat prediksi dan kenyataan mulai berbeda (cek nilai batas seperti `0`, `1`, data kosong, serta `<` vs `<=`).
+4. **Verifikasi** perbaikan dengan kasus normal dan kasus tepi (*edge cases*).
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah: Cabang elif Tidak Pernah Tercapai (Bug Logika)"
+  badge="Contoh Salah"
+  expectedOutput={`Buggy grade for 95: C`}
+  explanation="Karena 95 >= 60 diperiksa lebih dulu dan bernilai True, Python langsung mengisi 'C' tanpa pernah memeriksa >= 90. Urutkan syarat dari yang paling ketat ke yang paling longgar."
+>
+```python
+# CONTOH SALAH: kondisi terlalu luas ditaruh di urutan pertama
+score = 95
+
+if score >= 60:
+    grade = "C"
+elif score >= 75:
+    grade = "B"
+elif score >= 90:
+    grade = "A"
+else:
+    grade = "D"
+
+print(f"Buggy grade for {score}: {grade}")
+```
+</CodeExample>
+
+<CodeExample
+  lang="id"
+  title="Melacak Bug Off-by-One dengan Inspeksi f-string"
+  badge="Python 3.12+"
+  expectedOutput={`step: n=1, running_total=1\nstep: n=2, running_total=3\nstep: n=3, running_total=6\nstep: n=4, running_total=10\nstep: n=5, running_total=15\nSum 1..5 = 15`}
+  explanation="Kesalahan klasik adalah menulis range(1, 5) yang berhenti di 4 sehingga hasilnya 10 bukan 15. Mencetak f'{n=}, {running_total=}' langsung memperlihatkan nilai iterasi terakhir dan memastikan range(1, limit + 1) dibutuhkan."
+>
+```python
+limit = 5
+running_total = 0
+
+for n in range(1, limit + 1):
+    running_total += n
+    print(f"step: {n=}, {running_total=}")
+
+print(f"Sum 1..{limit} = {running_total}")
+```
+</CodeExample>
+
+## 11. Kesalahan Umum Pemula
+
+<Callout variant="mistake" title="Kesalahan 1: Memakai = Alih-alih == pada Kondisi" lang="id">
+  `=` melakukan penugasan nilai; `==` membandingkan dua nilai. Menulis `if status = "ok":` akan memunculkan `SyntaxError`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Menganggap 0 atau False Sebagai Data Kosong" lang="id">
+  Jika diskon atau nilai ujian secara sah bisa bernilai `0`, menulis `if score:` keliru menganggap `0` sebagai tidak ada data. Gunakan `if score is not None:`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Membandingkan Float Langsung dengan ==" lang="id">
+  Aritmatika floating-point biner dapat menghasilkan `0.30000000000000004`. Bandingkan float dengan `math.isclose()`, atau pakai `decimal.Decimal` untuk perhitungan uang.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Lupa Memperbarui Variabel Kondisi di Loop while" lang="id">
+  Jika `while count > 0:` lupa menyertakan `count -= 1`, kondisi akan selalu `True` sehingga program macet (tekan `Ctrl+C` di terminal untuk menghentikan infinite loop).
+</Callout>
+
+## 12. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M02-EX1"
+  title="Kalkulator Ongkos Kirim Cerdas"
+  difficulty="basic"
+  prerequisites={['Variabel, aritmatika, if/elif/else, dan f-string']}
+  objectives={[
+    'Mengonversi input string mentah menjadi tipe numerik secara aman.',
+    'Menerapkan urutan if/elif/else dan operator logika secara tepat.',
+  ]}
+  acceptanceCriteria={[
+    'Gratis ongkir (0.0) bila total belanja >= 50.0 atau pengguna berstatus VIP.',
+    'Tarif datar 5.0 bila berat <= 2.0 kg; 12.0 bila berat > 2.0 kg.',
+    'Menampilkan rincian terformat 2 angka di belakang koma.',
+    'Menangani nilai batas (50.0, 2.0, 0.0) dengan benar.',
+  ]}
+  hints={[
+    'Periksa syarat gratis ongkir paling pertama agar cabang berikutnya hanya mengurus ongkir berbayar.',
+    'Uji dengan cart_total = 50.0 dan weight_kg = 2.0 untuk memastikan operator >= dan <= tepat.',
+  ]}
+>
+  Buat skrip Python di folder latihanmu dimulai dari `raw_cart_total = "48.50"`, `raw_weight_kg = "2.0"`, dan `is_vip = False`. Konversi string ke `float`, hitung ongkos kirim dan total akhir sesuai aturan di atas, lalu cetak struk yang rapi. Uji ulang dengan `is_vip = True` serta `raw_weight_kg = "3.5"`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M02-EX2"
+  title="Penganalisis Log Sensor & Debugger Logika"
+  difficulty="challenge"
+  prerequisites={['M02-EX1', 'Perulangan for, continue, break, truthiness, dan cek None']}
+  objectives={[
+    'Memproses data campuran berisi nilai 0 yang sah, kekosongan None, dan kode berhenti sentinel.',
+    'Membedakan 0 dari None memakai is not None.',
+  ]}
+  acceptanceCriteria={[
+    'Untuk readings = [22, 0, None, -5, 19, 999, 30], abaikan None dan angka negatif.',
+    'Sertakan 0 sebagai pembacaan valid dalam perhitungan jumlah data dan rata-rata.',
+    'Hentikan pemrosesan segera saat menemui nilai sentinel 999.',
+    'Menghasilkan count = 3, total = 41, average = 13.67 (dibulatkan 2 desimal).',
+  ]}
+  hints={[
+    'Periksa value is None sebelum perbandingan numerik seperti value < 0 agar tidak terjadi TypeError.',
+    'Periksa value == 999 dengan break sebelum memperbarui total.',
+  ]}
+>
+  Proses list `readings = [22, 0, None, -5, 19, 999, 30]` memakai loop `for`. Lewati data hilang (`None`) maupun angka negatif, anggap `0` sebagai suhu sah, berhenti tepat saat menemui `999`, lalu hitung jumlah data valid, total, dan rata-ratanya dengan aman tanpa pembagian nol jika tidak ada data valid.
+</ExerciseCard>
+
+## 13. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 02"
+  questions={[
+    {
+      id: 'M02-ID-Q1',
+      prompt: 'Diberikan `x = [10, 20]` dan `y = [10, 20]`, apa hasil evaluasi `x == y` dan `x is y`?',
+      options: [
+        {
+          label: 'x == y bernilai True, dan x is y bernilai True.',
+          explanation: 'Setiap literal [10, 20] membuat objek list terpisah di memori sehingga identitasnya berbeda.',
+        },
+        {
+          label: 'x == y bernilai True, dan x is y bernilai False.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'x == y bernilai False, dan x is y bernilai False.',
+          explanation: 'Kedua list berisi elemen yang sama dengan urutan sama sehingga == bernilai True.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: '== memeriksa kesamaan nilai isi objek; is memeriksa apakah kedua nama menunjuk objek yang persis sama di memori.',
+    },
+    {
+      id: 'M02-ID-Q2',
+      prompt: 'Mengapa `if score is not None:` lebih aman daripada `if score:` saat `score` bertipe `int | None`?',
+      options: [
+        {
+          label: 'Karena 0 bersifat falsy di Python, sehingga `if score:` keliru menganggap nilai sah 0 sebagai kosong.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena `if score:` memunculkan TypeError jika score berupa integer.',
+          explanation: 'Integer sah dipakai dalam konteks boolean—0 falsy dan angka bukan nol truthy.',
+        },
+        {
+          label: 'Karena `is not None` otomatis mengubah string menjadi integer.',
+          explanation: 'Pengecekan identitas tidak pernah melakukan konversi tipe.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Memeriksa `is not None` membedakan angka 0 yang valid dari ketiadaan nilai (None).',
+    },
+    {
+      id: 'M02-ID-Q3',
+      prompt: 'Apa isi `a` dan `b` setelah menjalankan `a = [1, 2]; b = a; b.append(3)`?',
+      options: [
+        {
+          label: 'a adalah [1, 2] dan b adalah [1, 2, 3].',
+          explanation: 'Penugasan tidak menyalin list mutable; kedua nama menunjuk objek list yang sama.',
+        },
+        {
+          label: 'a adalah [1, 2, 3] dan b adalah [1, 2, 3].',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Python memunculkan TypeError karena list bersifat immutable.',
+          explanation: 'List bersifat mutable dan mendukung .append() di tempat.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'b = a mengikat b ke objek list yang sama dengan a, sehingga mutasi lewat b juga terlihat lewat a.',
+    },
+    {
+      id: 'M02-ID-Q4',
+      prompt: 'Pada `divisor != 0 and (100 / divisor > 5)`, apa yang terjadi ketika `divisor` bernilai `0`?',
+      options: [
+        {
+          label: 'Python memunculkan ZeroDivisionError karena mengevaluasi kedua sisi sebelum `and`.',
+          explanation: 'Python menerapkan short-circuit pada `and`, sehingga sisi kanan dilewati saat sisi kiri sudah False.',
+        },
+        {
+          label: 'Ekspresi melakukan short-circuit dan menghasilkan False dengan aman tanpa membagi dengan nol.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Ekspresi menghasilkan None.',
+          explanation: 'Operand kiri `divisor != 0` bernilai bool False, yang langsung dikembalikan oleh `and`.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Short-circuit evaluation berhenti segera setelah hasil akhir operator `and` atau `or` sudah pasti.',
+    },
+  ]}
+/>
+
+## 14. Ringkasan
+
+- Variabel Python adalah **referensi (label)** ke objek di memori dengan konvensi `snake_case` (PEP 8).
+- Tipe dasar (`int`, `float`, `str`, `bool`, `None`) bersifat **immutable**, sedangkan koleksi seperti `list` bersifat **mutable**.
+- Gunakan konversi eksplisit (`int()`, `float()`, `str()`), pahami prioritas operator serta short-circuit, dan bandingkan float memakai `math.isclose()`.
+- Kendalikan alur dengan `if`/`elif`/`else`, `for`, `while`, `break`, `continue`, dan `pass`.
+- Pakai `==` untuk **kesetaraan nilai** dan `is` / `is not` untuk **identitas objek** (khususnya `is None`).
+- Lacak bug logika secara sistematis dengan `f"{var=}"` dan uji nilai batas.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya memahami variabel Python sebagai referensi objek dan menerapkan konvensi penamaan PEP 8.',
+    'Saya dapat memakai int, float, str, bool, None, konversi eksplisit, serta operator inti dengan benar.',
+    'Saya dapat menulis percabangan if/elif/else serta loop for/while dengan break, continue, dan pass.',
+    'Saya memahami truthiness, mutability vs immutability, serta perbedaan == dan is.',
+    'Saya telah menyelesaikan kedua latihan dan menguji nilai batas seperti 0 dan None.',
+  ]}
+/>
+
+## 15. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Informal Introduction to Python](https://docs.python.org/3/tutorial/introduction.html)
+- [Tutorial Resmi Python — More Control Flow Tools](https://docs.python.org/3/tutorial/controlflow.html)
+- [Dokumentasi Python — Built-in Types & Truth Value Testing](https://docs.python.org/3/library/stdtypes.html)
+- [PEP 8 — Style Guide for Python Code](https://peps.python.org/pep-0008/)
+- [Floating-Point Arithmetic: Issues and Limitations](https://docs.python.org/3/tutorial/floatingpoint.html)

@@ -1,0 +1,329 @@
+---
+title: Kuis 01 — Fundamental Python (Modul 01–06)
+description: Sepuluh soal penalaran, membaca kode, debugging, dan skenario nyata yang mencakup lingkungan Python, sintaks, struktur data, fungsi, OOP, serta penanganan error.
+---
+
+import { Callout } from '@components/Callout';
+import { Quiz } from '@components/Quiz';
+
+Kuis ini menguji pemahamanmu pada **Modul 01 hingga 06**: lingkungan Python dengan `uv`, sintaks inti dan semantik kesetaraan, struktur data bawaan, fungsi dan rekursi, kelas dan *dataclass*, serta penanganan *exception* secara defensif.
+
+<Callout variant="note" title="Tips Mengerjakan Soal Membaca Kode" lang="id">
+  Telusuri setiap potongan kode baris demi baris sebelum memilih jawaban—perhatikan identitas objek, batas *slicing*, mutasi di tempat (*in-place mutation*), tumpukan pemanggilan (*call stack*), dan perambatan *exception*. Untuk ringkasan lengkap seluruh pembahasan setelah selesai, buka [Kunci Jawaban Kuis Editorial](/learning-ai/id/01-python-fundamental/editorial/quizzes/answer-key/).
+</Callout>
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Kuis 01 — Fundamental Python (QF-01 s.d. QF-10)"
+  questions={[
+    {
+      id: 'QF-01',
+      prompt: 'Skenario (Modul 01): Proyek A membutuhkan httpx==0.25.0 dan Proyek B membutuhkan httpx==0.28.1 di komputer yang sama. Kamu mengelola keduanya dengan uv lalu meng-commit pyproject.toml dan uv.lock (sementara .venv/ diabaikan di .gitignore). Mengapa virtual environment dan uv.lock bersama-sama menyelesaikan konflik dependensi sekaligus menjamin reproduksibilitas?',
+      options: [
+        {
+          label: 'Setiap proyek memiliki folder .venv/ terisolasi sehingga paket tidak saling menimpa, sementara uv.lock mengunci versi eksak beserta hash kriptografis dependensi langsung maupun turunan agar rekan tim dapat mereproduksi lingkungan identik lewat uv sync.',
+          explanation: 'Benar! Virtual environment mengisolasi paket per proyek, sedangkan uv.lock mengunci grafik dependensi hasil resolusi lintas komputer.',
+        },
+        {
+          label: 'uv.lock mengenkripsi .venv/ sehingga kedua proyek dapat berbagi satu folder Python sistem global secara aman tanpa memasang paket dua kali.',
+          explanation: 'uv.lock tidak mengenkripsi .venv/, dan proyek tidak berbagi site-packages global; setiap proyek memakai .venv/ terpisah.',
+        },
+        {
+          label: 'Virtual environment mengompilasi file Python menjadi binary C mandiri, sementara uv.lock mencegah rekan tim mengedit pyproject.toml.',
+          explanation: 'Virtual environment hanya mengisolasi jalur interpreter dan paket terpasang (bukan mengompilasi ke C), dan uv.lock tidak mengunci izin edit file.',
+        },
+        {
+          label: '.venv/ saja sudah menjamin versi dependensi turunan identik di semua komputer, sehingga uv.lock hanyalah salinan rapi dari pyproject.toml.',
+          explanation: '.venv/ berisi jalur dan binary spesifik OS sehingga tidak boleh di-commit; uv.lock-lah file otomatis yang mengunci versi turunan secara presisi.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Virtual environment (.venv/) mengisolasi paket setiap proyek agar Proyek A dan Proyek B tidak saling merusak, sedangkan uv.lock mengunci versi eksak dan hash SHA-256 seluruh dependensi langsung maupun tidak langsung sehingga semua developer dan CI mendapatkan lingkungan yang persis sama melalui uv sync.',
+    },
+    {
+      id: 'QF-02',
+      prompt: 'Membaca Kode (Modul 02): Apa yang dicetak kode ini, dan mengapa memakai `is` alih-alih `==` untuk membandingkan nilai dapat menimbulkan hasil tak terduga di Python?',
+      code: `def compare_lists(left: list[int], right: list[int]) -> tuple[bool, bool]:
+    return (left == right, left is right)
+
+
+expected = [10, 20, 30]
+actual = [10, 20, 30]
+result = compare_lists(left=expected, right=actual)
+print(result)`,
+      options: [
+        {
+          label: '(True, True) — karena Python otomatis menggabungkan dua list dengan elemen sama menjadi satu objek di memori.',
+          explanation: 'Setiap literal list membuat objek list baru yang terpisah di memori, sehingga expected dan actual memiliki identitas berbeda (left is right bernilai False).',
+        },
+        {
+          label: '(True, False) — karena == membandingkan nilai sedangkan is memeriksa apakah dua nama menunjuk ke objek memori yang persis sama (identitas), yang bahkan bisa tampak tidak konsisten pada integer yang di-cache atau string yang di-intern.',
+          explanation: 'Benar! expected dan actual memiliki nilai sama (== bernilai True), tetapi keduanya adalah dua objek list terpisah di memori (is bernilai False).',
+        },
+        {
+          label: '(False, True) — karena is membandingkan nilai secara mendalam sedangkan == hanya memeriksa alamat memori.',
+          explanation: 'Ini terbalik: == memeriksa kesamaan nilai, sedangkan is memeriksa identitas objek (objek yang sama di memori).',
+        },
+        {
+          label: 'Menimbulkan TypeError karena operator is tidak boleh dipakai pada objek mutable seperti list.',
+          explanation: 'Setiap objek Python memiliki identitas unik, sehingga operator is bisa dipakai pada pasangan objek apa pun tanpa TypeError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Operator == memeriksa apakah dua objek bernilai sama (True untuk [10, 20, 30] == [10, 20, 30]), sedangkan is memeriksa apakah kedua nama menunjuk objek yang persis sama di memori (False untuk dua list yang dibuat terpisah). Memakai is untuk perbandingan nilai berbahaya karena CPython melakukan caching integer kecil dan interning beberapa string, sehingga `is` bisa kebetulan True di tes kecil lalu False pada input lain. Gunakan `is` hanya untuk singleton seperti `x is None`.',
+    },
+    {
+      id: 'QF-03',
+      prompt: 'Membaca Kode (Modul 03): Apa keluaran potongan kode berikut saat menggunakan indeks negatif (`path[-1]`) dan slicing (`path[1:-1]`)?',
+      code: `def extract_tail(path: list[str]) -> tuple[str, list[str]]:
+    return (path[-1], path[1:-1])
+
+
+segments = ["home", "projects", "data", "report.csv"]
+output = extract_tail(path=segments)
+print(output)`,
+      options: [
+        {
+          label: "('home', ['projects', 'data', 'report.csv'])",
+          explanation: 'Indeks -1 mengakses elemen terakhir ("report.csv"), bukan elemen pertama ("home"), dan batas akhir -1 pada slicing bersifat eksklusif.',
+        },
+        {
+          label: "('report.csv', ['projects', 'data', 'report.csv'])",
+          explanation: 'Pada slicing Python start:stop, indeks stop bersifat eksklusif sehingga elemen indeks -1 ("report.csv") tidak ikut masuk ke path[1:-1].',
+        },
+        {
+          label: "('report.csv', ['projects', 'data'])",
+          explanation: 'Benar! path[-1] mengembalikan elemen terakhir ("report.csv") dan path[1:-1] mengambil elemen mulai indeks 1 hingga tepat sebelum elemen terakhir.',
+        },
+        {
+          label: 'Menimbulkan IndexError karena Python tidak mengizinkan indeks negatif pada list.',
+          explanation: 'Python secara resmi mendukung indeks negatif pada sequence: -1 adalah elemen terakhir, -2 kedua dari belakang, dan seterusnya.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Indeks negatif -1 mengambil elemen terakhir list ("report.csv"). Pada slice path[1:-1], indeks awal 1 bersifat inklusif ("projects") dan indeks akhir -1 bersifat eksklusif (berhenti tepat sebelum "report.csv"), sehingga menghasilkan ["projects", "data"].',
+    },
+    {
+      id: 'QF-04',
+      prompt: 'Skenario (Modul 03): Kamu harus memvalidasi 200.000 user ID yang masuk terhadap daftar blokir berisi 50.000 ID unik dengan memeriksa `user_id in blocked_ids` untuk tiap ID. Struktur data bawaan mana yang paling tepat menyimpan `blocked_ids`, dan mengapa?',
+      options: [
+        {
+          label: 'list[str], karena pengecekan keanggotaan dengan `in` pada list selalu berjalan dalam waktu konstan O(1).',
+          explanation: 'Pengecekan `in` pada list memindai elemen satu per satu secara linear O(n), sehingga 200.000 pencarian pada 50.000 elemen akan sangat lambat.',
+        },
+        {
+          label: 'tuple[str, ...], karena sifat immutable membuat Python otomatis memakai binary search saat menjalankan `in`.',
+          explanation: 'Meskipun tuple bersifat immutable, operator `in` pada tuple tetap melakukan pemindaian linear O(n), bukan binary search.',
+        },
+        {
+          label: 'Satu str dipisahkan koma, karena pencarian substring jauh lebih cepat daripada hash table.',
+          explanation: 'Pencarian substring tetap memindai karakter secara linear dan rawan positif palsu ketika satu ID menjadi bagian dari ID lain (mis. "12" cocok dengan "123").',
+        },
+        {
+          label: 'set[str], karena set memakai hash table yang memberikan pencarian keanggotaan rata-rata O(1) sekaligus menjamin keunikan elemen.',
+          explanation: 'Benar! Pencarian berbasis hash di set tetap sangat cepat meski daftar blokir berisi puluhan ribu ID.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'set[str] menggunakan struktur hash table di balik layar sehingga `user_id in blocked_ids` rata-rata berjalan dalam O(1) terlepas dari ukuran daftar blokir, sekaligus otomatis menghapus duplikat.',
+    },
+    {
+      id: 'QF-05',
+      prompt: 'Membaca Kode (Modul 04): Apa yang dicetak kode ini ketika sebuah list yang bersifat mutable dikirim ke fungsi lalu dimutasi di tempat (*in-place*)?',
+      code: `def append_bonus(scores: list[int], bonus: int) -> list[int]:
+    scores.append(bonus)
+    return scores
+
+
+original = [80, 90]
+updated = append_bonus(scores=original, bonus=10)
+print(original, updated, original is updated)`,
+      options: [
+        {
+          label: '[80, 90] [80, 90, 10] False',
+          explanation: 'Python mengirim referensi objek, bukan salinan otomatis list, sehingga scores.append(10) ikut mengubah objek list yang ditunjuk oleh original.',
+        },
+        {
+          label: '[80, 90, 10] [80, 90, 10] True',
+          explanation: 'Benar! Baik original maupun updated menunjuk ke objek list yang sama yang telah dimutasi di memori.',
+        },
+        {
+          label: '[80, 90, 10] [80, 90, 10] False',
+          explanation: 'Karena append_bonus mengembalikan referensi scores yang sama tanpa membuat salinan baru, original is updated bernilai True.',
+        },
+        {
+          label: '[80, 90] [80, 90] True',
+          explanation: 'scores.append(bonus) memutasi list di tempat sehingga angka 10 pasti ditambahkan ke list bersama tersebut.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Python meneruskan argumen secara pass-by-object-reference. Ketika append_bonus menjalankan scores.append(10), objek list bersama itu berubah di tempat sehingga original menjadi [80, 90, 10]. Mengembalikan scores mengembalikan referensi ke objek yang sama, sehingga original is updated bernilai True. Jika ingin fungsi murni tanpa mengubah input, kembalikan list baru seperti [*scores, bonus].',
+    },
+    {
+      id: 'QF-06',
+      prompt: 'Debugging (Modul 04): Apa yang terjadi saat `countdown(start=5)` dijalankan, dan mengapa fungsi rekursif wajib memiliki *base case* yang dapat dicapai?',
+      code: `def countdown(start: int) -> int:
+    if start == 0:
+        return 0
+    return countdown(start=start - 2)
+
+
+result = countdown(start=5)`,
+      options: [
+        {
+          label: 'Mengembalikan 0 setelah tiga panggilan karena Python otomatis menghentikan rekursi begitu argumen menjadi negatif.',
+          explanation: 'Python tidak pernah menghentikan rekursi secara otomatis saat angka menjadi negatif; hanya kondisi base case yang kamu tulis yang bisa menghentikannya.',
+        },
+        {
+          label: 'Mengembalikan -1 karena 5 - 2 - 2 - 2 berhenti pada nilai pertama di bawah nol.',
+          explanation: 'Kondisi base case adalah `start == 0`, bukan `start <= 0`, sehingga saat start bernilai -1 kondisi masih False dan rekursi terus berlanjut.',
+        },
+        {
+          label: 'Menimbulkan RecursionError karena base case `start == 0` tidak pernah tercapai untuk input ganjil (5 -> 3 -> 1 -> -1 -> ...), sehingga menghabiskan call stack.',
+          explanation: 'Benar! Setiap panggilan rekursif menambah frame baru di call stack; tanpa base case yang bisa dicapai (mis. `start <= 0`), Python mencapai batas rekursi dan melempar RecursionError.',
+        },
+        {
+          label: 'Menimbulkan ZeroDivisionError saat start melewati angka nol.',
+          explanation: 'Tidak ada operasi pembagian di dalam countdown; kegagalan terjadi karena tumpukan panggilan rekursif yang tak terbatas.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Untuk start=5, urutan pemanggilan adalah 5 -> 3 -> 1 -> -1 -> -3 -> ..., langsung melompati angka 0. Karena base case `start == 0` tidak pernah terpenuhi, Python terus menumpuk frame pada call stack hingga melampaui batas rekursi dan memunculkan RecursionError. Fungsi rekursif yang benar membutuhkan base case yang pasti tercapai (mis. `if start <= 0:`) serta langkah yang selalu mendekatinya.',
+    },
+    {
+      id: 'QF-07',
+      prompt: 'Membaca Kode (Modul 05): Apa yang terjadi saat `plan.topics.append("pytest")` dijalankan pada instans `@dataclass(frozen=True)` berikut?',
+      code: `from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class StudyPlan:
+    title: str
+    topics: list[str]
+
+
+plan = StudyPlan(title="Phase 01", topics=["uv", "syntax"])
+plan.topics.append("pytest")`,
+      options: [
+        {
+          label: 'Berhasil dan memutasi plan.topics menjadi ["uv", "syntax", "pytest"], karena @dataclass(frozen=True) hanya memberikan immutability dangkal (mencegah pengisian ulang atribut, bukan mutasi di tempat pada list).',
+          explanation: 'Benar! frozen=True memblokir `plan.topics = ...` (pengikatan ulang atribut), tetapi tidak melarang mutasi pada objek list yang sudah disimpan di dalamnya.',
+        },
+        {
+          label: 'Menimbulkan FrozenInstanceError karena frozen=True membekukan secara mendalam setiap list dan dict di dalam dataclass.',
+          explanation: 'frozen=True hanya mencegah pengubahan atau penghapusan atribut langsung pada instans dataclass; isi kontainer mutable di dalamnya tidak ikut dibekukan.',
+        },
+        {
+          label: 'Mengabaikan .append() secara diam-diam dan membiarkan plan.topics tetap ["uv", "syntax"].',
+          explanation: 'List Python tidak pernah mengabaikan .append() secara diam-diam; mutasi tetap dieksekusi seperti biasa.',
+        },
+        {
+          label: 'Menimbulkan TypeError saat mendefinisikan StudyPlan karena frozen dataclass melarang field bertipe list.',
+          explanation: 'Python mengizinkan field list pada frozen dataclass; jika kamu membutuhkan immutability penuh, ganti list[str] menjadi tuple[str, ...].',
+        },
+      ],
+      correctIndex: 0,
+      explanation: '@dataclass(frozen=True) menerapkan immutability dangkal (shallow immutability): menulis plan.title = "Phase 02" atau plan.topics = [] akan memicu FrozenInstanceError, tetapi plan.topics.append("pytest") tidak mengubah ikatan atribut melainkan memutasi objek list di dalamnya. Gunakan tipe immutable seperti tuple[str, ...] bila isi data juga harus tak dapat diubah.',
+    },
+    {
+      id: 'QF-08',
+      prompt: 'Debugging (Modul 05): Apa keluaran `print(bob.completed)`, dan bagaimana cara memperbaiki bug pada kelas ini?',
+      code: `class QuizTracker:
+    completed: list[str] = []
+
+    def record(self, quiz_id: str) -> None:
+        self.completed.append(quiz_id)
+
+
+alice = QuizTracker()
+bob = QuizTracker()
+alice.record(quiz_id="QF-01")
+print(bob.completed)`,
+      options: [
+        {
+          label: '[] — karena Python otomatis membuat salinan baru untuk setiap atribut kelas pada setiap instans baru.',
+          explanation: 'Python tidak menyalin atribut kelas mutable secara otomatis per instans; semua instans berbagi satu objek list yang sama milik kelas.',
+        },
+        {
+          label: 'Menimbulkan AttributeError karena bob belum pernah memanggil record().',
+          explanation: 'Jika atribut tidak ditemukan di instans bob, Python mencari ke kelas QuizTracker dan menemukan atribut completed.',
+        },
+        {
+          label: '["QF-01"] — karena self di Python selalu merujuk ke kelas secara global, bukan ke objek pemanggil.',
+          explanation: 'self merujuk ke instans spesifik (alice atau bob), bukan kelas; data terbagi karena completed dibuat sekali di badan kelas alih-alih di dalam __init__.',
+        },
+        {
+          label: '["QF-01"] — karena completed adalah atribut kelas mutable yang dibagi bersama semua instans; perbaiki dengan menginisialisasi self.completed: list[str] = [] di dalam __init__.',
+          explanation: 'Benar! Mendefinisikan `completed = []` di badan kelas membuat satu list bersama untuk seluruh instans QuizTracker.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'Karena `completed: list[str] = []` didefinisikan di tingkat kelas, alice dan bob sama-sama mengakses satu list yang persis sama. Memanggil alice.record(quiz_id="QF-01") mengubah list bersama tersebut sehingga bob.completed mencetak ["QF-01"]. Inisialisasikan state mutable per instans di dalam `def __init__(self) -> None: self.completed: list[str] = []` (atau pakai `@dataclass` dengan `field(default_factory=list)`).',
+    },
+    {
+      id: 'QF-09',
+      prompt: 'Membaca Kode (Modul 06): Apa yang terjadi saat `load_profile(raw_age="twenty")` dijalankan tanpa blok `try/except` sama sekali?',
+      code: `def parse_age(raw: str) -> int:
+    return int(raw)
+
+
+def load_profile(raw_age: str) -> str:
+    age = parse_age(raw=raw_age)
+    return f"Age: {age}"
+
+
+summary = load_profile(raw_age="twenty")
+print(summary)`,
+      options: [
+        {
+          label: 'int("twenty") mengembalikan None, sehingga print(summary) mencetak "Age: None".',
+          explanation: 'int() memunculkan ValueError untuk string non-angka; fungsi ini tidak mengembalikan None.',
+        },
+        {
+          label: 'ValueError merambat naik melalui call stack dari parse_age ke load_profile hingga tingkat modul; karena tidak ada yang menangkapnya, Python melewati print(summary), mencetak traceback, lalu keluar dengan exit status non-nol.',
+          explanation: 'Benar! Exception yang tidak tertangani akan membongkar seluruh call stack dan menghentikan program dengan traceback serta kode keluar non-nol.',
+        },
+        {
+          label: 'Python mencatat peringatan di dalam parse_age, melewati baris yang gagal, lalu tetap menjalankan print(summary).',
+          explanation: 'Exception yang tidak ditangani langsung menghentikan alur eksekusi normal; baris setelahnya seperti print(summary) tidak pernah dijalankan.',
+        },
+        {
+          label: 'Python otomatis menangkap ValueError di dalam load_profile lalu mencoba ulang parse_age satu kali.',
+          explanation: 'Python tidak pernah menangkap atau mencoba ulang exception secara otomatis tanpa kode penanganan eksplisit.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Saat int("twenty") melempar ValueError di dalam parse_age, Python menelusuri setiap frame aktif di call stack ke atas (parse_age -> load_profile -> <module>) untuk mencari blok except yang cocok. Karena tidak ada, eksekusi berhenti sebelum print(summary), Python menampilkan traceback lengkap, dan proses berakhir dengan exit code non-nol.',
+    },
+    {
+      id: 'QF-10',
+      prompt: 'Debugging (Modul 06): Mengapa menulis blok bare `except:` seperti di bawah ini dianggap berbahaya di Python?',
+      code: `def safe_divide(total: float, count: int) -> float:
+    try:
+        return total / count
+    except:
+        return 0.0`,
+      options: [
+        {
+          label: 'Bare except: adalah SyntaxError di Python 3.12+.',
+          explanation: 'Bare except: masih sah secara sintaks di Python 3.12, itulah sebabnya linter seperti Ruff memperingatkannya—kode tetap berjalan namun menyembunyikan bug.',
+        },
+        {
+          label: 'Bare except: hanya menangkap ZeroDivisionError dan membiarkan semua exception lain menghentikan program.',
+          explanation: 'Justru sebaliknya: bare except: menangkap semua exception turunan BaseException, bukan hanya ZeroDivisionError.',
+        },
+        {
+          label: 'Bare except: menangkap BaseException—termasuk KeyboardInterrupt, SystemExit, serta bug tak terkait seperti TypeError—sehingga menutupi masalah secara diam-diam dan menghambat penghentian program alih-alih hanya menangkap ZeroDivisionError.',
+          explanation: 'Benar! Selalu tangkap tipe exception paling spesifik yang diharapkan, seperti `except ZeroDivisionError:`.',
+        },
+        {
+          label: 'Bare except: membuat blok try berjalan 10 kali lebih lambat meskipun tidak terjadi exception.',
+          explanation: 'Python modern (3.11+) hampir tidak memiliki overhead pada blok try bila tidak ada exception; bahayanya bersifat semantik karena menelan sinyal penting dan bug nyata.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Bare `except:` menangkap `BaseException`, sehingga ikut menelan sinyal keluar seperti `KeyboardInterrupt` (Ctrl+C) dan `SystemExit`, sekaligus menyembunyikan bug pemrograman seperti `TypeError` atau `NameError`. Pada safe_divide, tangkap `except ZeroDivisionError:` secara spesifik agar bug lain dan interupsi pengguna tetap terlihat.',
+    },
+  ]}
+/>

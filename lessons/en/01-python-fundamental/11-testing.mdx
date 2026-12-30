@@ -1,0 +1,716 @@
+---
+title: 11 — Testing Fundamentals
+description: Learn why automated testing matters, write clean unit and integration tests with pytest and uv, and design modular Python 3.12+ code that is easy to test.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  estimatedTime="60–75 minutes"
+  prerequisites={[
+    'Module 04 (Functions) and Module 06 (Error Handling)',
+    'Module 07 (File Processing with pathlib) and Module 10 (Type Safety)',
+    'A personal uv practice workspace from Module 01',
+  ]}
+  items={[
+    'Explain why automated testing prevents regressions and gives confidence when refactoring code.',
+    'Distinguish between unit tests and integration tests, and structure tests with Arrange–Act–Assert.',
+    'Install and run pytest via uv, and follow pytest automatic test discovery conventions.',
+    'Use assertions, fixtures (including tmp_path), parametrization, and pytest.raises effectively.',
+    'Organize a tests/ directory, reason accurately about code coverage, and write regression tests.',
+    'Design testable Python functions using pure logic and dependency injection.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Every beginner starts by testing code manually: run the script, read a `print()` output, and hope nothing else broke. That works for a 20-line file, but falls apart the moment your program grows to 10 functions or 5 modules. When you fix one bug on Tuesday, how do you know you did not silently break three features you built on Monday?
+
+**Automated testing** turns your manual checks into repeatable Python functions that run in milliseconds. Before you move into data pipelines or AI systems—where silent math or data-parsing bugs can ruin hours of computation—testing gives you an objective safety net.
+
+<Callout variant="intuition" title="The Flight Pre-Check Analogy">
+  Pilots do not rely on memory to check whether every switch on an airplane works before takeoff—they run through a written checklist every single time. An automated test suite is your code's pre-flight checklist: fast, objective, and never forgets an edge case when you are tired.
+</Callout>
+
+## 1. Why Testing Matters
+
+Automated tests deliver four concrete engineering benefits:
+
+1. **Early bug detection**: Catch logic mistakes seconds after writing a function instead of days later.
+2. **Safe refactoring**: Improve code readability or performance with proof that external behavior stayed identical.
+3. **Executable specification**: Well-named tests document exactly how a function handles valid inputs, boundary values, and invalid data.
+4. **Regression protection**: Once a bug is fixed and covered by a test, it cannot silently reappear later.
+
+## 2. Unit Testing vs. Integration Testing
+
+Not all automated tests verify the same level of scope. Software engineers commonly visualize the balance of tests as a **Test Pyramid**: many fast, focused unit tests at the base, supported by fewer integration tests that verify components working together.
+
+```mermaid
+flowchart TD
+    subgraph Pyramid["Testing Scope (Test Pyramid)"]
+        E2E["End-to-End Tests (Fewest, Slowest — Full CLI or App)"]
+        INT["Integration Tests (Moderate — Multiple Modules & Files)"]
+        UNIT["Unit Tests (Most, Fastest — Single Functions & Classes)"]
+        E2E --> INT --> UNIT
+    end
+
+    subgraph AAA["Anatomy of Every Test (Arrange–Act–Assert)"]
+        A["1. Arrange (Prepare inputs & fixtures)"] --> B["2. Act (Call target function)"]
+        B --> C["3. Assert (Verify output or exception)"]
+    end
+```
+
+- **Unit testing** verifies one small, isolated unit of behavior—typically a single function or method—with controlled inputs and no unnecessary external dependencies.
+- **Integration testing** verifies that multiple units work together properly—for example, reading a CSV file from disk with `pathlib`, parsing each row into typed objects, and writing a JSON summary report.
+
+<ConceptComparison
+  title="Unit Testing vs. Integration Testing"
+  leftTitle="Unit Testing"
+  rightTitle="Integration Testing"
+  rows={[
+    {
+      aspect: 'Scope',
+      left: 'One function, method, or small class in isolation',
+      right: 'Multiple modules or layers collaborating (e.g., file I/O + parser + formatter)',
+    },
+    {
+      aspect: 'Speed',
+      left: 'Milliseconds per test (runs hundreds per second)',
+      right: 'Slightly slower because it touches files, serialization, or multiple components',
+    },
+    {
+      aspect: 'Failure diagnosis',
+      left: 'Pinpoints the exact function that broke',
+      right: 'Reveals mismatched contracts or wiring bugs between components',
+    },
+    {
+      aspect: 'Recommended proportion',
+      left: 'Majority of your test suite (fast daily feedback)',
+      right: 'Focused suite covering critical end-to-end workflows',
+    },
+  ]}
+/>
+
+## 3. Assertions in Python & `pytest`
+
+An **assertion** is a statement claiming that a condition must be `True`. If the condition evaluates to `False`, Python raises an `AssertionError`.
+
+```python
+assert 2 + 2 == 4        # Passes silently
+assert 2 + 2 == 5        # Raises AssertionError
+```
+
+What makes **`pytest`** special is **assertion introspection**: instead of forcing you to memorize helper methods like `assertEqual()` or `assertGreater()`, you write plain Python `assert` statements. When an assertion fails, `pytest` automatically inspects the expression and prints both the actual and expected values side by side.
+
+### Comparing floating-point numbers safely
+
+Remember from Module 02 that binary floating-point arithmetic can produce tiny rounding differences (`0.1 + 0.2 == 0.30000000000000004`). Use `pytest.approx()` when asserting floating-point results:
+
+```python
+import pytest
+
+total = 0.1 + 0.2
+assert total == pytest.approx(0.3)
+```
+
+<Callout variant="note" title="Assertions Are for Tests, Not Production Validation">
+  Python strips `assert` statements completely when executed with the optimization flag (`python -O`). Use `assert` inside test files; inside application functions, validate untrusted input explicitly with `if` checks and `raise ValueError(...)`.
+</Callout>
+
+## 4. Introduction to `pytest` with `uv`
+
+In Phase 01, `pytest` is installed as a **development dependency** in your personal practice workspace (never inside this curriculum repository's `src/` folder):
+
+```bash
+# Inside your personal practice folder (e.g., ~/python-practice/testing-lab)
+uv add --dev pytest
+
+# Run the entire test suite
+uv run pytest
+
+# Verbose output showing every individual test name
+uv run pytest -v
+
+# Run only tests whose names contain "discount"
+uv run pytest -k "discount"
+
+# Shorter, easier-to-read failure tracebacks
+uv run pytest --tb=short
+```
+
+## 5. Test Discovery
+
+You do not need to register tests manually in a central list. When you run `uv run pytest`, `pytest` automatically scans your project (**test discovery**) using strict naming conventions:
+
+| Rule | Convention | Example |
+| --- | --- | --- |
+| **Test files** | Start with `test_` or end with `_test.py` | `test_pricing.py`, `pricing_test.py` |
+| **Test functions** | Start with `test_` | `def test_apply_discount_valid() -> None:` |
+| **Test classes** | Start with `Test` (and must NOT define `__init__`) | `class TestPricingCalculator:` |
+
+If you name a file `pricing_checks.py` or a function `def check_discount() -> None:`, `pytest` will silently skip it!
+
+## 6. Writing Test Functions (Arrange–Act–Assert)
+
+A clean test follows the **Arrange–Act–Assert (AAA)** pattern and tests **one clear behavior** per function:
+
+1. **Arrange**: Set up the input values and expected result.
+2. **Act**: Call the function under test (using explicit keyword arguments for user-defined functions).
+3. **Assert**: Verify the returned value or state matches expectations.
+
+Notice that in Phase 01, **every test function also includes an explicit `-> None` return annotation** to stay consistent with our static typing standards.
+
+<CodeExample
+  title="pricing.py & test_pricing.py — First Unit Tests with AAA"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_pricing.py::test_apply_discount_standard PASSED               [ 50%]
+tests/test_pricing.py::test_apply_discount_zero_percent PASSED           [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Each test function follows Arrange–Act–Assert, declares an explicit -> None return type, calls apply_discount() with explicit keyword arguments, and uses pytest.approx() for floating-point comparison."
+>
+```python
+# pricing.py
+def apply_discount(price: float, discount_percent: float) -> float:
+    if price < 0:
+        raise ValueError("price must be non-negative")
+    if not 0.0 <= discount_percent <= 100.0:
+        raise ValueError("discount_percent must be between 0 and 100")
+    return price * (1.0 - discount_percent / 100.0)
+
+
+# tests/test_pricing.py
+import pytest
+
+
+def test_apply_discount_standard() -> None:
+    # Arrange
+    original_price = 200.0
+    discount = 15.0
+
+    # Act
+    final_price = apply_discount(
+        price=original_price,
+        discount_percent=discount,
+    )
+
+    # Assert
+    assert final_price == pytest.approx(170.0)
+
+
+def test_apply_discount_zero_percent() -> None:
+    # Arrange
+    original_price = 99.5
+
+    # Act
+    final_price = apply_discount(
+        price=original_price,
+        discount_percent=0.0,
+    )
+
+    # Assert
+    assert final_price == pytest.approx(99.5)
+```
+</CodeExample>
+
+## 7. Fixtures (`@pytest.fixture` and `tmp_path`)
+
+When several tests need the same setup data—or need a temporary folder on disk—copying setup code into every test creates clutter. A **fixture** is a reusable setup function decorated with `@pytest.fixture`. You request a fixture simply by adding its exact name as a parameter of your test function; `pytest` injects its return value automatically.
+
+### Custom fixtures & `conftest.py`
+
+- Put fixtures used in a single test file right inside that file.
+- Put fixtures shared across multiple test files in `tests/conftest.py` (`pytest` loads `conftest.py` automatically without needing an `import`).
+
+### Built-in `tmp_path` fixture for safe file testing
+
+Never write tests that modify real files in your home folder or project directory. `pytest` ships with a built-in **`tmp_path: Path`** fixture that creates a unique, clean temporary `pathlib.Path` directory for each test and cleans it up automatically afterward. This makes **integration tests** involving file I/O fast and completely isolated.
+
+<CodeExample
+  title="test_scores_io.py — Custom Fixture + Built-in tmp_path Integration Test"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_scores_io.py::test_calculate_average_with_fixture PASSED      [ 50%]
+tests/test_scores_io.py::test_save_and_load_scores_roundtrip PASSED      [100%]
+
+============================== 2 passed in 0.03s ===============================`}
+  explanation="sample_scores provides a fresh list for every test that requests it (preventing accidental mutation leaks). tmp_path supplies an isolated Path directory so save_scores() and load_scores() can be integration-tested safely."
+>
+```python
+from pathlib import Path
+import pytest
+
+
+def calculate_average(numbers: list[float]) -> float:
+    if not numbers:
+        raise ValueError("numbers must not be empty")
+    return sum(numbers) / len(numbers)
+
+
+def save_scores(file_path: Path, scores: list[float]) -> None:
+    lines = [f"{score:.2f}" for score in scores]
+    file_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def load_scores(file_path: Path) -> list[float]:
+    raw_lines = file_path.read_text(encoding="utf-8").splitlines()
+    return [float(line.strip()) for line in raw_lines if line.strip()]
+
+
+@pytest.fixture
+def sample_scores() -> list[float]:
+    return [80.0, 90.0, 85.0]
+
+
+def test_calculate_average_with_fixture(sample_scores: list[float]) -> None:
+    average = calculate_average(numbers=sample_scores)
+    assert average == pytest.approx(85.0)
+
+
+def test_save_and_load_scores_roundtrip(
+    tmp_path: Path,
+    sample_scores: list[float],
+) -> None:
+    target_file = tmp_path / "scores.txt"
+
+    save_scores(file_path=target_file, scores=sample_scores)
+    loaded = load_scores(file_path=target_file)
+
+    assert loaded == pytest.approx(sample_scores)
+```
+</CodeExample>
+
+## 8. Parametrization (`@pytest.mark.parametrize`)
+
+When you want to test the same logic across many boundary cases (negative numbers, zero, minimum, maximum), writing six nearly identical test functions wastes effort. **`@pytest.mark.parametrize`** runs one test function once per input tuple, reporting each case separately in the test output.
+
+<CodeExample
+  title="test_grades.py — Testing Multiple Boundaries with @pytest.mark.parametrize"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 5 items
+
+tests/test_grades.py::test_classify_score[95.0-A] PASSED                 [ 20%]
+tests/test_grades.py::test_classify_score[90.0-A] PASSED                 [ 40%]
+tests/test_grades.py::test_classify_score[89.9-B] PASSED                 [ 60%]
+tests/test_grades.py::test_classify_score[70.0-C] PASSED                 [ 80%]
+tests/test_grades.py::test_classify_score[59.5-F] PASSED                 [100%]
+
+============================== 5 passed in 0.02s ===============================`}
+  explanation="A single parametrized function executes 5 independent test cases. If the 89.9 boundary fails, pytest tells you the exact parameter pair [89.9-B] that broke."
+>
+```python
+import pytest
+
+
+def classify_score(score: float) -> str:
+    if not 0.0 <= score <= 100.0:
+        raise ValueError("score must be between 0 and 100")
+    if score >= 90.0:
+        return "A"
+    if score >= 80.0:
+        return "B"
+    if score >= 70.0:
+        return "C"
+    return "F"
+
+
+@pytest.mark.parametrize(
+    ("score", "expected_grade"),
+    [
+        (95.0, "A"),
+        (90.0, "A"),
+        (89.9, "B"),
+        (70.0, "C"),
+        (59.5, "F"),
+    ],
+)
+def test_classify_score(score: float, expected_grade: str) -> None:
+    actual_grade = classify_score(score=score)
+    assert actual_grade == expected_grade
+```
+</CodeExample>
+
+## 9. Exception Testing (`pytest.raises`)
+
+Testing only the "happy path" leaves half your contract unverified. A reliable function must also fail loudly with the right exception type when given invalid input. Use **`pytest.raises()`** as a context manager to verify that a specific exception is raised—and optionally pass `match="..."` to check the error message pattern.
+
+<CodeExample
+  title="test_exceptions.py — Verifying Error Contracts with pytest.raises"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_exceptions.py::test_apply_discount_rejects_negative_price PASSED [ 50%]
+tests/test_exceptions.py::test_apply_discount_rejects_out_of_range_percent PASSED [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Each test passes ONLY if ValueError is raised with a matching message. If apply_discount() silently returns a wrong number instead of raising ValueError, the test fails immediately."
+>
+```python
+import pytest
+
+
+def apply_discount(price: float, discount_percent: float) -> float:
+    if price < 0:
+        raise ValueError("price must be non-negative")
+    if not 0.0 <= discount_percent <= 100.0:
+        raise ValueError("discount_percent must be between 0 and 100")
+    return price * (1.0 - discount_percent / 100.0)
+
+
+def test_apply_discount_rejects_negative_price() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        apply_discount(price=-10.0, discount_percent=10.0)
+
+
+def test_apply_discount_rejects_out_of_range_percent() -> None:
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        apply_discount(price=100.0, discount_percent=120.0)
+```
+</CodeExample>
+
+## 10. Test Organization (`tests/` Mirroring Modules)
+
+In a real Python project (conceptually following the `src/` layout from Module 09), keep your tests in a top-level `tests/` directory whose filenames mirror the modules they verify:
+
+```text
+gradebook-cli/                # Example learner practice project (NOT inside this repo's src/)
+├── pyproject.toml
+├── uv.lock
+├── src/
+│   └── gradebook/
+│       ├── __init__.py
+│       ├── pricing.py
+│       ├── scoring.py
+│       └── storage.py
+└── tests/
+    ├── conftest.py           # Shared fixtures (e.g., sample students, sample CSV data)
+    ├── test_pricing.py       # Mirrors src/gradebook/pricing.py
+    ├── test_scoring.py       # Mirrors src/gradebook/scoring.py
+    └── test_storage.py       # Integration tests for src/gradebook/storage.py
+```
+
+<Callout variant="tip" title="Why Mirroring Helps">
+  When `scoring.py` changes, any contributor immediately knows to look in `tests/test_scoring.py`. Predictable mirroring eliminates hunting through one giant 2,000-line `test_everything.py` file.
+</Callout>
+
+## 11. Code Coverage Concepts
+
+**Code coverage** measures which parts of your source code were executed while your test suite ran:
+
+- **Line (statement) coverage**: Percentage of executable lines executed at least once.
+- **Branch coverage**: Percentage of both `True` and `False` outcomes of every `if`/`else` decision executed.
+
+Tools such as `pytest-cov` can measure coverage (`uv run pytest --cov=gradebook --cov-report=term-missing`). However, understand what coverage **can** and **cannot** prove:
+
+- **Low coverage** is a reliable warning sign: untested lines have zero automated protection.
+- **100% coverage does NOT prove bug-free code**: a test can execute every line of a function and still miss a boundary condition (like `>` vs `>=`) or forget to assert the return value accurately.
+
+Use coverage reports as a **flashlight to find blind spots**, not as a vanity score to game.
+
+## 12. Regression Testing
+
+A **regression** happens when previously working behavior breaks after a code change. The disciplined **regression testing workflow** turns every discovered bug into permanent protection:
+
+1. **Reproduce first**: Write a failing test that triggers the exact bug report.
+2. **Confirm failure**: Run `uv run pytest` and watch the new test fail for the expected reason.
+3. **Fix the bug**: Update the production function minimally so the new test—and all existing tests—pass.
+4. **Keep the test forever**: Commit the regression test alongside the fix so that bug can never quietly return.
+
+<CodeExample
+  title="Regression Test Example — Fixing Whitespace-Only Username Bug"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_users.py::test_normalize_username_trims_and_lowercases PASSED [ 50%]
+tests/test_users.py::test_normalize_username_rejects_whitespace_only PASSED [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Suppose an earlier version checked `if not raw_name:` before calling `.strip()`, allowing `'   '` through. Writing test_normalize_username_rejects_whitespace_only reproduces that bug first, then locks in the fix permanently."
+>
+```python
+import pytest
+
+
+def normalize_username(raw_name: str) -> str:
+    cleaned = raw_name.strip().lower()
+    if not cleaned:
+        raise ValueError("username must not be blank")
+    return cleaned
+
+
+def test_normalize_username_trims_and_lowercases() -> None:
+    result = normalize_username(raw_name="  Alya_Dev  ")
+    assert result == "alya_dev"
+
+
+def test_normalize_username_rejects_whitespace_only() -> None:
+    """Regression test: whitespace-only strings must raise ValueError."""
+    with pytest.raises(ValueError, match="blank"):
+        normalize_username(raw_name="    ")
+```
+</CodeExample>
+
+## 13. Testable Code Design (Pure Functions & Dependency Injection)
+
+If a function feels painful to test, the problem is usually not `pytest`—it is the function's design. Two simple habits make almost any Python code effortless to test:
+
+1. **Prefer pure functions**: Given the same arguments, a pure function always returns the same output and causes no side effects (no hidden global variables, no direct `print()`, no `input()`, no reading the system clock directly).
+2. **Use dependency injection**: Instead of hardcoding a file path, clock, or user prompt *inside* business logic, pass those dependencies in as function parameters.
+
+<CodeExample
+  title="Incorrect Example — Hard-to-Test Function Coupled to input(), print(), and Hardcoded Path"
+  badge="Anti-Pattern"
+  expectedOutput={`(Requires manual keyboard typing and writes to a hardcoded file on disk)`}
+  explanation="You cannot test calculate_and_save_bonus() cleanly in pytest because it blocks waiting for interactive input(), hardcodes 'bonus.txt', and returns None while only printing to stdout."
+>
+```python
+# Incorrect Example: mixing interactive I/O, hardcoded paths, and calculation
+def calculate_and_save_bonus() -> None:
+    raw_salary = input("Enter salary: ")
+    salary = float(raw_salary)
+    bonus = salary * 0.10
+    with open("bonus.txt", mode="w", encoding="utf-8") as handle:
+        handle.write(f"{bonus:.2f}\n")
+    print(f"Saved bonus: {bonus:.2f}")
+```
+</CodeExample>
+
+Now compare the refactored version that separates **pure calculation** from **injected file I/O**:
+
+<CodeExample
+  title="Clean Refactor — Pure Logic + Dependency Injection"
+  badge="Python 3.12+ · Best Practice"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_bonus.py::test_calculate_bonus_pure PASSED                    [ 50%]
+tests/test_bonus.py::test_write_bonus_report_uses_injected_path PASSED   [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="calculate_bonus() is pure and trivial to unit test. write_bonus_report() accepts output_path as an injected Path parameter, so tests can pass tmp_path without touching real disk locations."
+>
+```python
+from pathlib import Path
+import pytest
+
+
+def calculate_bonus(salary: float, rate: float) -> float:
+    if salary < 0 or rate < 0:
+        raise ValueError("salary and rate must be non-negative")
+    return salary * rate
+
+
+def write_bonus_report(output_path: Path, bonus: float) -> None:
+    output_path.write_text(f"{bonus:.2f}\n", encoding="utf-8")
+
+
+def test_calculate_bonus_pure() -> None:
+    bonus = calculate_bonus(salary=5000.0, rate=0.10)
+    assert bonus == pytest.approx(500.0)
+
+
+def test_write_bonus_report_uses_injected_path(tmp_path: Path) -> None:
+    report_file = tmp_path / "bonus.txt"
+    write_bonus_report(output_path=report_file, bonus=500.0)
+    assert report_file.read_text(encoding="utf-8") == "500.00\n"
+```
+</CodeExample>
+
+## 14. Common Testing Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Tests That Depend on Execution Order or Shared Mutable State">
+  If `test_a` appends to a global list and `test_b` expects that item to already be there, running `test_b` alone fails. Every test must be independent and arrange its own state (or receive a fresh object from a fixture).
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Exact Equality (==) on Computed Floats">
+  Writing `assert 0.1 + 0.2 == 0.3` fails because of IEEE 754 binary rounding. Use `pytest.approx()` whenever comparing computed floating-point values.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Forgetting the test_ Prefix">
+  Naming a file `math_tests.py` or a function `def verify_addition() -> None:` makes `pytest` report `0 items collected` without warning you that your function was skipped. Always start test files and test functions with `test_`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Writing Tests That Only Test the Happy Path">
+  If you never test empty lists, zero values, boundary thresholds, or invalid types/values with `pytest.raises`, the bugs most likely to crash your program remain invisible.
+</Callout>
+
+## 15. Practical Exercises
+
+<ExerciseCard
+  id="M11-EX1"
+  title="Build a Parametrized Unit Test Suite for a Temperature Converter"
+  difficulty="basic"
+  prerequisites={['uv practice workspace with pytest installed']}
+  objectives={[
+    'Apply pytest test discovery and Arrange–Act–Assert structure.',
+    'Use @pytest.mark.parametrize, pytest.approx, and pytest.raises together.',
+  ]}
+  acceptanceCriteria={[
+    'celsius_to_fahrenheit(celsius: float) -> float rejects temperatures below absolute zero (-273.15) with ValueError.',
+    'At least 4 valid boundary points (e.g., -40.0, 0.0, 37.0, 100.0) are verified using @pytest.mark.parametrize and pytest.approx.',
+    'A dedicated exception test verifies ValueError for -300.0 using pytest.raises.',
+    'Every test function has -> None return annotation and calls the target function using explicit keyword arguments.',
+    'uv run pytest -v passes all collected tests.',
+  ]}
+  hints={[
+    'Formula: fahrenheit = celsius * 9.0 / 5.0 + 32.0.',
+    'Remember that -40.0 C equals exactly -40.0 F—a great sanity test case!',
+  ]}
+>
+  In your personal practice folder, create `temperature.py` with `celsius_to_fahrenheit(celsius: float) -> float` and a matching `tests/test_temperature.py`. Test normal values, freezing/boiling points, `-40.0`, and an invalid temperature below `-273.15` C.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M11-EX2"
+  title="Refactor Tightly Coupled I/O and Write a tmp_path Integration Test"
+  difficulty="challenge"
+  prerequisites={['M11-EX1', 'Module 07 (CSV/JSON with pathlib)']}
+  objectives={[
+    'Separate pure calculation logic from file I/O using dependency injection.',
+    'Combine custom @pytest.fixture setup with built-in tmp_path for isolated integration tests.',
+    'Practice regression testing for malformed input rows.',
+  ]}
+  acceptanceCriteria={[
+    'Pure function summarize_expenses(amounts: list[float]) -> dict[str, float] computes count, total, and average (raising ValueError on empty input).',
+    'I/O function load_expenses(csv_path: Path) -> list[float] parses a CSV file injected via Path.',
+    'Unit tests verify summarize_expenses with valid lists and empty-list ValueError.',
+    'An integration test writes a sample CSV into tmp_path, loads it via load_expenses, and asserts the full summary matches expected values.',
+    'Includes at least one regression test verifying that negative expense amounts raise ValueError.',
+  ]}
+  hints={[
+    'Create a fixture returning sample CSV text, write it to tmp_path / "expenses.csv", then pass that Path into load_expenses(csv_path=...).',
+    'Run uv run ruff check . && uv run pyright && uv run pytest -v to verify types, style, and tests together.',
+  ]}
+>
+  Design a tiny expense-summary module in your personal practice folder using pure functions plus injected `Path` parameters. Write both unit tests and a `tmp_path` integration test, then deliberately introduce a bug (for example, allowing a negative expense) to observe your regression test catch it before restoring the fix.
+</ExerciseCard>
+
+## 16. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 11 Knowledge Check"
+  questions={[
+    {
+      id: 'M11-Q1',
+      prompt: 'You created a file named checks_pricing.py with a function def verify_total() -> None: and ran uv run pytest, which reported "collected 0 items". Why?',
+      options: [
+        {
+          label: 'pytest only runs tests written inside classes inheriting from unittest.TestCase.',
+          explanation: 'pytest works directly with plain functions; no class inheritance is required.',
+        },
+        {
+          label: 'Neither the filename nor the function name follows pytest test discovery conventions (test_*.py and def test_*).',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'uv run pytest requires passing the --discover flag explicitly.',
+          explanation: 'pytest performs automatic discovery by default without extra flags.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'By default, pytest discovers files matching test_*.py (or *_test.py) and functions starting with test_.',
+    },
+    {
+      id: 'M11-Q2',
+      prompt: 'Why should file-processing tests use pytest\'s built-in tmp_path fixture instead of writing to "output.json" in the current working directory?',
+      options: [
+        {
+          label: 'Because tmp_path provides a unique, isolated Path per test so tests never collide or pollute your workspace.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because pathlib.Path cannot write files outside /tmp.',
+          explanation: 'pathlib.Path can write anywhere you have permissions; tmp_path is for safe test isolation.',
+        },
+        {
+          label: 'Because tmp_path skips writing to disk and keeps everything in a database.',
+          explanation: 'tmp_path creates real temporary directories on disk managed automatically by pytest.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'tmp_path guarantees each test starts with an empty temporary directory and leaves your repository clean.',
+    },
+    {
+      id: 'M11-Q3',
+      prompt: 'A teammate boasts that their module has 100% line coverage. What can you accurately conclude?',
+      options: [
+        {
+          label: 'The module is mathematically guaranteed to have zero bugs.',
+          explanation: 'Coverage only tracks executed lines, not whether assertions checked all edge cases or requirements.',
+        },
+        {
+          label: 'Every executable line ran during tests, but logic bugs, missing edge cases, or weak assertions may still exist.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'No integration tests are needed anymore.',
+          explanation: 'Unit tests can reach 100% line coverage while components still fail when integrated together.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'High coverage shows where tests ran, not that the assertions are thorough or that all edge cases were modeled.',
+    },
+    {
+      id: 'M11-Q4',
+      prompt: 'Which refactoring makes a function that currently calls input() and opens a hardcoded "data.csv" file easiest to test?',
+      options: [
+        {
+          label: 'Wrap the whole function in try/except Exception: pass.',
+          explanation: 'Swallowing exceptions hides bugs instead of making code testable.',
+        },
+        {
+          label: 'Separate the pure calculation logic into its own function and inject the file Path as a parameter.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Move the file path into a module-level global variable and mutate it during each test.',
+          explanation: 'Mutating global variables creates fragile, order-dependent tests.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Pure functions + dependency injection eliminate hidden I/O dependencies, letting unit tests run cleanly and integration tests pass tmp_path.',
+    },
+  ]}
+/>
+
+## 17. Summary
+
+- Automated testing replaces fragile manual `print()` checks with fast, repeatable verification.
+- Combine **unit tests** (fast, isolated functions) with focused **integration tests** (modules + files working together).
+- Follow `pytest` discovery rules (`test_*.py`, `def test_*() -> None:`) and structure tests using **Arrange–Act–Assert**.
+- Use **`@pytest.fixture`** and **`tmp_path`** for clean setup, **`@pytest.mark.parametrize`** for boundary cases, and **`pytest.raises`** for error contracts.
+- Mirror your modules inside `tests/`, use coverage to spot blind spots (not as a bug-free guarantee), write **regression tests** for every bug fix, and favor **pure functions with dependency injection**.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can explain the difference between unit tests, integration tests, and regression tests.',
+    'I installed pytest with uv add --dev pytest and ran tests using uv run pytest.',
+    'I wrote typed test functions using Arrange–Act–Assert, @pytest.fixture, tmp_path, @pytest.mark.parametrize, and pytest.raises.',
+    'I understand why 100% coverage does not guarantee bug-free code.',
+    'I can refactor coupled I/O functions into pure functions with injected dependencies.',
+  ]}
+/>
+
+## 18. Further Reading & Official References
+
+- [pytest Official Documentation — Get Started](https://docs.pytest.org/en/stable/getting-started.html)
+- [pytest How-to: Fixtures & conftest.py](https://docs.pytest.org/en/stable/how-to/fixtures.html)
+- [pytest How-to: Temporary Directories and Files (`tmp_path`)](https://docs.pytest.org/en/stable/how-to/tmp_path.html)
+- [pytest How-to: Parametrizing Fixtures and Test Functions](https://docs.pytest.org/en/stable/how-to/parametrize.html)
+- [pytest Good Integration Practices (Test Layout)](https://docs.pytest.org/en/stable/explanation/goodpractices.html)

@@ -1,0 +1,93 @@
+---
+title: Official References & Media Attributions
+description: Curated, categorized official documentation for Python 3.12+, PEPs, uv, Ruff, Pyright, pytest, Git, and Wikimedia Commons media attributions used across Phase 01.
+---
+
+import { Callout } from '@components/Callout';
+
+This page gathers the **authoritative primary documentation** behind every topic taught in Phase 01 — Python Fundamentals, along with transparent attributions for all third-party Wikimedia Commons visuals embedded in the curriculum.
+
+<Callout variant="tip" title="How to Use Official Documentation Effectively">
+  When you encounter an unfamiliar function, error message, or CLI flag, check the official documentation first rather than relying solely on outdated blog posts. Official docs stay synchronized with Python 3.12+, modern `uv`, `pytest`, and Git standards.
+</Callout>
+
+## 1. Python 3.12+ Official Documentation
+
+| Resource | Best Used For | Link |
+| --- | --- | --- |
+| **Python 3 Documentation Index** | Main hub for all Python 3.12+ guides and library docs | [docs.python.org/3/](https://docs.python.org/3/) |
+| **The Python Tutorial** | Official step-by-step introduction to syntax, data structures, modules, and classes | [docs.python.org/3/tutorial/](https://docs.python.org/3/tutorial/) |
+| **What's New in Python 3.12** | Modern typing syntax, improved error messages, and language updates | [docs.python.org/3/whatsnew/3.12.html](https://docs.python.org/3/whatsnew/3.12.html) |
+| **Python Glossary** | Authoritative definitions of Python terms (iterable, hashable, duck typing, etc.) | [docs.python.org/3/glossary.html](https://docs.python.org/3/glossary.html) |
+| **The Python Language Reference** | Exact semantics of the data model, expressions, execution model, and imports | [docs.python.org/3/reference/](https://docs.python.org/3/reference/) |
+| **Built-in Functions & Types** | Reference for `len()`, `enumerate()`, `zip()`, `sorted()`, `list`, `dict`, `set`, `str` | [docs.python.org/3/library/stdtypes.html](https://docs.python.org/3/library/stdtypes.html) |
+| **Built-in Exceptions** | Full exception hierarchy (`ValueError`, `TypeError`, `KeyError`, `OSError`, etc.) | [docs.python.org/3/library/exceptions.html](https://docs.python.org/3/library/exceptions.html) |
+| **`pathlib` — Object-Oriented Filesystem Paths** | Modern cross-platform file and directory handling | [docs.python.org/3/library/pathlib.html](https://docs.python.org/3/library/pathlib.html) |
+| **`csv` & `json` Modules** | Reading and writing structured tabular and nested text files safely | [csv](https://docs.python.org/3/library/csv.html) · [json](https://docs.python.org/3/library/json.html) |
+| **`collections` & `dataclasses`** | `deque`, `Counter`, `defaultdict`, and `@dataclass` modeling | [collections](https://docs.python.org/3/library/collections.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) |
+| **`typing` — Support for Type Hints** | `Protocol`, `TypedDict`, `Literal`, `TypeVar`, and static typing helpers | [docs.python.org/3/library/typing.html](https://docs.python.org/3/library/typing.html) |
+
+## 2. Key Python Enhancement Proposals (PEPs)
+
+PEPs are the official design documents that define Python's coding style, typing system, and modern language features.
+
+| PEP | Title | Why It Matters in Phase 01 | Link |
+| --- | --- | --- | --- |
+| **PEP 8** | Style Guide for Python Code | Naming conventions (`snake_case`, `PascalCase`, `UPPER_CASE`), indentation, imports, and readability rules | [peps.python.org/pep-0008/](https://peps.python.org/pep-0008/) |
+| **PEP 257** | Docstring Conventions | Clear single-line and multi-line docstrings for modules, classes, and functions | [peps.python.org/pep-0257/](https://peps.python.org/pep-0257/) |
+| **PEP 484** | Type Hints | Foundational specification for Python static type annotations | [peps.python.org/pep-0484/](https://peps.python.org/pep-0484/) |
+| **PEP 557** | Data Classes | Clean, typed data containers with `@dataclass` | [peps.python.org/pep-0557/](https://peps.python.org/pep-0557/) |
+| **PEP 585** | Type Hinting Generics in Standard Collections | Using built-in `list[float]`, `dict[str, int]`, `tuple[int, str]` instead of legacy `typing.List` | [peps.python.org/pep-0585/](https://peps.python.org/pep-0585/) |
+| **PEP 604** | Allow Writing Union Types as `X \| Y` | Modern union and optional syntax (`str \| None` instead of `Optional[str]`) | [peps.python.org/pep-0604/](https://peps.python.org/pep-0604/) |
+| **PEP 621** | Storing Project Metadata in `pyproject.toml` | Standard `[project]` table schema used by `uv` and modern Python build backends | [peps.python.org/pep-0621/](https://peps.python.org/pep-0621/) |
+
+## 3. Environments, Packaging & `uv`
+
+- [Astral `uv` Official Documentation](https://docs.astral.sh/uv/) — Complete guide to installing and using `uv`.
+- [`uv` Guide: Working on Projects](https://docs.astral.sh/uv/guides/projects/) — `uv init`, `uv add`, `uv add --dev`, `uv sync`, `uv run`, and `uv.lock`.
+- [`uv` Guide: Installing and Managing Python Versions](https://docs.astral.sh/uv/guides/install-python/) — Managing Python 3.12+ interpreters cleanly.
+- [Python Packaging User Guide — `pyproject.toml` Specification](https://packaging.python.org/en/latest/specifications/pyproject-toml/) — Official PyPA packaging standard.
+- [Python Packaging User Guide — `src` Layout vs. Flat Layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) — Why modern packages prefer a `src/` layout.
+
+## 4. Code Quality & Static Type Checking (Ruff & Pyright)
+
+- [Ruff Official Documentation — Astral](https://docs.astral.sh/ruff/) — Fast Python linter and formatter used in Phase 01.
+- [Ruff Linter Rules Reference](https://docs.astral.sh/ruff/rules/) — Explanations and examples for every lint rule code.
+- [Ruff Formatter Guide](https://docs.astral.sh/ruff/formatter/) — Opinionated PEP 8 formatting via `uv run ruff format .`.
+- [Pyright Official Documentation — Microsoft](https://microsoft.github.io/pyright/) — Fast static type checker configuration (`pyrightconfig.json` / `pyproject.toml`) and type-checking rules.
+- [Python Typing Specification (`typing.python.org`)](https://typing.python.org/en/latest/spec/) — Living specification maintained by the Python Typing Council.
+
+## 5. Automated Testing (`pytest`)
+
+- [pytest Official Documentation — Get Started](https://docs.pytest.org/en/stable/getting-started.html) — Writing and running your first tests.
+- [pytest How-to: Assertions & `pytest.raises`](https://docs.pytest.org/en/stable/how-to/assert.html) — Assertion introspection and exception verification.
+- [pytest How-to: Fixtures & `conftest.py`](https://docs.pytest.org/en/stable/how-to/fixtures.html) — Reusable setup, dependency injection, and fixture scopes.
+- [pytest How-to: Temporary Directories and Files (`tmp_path`)](https://docs.pytest.org/en/stable/how-to/tmp_path.html) — Isolated filesystem testing with `pathlib.Path`.
+- [pytest How-to: Parametrizing Test Functions](https://docs.pytest.org/en/stable/how-to/parametrize.html) — Data-driven testing with `@pytest.mark.parametrize`.
+- [pytest Good Integration Practices](https://docs.pytest.org/en/stable/explanation/goodpractices.html) — Organizing `tests/` alongside a `src/` layout.
+
+## 6. Version Control & Git
+
+- [Pro Git Book (2nd Edition — Official Free Online Book)](https://git-scm.com/book/en/v2) — By Scott Chacon & Ben Straub; the gold-standard book for learning Git deeply from basics to branching and remotes.
+- [Official Git Reference Manual](https://git-scm.com/docs) — Authoritative command reference for `git status`, `git switch`, `git merge`, `git restore`, and `git log`.
+- [Conventional Commits Specification v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) — Structured commit message convention (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`).
+- [GitHub Official Python `.gitignore` Template](https://github.com/github/gitignore/blob/main/Python.gitignore) — Community-maintained ignore patterns for Python projects.
+
+## 7. Media & Visual Attributions Across Phase 01
+
+Phase 01 combines verified open-licensed educational visuals from **Wikimedia Commons**, custom curriculum SVG diagrams, and inline Mermaid flowcharts. All third-party media assets are attributed below with links to their original Wikimedia Commons file pages and license terms:
+
+| Visual Asset | Used In | Attribution & Source |
+| --- | --- | --- |
+| `Python-logo-notext.svg` | Phase 01 Overview (`index.mdx`) | Python Software Foundation — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Python-logo-notext.svg) |
+| `Python_3._The_standard_type_hierarchy-en.svg` | Module 02 (`02-python-syntax.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Python_3._The_standard_type_hierarchy-en.svg) |
+| `Hash_table_3_1_1_0_1_0_0_SP.svg` | Module 03 (`03-data-structures.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hash_table_3_1_1_0_1_0_0_SP.svg) |
+| `Lifo_stack.svg` | Module 03 (`03-data-structures.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lifo_stack.svg) |
+| `Data_Queue.svg` | Module 03 (`03-data-structures.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Data_Queue.svg) |
+| `Big-O-notation.png` | Module 03 (`03-data-structures.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Big-O-notation.png) |
+| `Git-logo.svg` | Module 12 (`12-git-fundamentals.mdx`) | Jason Long (CC BY 3.0) — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Git-logo.svg) |
+| `Git_operations.svg` | Module 12 (`12-git-fundamentals.mdx`) | Wikimedia Commons contributors — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Git_operations.svg) |
+
+<Callout variant="note" title="Original Curriculum Diagrams">
+  Local diagrams under `/learning-ai/media/lessons/` (`uv-environment-isolation.svg`, `python-memory-references.svg`, `python-error-context-flow.svg`) and all Mermaid flowcharts embedded across Modules 01–12 are original educational illustrations created specifically for the Learning AI curriculum.
+</Callout>

@@ -1,0 +1,670 @@
+---
+title: 02 — Python Syntax and Core Concepts
+description: Master variables, basic data types, operators, control flow, truthiness, mutability, equality versus identity (== vs is), and debugging basic logic in Python 3.12+.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="75–90 minutes"
+  prerequisites={[
+    'Module 01 completed: Python 3.12+ installed and able to run scripts via uv run python',
+  ]}
+  items={[
+    'Create well-named variables and understand Python object references rather than "boxes in memory".',
+    'Work accurately with int, float, str, bool, None, and explicit type conversion.',
+    'Combine arithmetic, comparison, logical, and assignment operators with correct precedence.',
+    'Control program execution with if/elif/else, for loops, while loops, break, continue, and pass.',
+    'Reason about truthiness, mutability, and the critical difference between == (equality) and is (identity).',
+    'Diagnose and fix common logical bugs systematically.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Every program you will ever write—whether an AI training pipeline, a web API, or a data cleaning script—is built from variables, data types, conditions, and loops. More importantly, many subtle Python bugs do not crash with a syntax error; instead, they quietly produce the wrong answer because of floating-point precision, truthiness misunderstandings, shared mutable references, or confusing `==` with `is`. Mastering these mental models early turns guesswork into predictable engineering.
+
+## 1. Variables & How Python Stores Objects
+
+<Callout variant="intuition" title="Labels Attached to Objects, Not Boxes">
+  Many tutorials say a variable is a "box" that holds a value. In Python, a more accurate mental model is a **name tag (reference)** tied to an **object** living in memory. Assigning `b = a` does not copy the object—it attaches a second label `b` to the exact same object that `a` points to.
+</Callout>
+
+<Figure
+  src="/learning-ai/media/lessons/python-memory-references.svg"
+  alt="Diagram illustrating Python variables as references pointing to immutable and mutable objects in memory"
+  caption="In Python, variables are labels pointing to objects in memory. Rebinding moves the label; mutating changes the underlying object."
+  lightSurface={true}
+/>
+
+You create a variable simply by assigning a value with `=`:
+
+<CodeExample
+  title="Creating and Rebinding Variables"
+  badge="Python 3.12+"
+  expectedOutput={`Course: Python Fundamentals\nEnrolled students: 32\nUpdated students: 35`}
+  explanation="Each assignment binds a name to an object. Reassigning student_count binds the name to a new integer object (35); the old integer (32) is no longer referenced by that name."
+>
+```python
+course_title = "Python Fundamentals"
+student_count = 32
+
+print(f"Course: {course_title}")
+print(f"Enrolled students: {student_count}")
+
+# Rebind student_count to a new integer object
+student_count = 35
+print(f"Updated students: {student_count}")
+```
+</CodeExample>
+
+## 2. Naming Conventions (PEP 8)
+
+Python enforces **syntax rules** for identifiers (names) and recommends **style conventions** from **PEP 8**:
+
+- **Allowed characters**: letters (`a–z`, `A–Z`), digits (`0–9`), and underscore (`_`), but a name **cannot start with a digit** (`2nd_score` is invalid).
+- **Case-sensitive**: `score` and `Score` are two completely different names.
+- **No reserved keywords**: you cannot name a variable `if`, `for`, `class`, `return`, `True`, or `None`.
+- **PEP 8 conventions**:
+  - Use **`snake_case`** for variables and functions: `total_price`, `user_email`, `is_active`.
+  - Use **`UPPER_SNAKE_CASE`** for constants (values meant not to change): `MAX_RETRIES = 3`, `TAX_RATE = 0.11`.
+  - Prefer descriptive names (`elapsed_seconds`) over cryptic abbreviations (`es`, `x1`).
+
+## 3. Basic Data Types & The Standard Type Hierarchy
+
+Every value in Python is an object with a specific **type**, which determines what operations are valid on it. You can inspect any object's type using `type()`.
+
+| Type | Example | Category | Mutability | Indonesian Context |
+| --- | --- | --- | --- | --- |
+| `int` | `42`, `-7`, `1_000_000` | Whole number | Immutable | Bilangan bulat |
+| `float` | `3.14`, `-0.5`, `1e-3` | Decimal number | Immutable | Bilangan desimal (titik mengambang) |
+| `str` | `"hello"`, `'Python'` | Text sequence | Immutable | Teks / string |
+| `bool` | `True`, `False` | Logical value | Immutable | Nilai kebenaran (benar/salah) |
+| `NoneType` | `None` | Absence of value | Immutable | Nilai kosong / tidak ada |
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c4/Python_3._The_standard_type_hierarchy-en.svg"
+  alt="Official-style diagram of Python 3 standard type hierarchy showing None, Numbers, Sequences, Set types, and Mappings"
+  caption="Python 3 standard type hierarchy. Notice how bool is a subtype of int, and strings sit under immutable sequences."
+  lightSurface={true}
+/>
+
+### 3.1 Integers (`int`) and Floating-Point Numbers (`float`)
+
+- **`int`** supports arbitrarily large whole numbers without overflow. Underscores (`1_000_000`) improve readability and are ignored by Python.
+- **`float`** uses IEEE 754 binary floating-point representation. Because some base-10 decimals (like `0.1` and `0.2`) repeat infinitely in binary, exact decimal equality can surprise beginners.
+
+<CodeExample
+  title="Integers, Floats, and Binary Precision"
+  badge="Python 3.12+"
+  expectedOutput={`Population: 275000000\nExact float sum: 0.30000000000000004\n0.1 + 0.2 == 0.3 -> False\nmath.isclose -> True`}
+  explanation="0.1 + 0.2 produces 0.30000000000000004 in binary floating point. Use math.isclose() (or decimal.Decimal for money) instead of direct == on calculated floats."
+>
+```python
+import math
+
+population = 275_000_000
+print(f"Population: {population}")
+
+total = 0.1 + 0.2
+print(f"Exact float sum: {total}")
+print(f"0.1 + 0.2 == 0.3 -> {total == 0.3}")
+print(f"math.isclose -> {math.isclose(total, 0.3)}")
+```
+</CodeExample>
+
+### 3.2 Strings (`str`)
+
+Strings store Unicode text enclosed in single (`'...'`), double (`"..."`), or triple quotes (`"""..."""` for multi-line text). **f-strings** (`f"..."`) let you embed expressions and format numbers cleanly:
+
+<CodeExample
+  title="Strings and f-string Formatting"
+  badge="Python 3.12+"
+  expectedOutput={`Cleaned: bima pratama\nTitle: Bima Pratama\nReceipt: Item 'Coffee' costs $4.50`}
+  explanation="String methods such as .strip(), .lower(), and .title() return brand-new strings without modifying the original string because str is immutable."
+>
+```python
+raw_name = "  BiMa PrAtAmA  "
+cleaned_name = raw_name.strip().lower()
+formatted_name = cleaned_name.title()
+
+item_name = "Coffee"
+unit_price = 4.5
+
+print(f"Cleaned: {cleaned_name}")
+print(f"Title: {formatted_name}")
+print(f"Receipt: Item '{item_name}' costs ${unit_price:.2f}")
+```
+</CodeExample>
+
+### 3.3 Booleans (`bool`)
+
+A `bool` has only two values: `True` and `False` (capitalized). They are produced by comparisons and drive conditional branches. Notice that `bool` is a subclass of `int` (`True == 1` and `False == 0`), which is useful for counting conditions like `sum([True, False, True]) == 2`.
+
+### 3.4 Type Conversion (Casting)
+
+Python is **strongly typed**: it will not silently add a string `"10"` and an integer `5`. Instead, convert explicitly using `int()`, `float()`, `str()`, or `bool()`.
+
+<CodeExample
+  title="Explicit Type Conversion"
+  badge="Python 3.12+"
+  expectedOutput={`Quantity: 4 (<class 'int'>)\nSubtotal: 49.96\nSummary: Total items = 4`}
+  explanation="Converting raw text from user input or files with int() and float() makes arithmetic safe and explicit. Passing invalid text like int('abc') raises a ValueError."
+>
+```python
+raw_quantity = "4"
+raw_price = "12.49"
+
+quantity = int(raw_quantity)
+unit_price = float(raw_price)
+subtotal = quantity * unit_price
+
+print(f"Quantity: {quantity} ({type(quantity)})")
+print(f"Subtotal: {subtotal:.2f}")
+print("Summary: Total items = " + str(quantity))
+```
+</CodeExample>
+
+## 4. Operators
+
+### 4.1 Arithmetic Operators
+
+| Operator | Meaning | Example | Result |
+| --- | --- | --- | --- |
+| `+` | Addition (or string concatenation) | `7 + 2` | `9` |
+| `-` | Subtraction | `7 - 2` | `5` |
+| `*` | Multiplication | `7 * 2` | `14` |
+| `/` | True division (always returns `float`) | `7 / 2` | `3.5` |
+| `//` | Floor division (rounds toward negative infinity) | `7 // 2` | `3` |
+| `%` | Modulo (remainder) | `7 % 2` | `1` |
+| `**` | Exponentiation (power) | `2 ** 3` | `8` |
+
+**Operator precedence** follows standard mathematics: parentheses `()` first, then `**`, then `*`, `/`, `//`, `%`, then `+`, `-`. When in doubt, add parentheses to make intent unmistakable.
+
+### 4.2 Comparison Operators
+
+Comparison operators compare two values and return a `bool`: `==` (equal), `!=` (not equal), `<` (less than), `<=` (less than or equal), `>` (greater than), `>=` (greater than or equal). Python also supports **chained comparisons**:
+
+```python
+score = 84
+is_b_grade = 80 <= score < 90  # True (equivalent to 80 <= score and score < 90)
+```
+
+### 4.3 Logical Operators (`and`, `or`, `not`)
+
+- `a and b`: `True` only when **both** conditions are truthy.
+- `a or b`: `True` when **at least one** condition is truthy.
+- `not a`: flips truthiness (`not True` is `False`).
+
+Python uses **short-circuit evaluation**: in `divisor != 0 and (100 / divisor > 5)`, if `divisor` is `0`, Python stops immediately and never executes the division—preventing a `ZeroDivisionError`.
+
+### 4.4 Assignment Operators
+
+Compound assignment operators combine an operation with assignment: `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`. For example, `points += 10` updates `points` by adding `10`.
+
+<CodeExample
+  title="Combining Arithmetic, Comparison, Logical, and Assignment Operators"
+  badge="Python 3.12+"
+  expectedOutput={`Total minutes: 135 -> 2h 15m\nEligible for discount: True\nFinal balance: 85.0`}
+  explanation="Floor division (//) extracts whole hours and modulo (%) extracts remaining minutes. Short-circuit logic checks membership and minimum spend before applying -=."
+>
+```python
+total_minutes = 135
+hours = total_minutes // 60
+remaining_minutes = total_minutes % 60
+print(f"Total minutes: {total_minutes} -> {hours}h {remaining_minutes}m")
+
+is_member = True
+cart_total = 100.0
+eligible = is_member and cart_total >= 50.0
+print(f"Eligible for discount: {eligible}")
+
+if eligible:
+    cart_total -= 15.0
+print(f"Final balance: {cart_total}")
+```
+</CodeExample>
+
+## 5. Conditional Statements (`if`, `elif`, `else`)
+
+Python defines code blocks using **indentation** (4 spaces per PEP 8), not curly braces. A conditional statement evaluates conditions from top to bottom and executes **only the first branch that evaluates to truthy**.
+
+```mermaid
+flowchart TD
+    A["Start: Read score"] --> B{"score >= 90?"}
+    B -- "Yes" --> C["grade = 'A'"]
+    B -- "No" --> D{"score >= 75?"}
+    D -- "Yes" --> E["grade = 'B'"]
+    D -- "No" --> F{"score >= 60?"}
+    F -- "Yes" --> G["grade = 'C'"]
+    F -- "No" --> H["grade = 'D' (Needs Review)"]
+    C --> I["Print grade"]
+    E --> I
+    G --> I
+    H --> I
+```
+
+<CodeExample
+  title="Classifying Exam Scores with if / elif / else"
+  badge="Python 3.12+"
+  expectedOutput={`Score 82 -> Grade B`}
+  explanation="Step-by-step: 82 >= 90 is False, so Python checks the next elif. 82 >= 75 is True, so grade becomes 'B' and all remaining branches are skipped."
+>
+```python
+score = 82
+
+if score >= 90:
+    grade = "A"
+elif score >= 75:
+    grade = "B"
+elif score >= 60:
+    grade = "C"
+else:
+    grade = "D"
+
+print(f"Score {score} -> Grade {grade}")
+```
+</CodeExample>
+
+## 6. Loops: `for`, `while`, `break`, `continue`, and `pass`
+
+### 6.1 `for` Loops
+
+Use a `for` loop when you want to iterate over a known sequence (characters in a string, items in a list, or numbers from `range()`):
+
+- `range(5)` generates `0, 1, 2, 3, 4` (stop value is **exclusive**).
+- `range(1, 6)` generates `1, 2, 3, 4, 5`.
+- `range(0, 10, 2)` generates `0, 2, 4, 6, 8`.
+
+### 6.2 `while` Loops
+
+Use a `while` loop when repetition depends on a condition that changes during execution—such as retrying until a valid input arrives or counting down until a budget reaches zero. Always ensure the loop condition eventually becomes `False` to avoid an **infinite loop**.
+
+### 6.3 Controlling Loops with `break`, `continue`, and `pass`
+
+- **`break`**: exits the nearest enclosing loop immediately.
+- **`continue`**: skips the rest of the current iteration and jumps to the next iteration.
+- **`pass`**: does nothing; acts as a syntactic placeholder where Python expects an indented block.
+
+<CodeExample
+  title="Using for, while, continue, break, and pass"
+  badge="Python 3.12+"
+  expectedOutput={`Processing valid reading: 12\nProcessing valid reading: 18\nStop signal reached at -999!\nCountdown: 3\nCountdown: 2\nCountdown: 1`}
+  explanation="Negative values other than -999 are skipped with continue; -999 stops the loop with break. The while loop decrements remaining each step so it terminates cleanly."
+>
+```python
+readings = [12, -1, 18, -999, 25]
+
+for value in readings:
+    if value == -999:
+        print("Stop signal reached at -999!")
+        break
+    if value < 0:
+        continue
+    if value == 0:
+        pass  # Reserved for future sensor calibration handling
+    print(f"Processing valid reading: {value}")
+
+remaining = 3
+while remaining > 0:
+    print(f"Countdown: {remaining}")
+    remaining -= 1
+```
+</CodeExample>
+
+## 7. Truthiness
+
+In Python, any object—not just `True` or `False`—can be evaluated in an `if` or `while` condition. This behavior is called **truthiness**.
+
+Every built-in object is **truthy** except a small, memorable list of **falsy** values:
+- `False`
+- `None`
+- Numeric zeros: `0`, `0.0`, `0j`
+- Empty collections and strings: `""`, `[]`, `()`, `{}`, `set()`
+
+<CodeExample
+  title="Idiomatic Truthiness Checks vs Explicit None Checks"
+  badge="Python 3.12+"
+  expectedOutput={`Username is missing.\nExplicit score provided: 0`}
+  explanation="Checking 'if not username:' is clean for empty strings. However, for numeric values where 0 is valid, always check 'if exam_score is not None:' instead of 'if exam_score:'."
+>
+```python
+username = ""
+if not username:
+    print("Username is missing.")
+
+exam_score: int | None = 0
+if exam_score is not None:
+    print(f"Explicit score provided: {exam_score}")
+```
+</CodeExample>
+
+## 8. Mutability (Mutable vs. Immutable Objects)
+
+- **Immutable objects** (`int`, `float`, `bool`, `str`, `tuple`, `None`) **cannot change in place**. Any operation that looks like a change actually creates a new object and rebinds the variable.
+- **Mutable objects** (`list`, `dict`, `set`) **can change in place** without changing their identity in memory.
+
+<CodeExample
+  title="Immutable Rebinding vs Mutable Aliasing"
+  badge="Python 3.12+"
+  expectedOutput={`Immutable -> original_word: hello, copy_word: hello!\nMutable -> team_a: ['Alya', 'Bima', 'Citra']\nMutable -> team_b: ['Alya', 'Bima', 'Citra']`}
+  explanation="copy_word += '!' creates a brand-new string object, leaving original_word untouched. By contrast, team_b = team_a binds two labels to the SAME list; appending through team_b mutates the shared list visible through team_a."
+>
+```python
+# Immutable: str
+original_word = "hello"
+copy_word = original_word
+copy_word += "!"
+print(f"Immutable -> original_word: {original_word}, copy_word: {copy_word}")
+
+# Mutable: list
+team_a = ["Alya", "Bima"]
+team_b = team_a  # Alias pointing to the exact same list object
+team_b.append("Citra")
+print(f"Mutable -> team_a: {team_a}")
+print(f"Mutable -> team_b: {team_b}")
+```
+</CodeExample>
+
+## 9. Equality (`==`) versus Identity (`is`)
+
+This is one of the most important distinctions in Python:
+
+<ConceptComparison
+  title="Equality (==) vs. Identity (is)"
+  leftTitle="== (Value Equality)"
+  rightTitle="is (Object Identity)"
+  rows={[
+    {
+      aspect: 'What it asks',
+      left: 'Do these two objects have equal values?',
+      right: 'Are both labels pointing to the exact same object in memory (same id())?',
+    },
+    {
+      aspect: 'Typical use',
+      left: 'Comparing numbers, strings, lists, dictionaries, and user data',
+      right: 'Checking singletons: x is None, x is not None, or intentional identity checks',
+    },
+    {
+      aspect: 'Risk if misused',
+      left: 'Comparing custom objects against None can be overridden by __eq__',
+      right: 'Using is on strings or ints breaks unpredictably due to CPython interning/caching',
+    },
+  ]}
+/>
+
+<CodeExample
+  title="Demonstrating == vs is with id()"
+  badge="Python 3.12+"
+  expectedOutput={`list_a == list_b -> True\nlist_a is list_b -> False\nlist_a is list_c -> True\nresult is None -> True`}
+  explanation="list_a and list_b contain the same elements (== is True), but they are two separate list objects in memory (is is False). list_c is an alias of list_a, so list_a is list_c is True."
+>
+```python
+list_a = [1, 2, 3]
+list_b = [1, 2, 3]
+list_c = list_a
+
+print(f"list_a == list_b -> {list_a == list_b}")
+print(f"list_a is list_b -> {list_a is list_b}")
+print(f"list_a is list_c -> {list_a is list_c}")
+
+result: str | None = None
+print(f"result is None -> {result is None}")
+```
+</CodeExample>
+
+<CodeExample
+  title="Incorrect Example: Using `is` for Value Comparison"
+  badge="Incorrect Example"
+  expectedOutput={`a == b -> True\na is b -> False`}
+  explanation="CPython caches small integers (-5 to 256) as an internal optimization, which tricks beginners into thinking `is` checks equality. For larger integers or dynamically built strings, `is` returns False even when the values are identical. Always use == for value comparison!"
+>
+```python
+# INCORRECT: never rely on `is` to compare numbers or strings
+a = int("1000")
+b = int("1000")
+
+print(f"a == b -> {a == b}")
+print(f"a is b -> {a is b}")
+```
+</CodeExample>
+
+## 10. Debugging Basic Logic
+
+When code runs without raising an exception yet outputs the wrong result, you have a **logic error**. Follow a systematic four-step debugging loop:
+
+1. **Predict** what each variable *should* hold before running.
+2. **Inspect** actual intermediate values using Python's self-documenting f-string syntax `f"{variable=}"`.
+3. **Isolate** the smallest line where prediction and reality diverge (check boundary values like `0`, `1`, empty input, and `<` vs `<=`).
+4. **Verify** the fix with normal cases and edge cases.
+
+<CodeExample
+  title="Incorrect Example: Unreachable elif Branch (Logical Bug)"
+  badge="Incorrect Example"
+  expectedOutput={`Buggy grade for 95: C`}
+  explanation="Because 95 >= 60 is checked first and is True, Python immediately assigns 'C' and never reaches the >= 90 branch. Order conditions from most restrictive to least restrictive."
+>
+```python
+# INCORRECT: overly broad condition placed first
+score = 95
+
+if score >= 60:
+    grade = "C"
+elif score >= 75:
+    grade = "B"
+elif score >= 90:
+    grade = "A"
+else:
+    grade = "D"
+
+print(f"Buggy grade for {score}: {grade}")
+```
+</CodeExample>
+
+<CodeExample
+  title="Debugging an Off-by-One Loop with f-string Inspection"
+  badge="Python 3.12+"
+  expectedOutput={`step: n=1, running_total=1\nstep: n=2, running_total=3\nstep: n=3, running_total=6\nstep: n=4, running_total=10\nstep: n=5, running_total=15\nSum 1..5 = 15`}
+  explanation="A classic bug is writing range(1, 5), which stops at 4 and gives 10 instead of 15. Printing f'{n=}, {running_total=}' immediately reveals the last iteration value, confirming range(1, limit + 1) is required."
+>
+```python
+limit = 5
+running_total = 0
+
+for n in range(1, limit + 1):
+    running_total += n
+    print(f"step: {n=}, {running_total=}")
+
+print(f"Sum 1..{limit} = {running_total}")
+```
+</CodeExample>
+
+## 11. Common Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Using = Instead of == in Conditions">
+  `=` assigns a value; `==` compares two values. Writing `if status = "ok":` raises a `SyntaxError`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Treating 0 or False as Missing with Truthiness">
+  If a user's discount or exam score can legitimately be `0`, writing `if score:` falsely treats `0` as missing. Check `if score is not None:` instead.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Comparing Floats Directly with ==">
+  Binary floating-point arithmetic can produce `0.30000000000000004`. Compare floats with `math.isclose()`, or use `decimal.Decimal` for financial calculations.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Forgetting to Update the Loop Variable in while Loops">
+  If a `while count > 0:` loop forgets `count -= 1`, the condition stays `True` forever and hangs the program (press `Ctrl+C` in the terminal to stop an infinite loop).
+</Callout>
+
+## 12. Practical Exercises
+
+<ExerciseCard
+  id="M02-EX1"
+  title="Smart Shipping Fee Calculator"
+  difficulty="basic"
+  prerequisites={['Variables, arithmetic, if/elif/else, and f-strings']}
+  objectives={[
+    'Convert raw string inputs to numeric types safely.',
+    'Apply ordered if/elif/else logic and logical operators cleanly.',
+  ]}
+  acceptanceCriteria={[
+    'Free shipping (0.0) when cart total >= 50.0 or user is a VIP member.',
+    'Flat fee 5.0 when weight <= 2.0 kg; 12.0 when weight > 2.0 kg.',
+    'Prints formatted output rounded to 2 decimal places.',
+    'Handles boundary values (50.0, 2.0, 0.0) accurately.',
+  ]}
+  hints={[
+    'Check the free-shipping condition first so subsequent branches only handle paid shipping.',
+    'Test with cart_total = 50.0 and weight_kg = 2.0 to verify boundary operators (>= and <=).',
+  ]}
+>
+  Write a Python script in your practice folder that starts with `raw_cart_total = "48.50"`, `raw_weight_kg = "2.0"`, and `is_vip = False`. Convert the strings to `float`, calculate the shipping fee and final total according to the rules above, and print a clear receipt. Then re-test with `is_vip = True` and `raw_weight_kg = "3.5"`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M02-EX2"
+  title="Sensor Log Analyzer & Logic Debugger"
+  difficulty="challenge"
+  prerequisites={['M02-EX1', 'for loops, continue, break, truthiness, and None checks']}
+  objectives={[
+    'Process mixed data including valid 0 readings, None gaps, and a sentinel stop value.',
+    'Distinguish 0 from None using is not None.',
+  ]}
+  acceptanceCriteria={[
+    'Given readings = [22, 0, None, -5, 19, 999, 30], ignores None and negative values.',
+    'Includes 0 as a valid reading when computing count and average.',
+    'Stops processing immediately when encountering sentinel value 999.',
+    'Prints count = 3, total = 41, average = 13.67 (rounded to 2 decimals).',
+  ]}
+  hints={[
+    'Check value is None before numeric comparisons like value < 0 to avoid TypeError.',
+    'Check value == 999 with break before updating the running total.',
+  ]}
+>
+  Process the list `readings = [22, 0, None, -5, 19, 999, 30]` using a `for` loop. Skip missing (`None`) or negative values, treat `0` as a valid temperature, stop immediately on `999`, and compute the count, sum, and average without dividing by zero if no valid readings exist.
+</ExerciseCard>
+
+## 13. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 02 Knowledge Check"
+  questions={[
+    {
+      id: 'M02-Q1',
+      prompt: 'Given `x = [10, 20]` and `y = [10, 20]`, what do `x == y` and `x is y` evaluate to?',
+      options: [
+        {
+          label: 'x == y is True, and x is y is True.',
+          explanation: 'Each literal [10, 20] allocates a separate list object in memory, so their identities differ.',
+        },
+        {
+          label: 'x == y is True, and x is y is False.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'x == y is False, and x is y is False.',
+          explanation: 'Both lists contain identical elements in the same order, so == is True.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: '== checks whether two objects have equal values; is checks whether both names point to the exact same object in memory.',
+    },
+    {
+      id: 'M02-Q2',
+      prompt: 'Why is `if score is not None:` safer than `if score:` when `score` has type `int | None`?',
+      options: [
+        {
+          label: 'Because 0 is falsy in Python, so `if score:` would mistakenly treat a valid score of 0 as missing.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because `if score:` raises a TypeError when score is an integer.',
+          explanation: 'Integers are valid in boolean contexts—0 is falsy and non-zero ints are truthy.',
+        },
+        {
+          label: 'Because `is not None` automatically converts strings into integers.',
+          explanation: 'Identity checks never perform type conversion.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Checking `is not None` distinguishes an explicit 0 value from the absence of a value (None).',
+    },
+    {
+      id: 'M02-Q3',
+      prompt: 'What happens after running `a = [1, 2]; b = a; b.append(3)`?',
+      options: [
+        {
+          label: 'a is [1, 2] and b is [1, 2, 3].',
+          explanation: 'Assignment does not copy mutable lists; both names reference the same list object.',
+        },
+        {
+          label: 'a is [1, 2, 3] and b is [1, 2, 3].',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Python raises a TypeError because lists are immutable.',
+          explanation: 'Lists are mutable and support in-place .append().',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'b = a binds b to the same list object as a, so mutating b in place is also visible through a.',
+    },
+    {
+      id: 'M02-Q4',
+      prompt: 'In `divisor != 0 and (100 / divisor > 5)`, what happens when `divisor` is `0`?',
+      options: [
+        {
+          label: 'Python raises ZeroDivisionError because it evaluates both sides before applying `and`.',
+          explanation: 'Python short-circuits `and`, so the right side is skipped when the left side is False.',
+        },
+        {
+          label: 'The expression short-circuits and evaluates safely to False without dividing by zero.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'The expression evaluates to None.',
+          explanation: 'The left operand `divisor != 0` evaluates to the bool False, which `and` returns immediately.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Short-circuit evaluation stops as soon as the outcome of `and` or `or` is already determined.',
+    },
+  ]}
+/>
+
+## 14. Summary
+
+- Python variables are **references (labels)** to objects in memory, following PEP 8 `snake_case` conventions.
+- Core scalar types (`int`, `float`, `str`, `bool`, `None`) are **immutable**, whereas collections like `list` are **mutable**.
+- Use explicit conversions (`int()`, `float()`, `str()`), understand operator precedence and short-circuiting, and compare floats with `math.isclose()`.
+- Control execution with `if`/`elif`/`else`, `for`, `while`, `break`, `continue`, and `pass`.
+- Use `==` for **value equality** and `is` / `is not` for **identity** (especially `is None`).
+- Debug logical errors by inspecting intermediate values (`f"{var=}"`) and checking boundary conditions.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can explain Python variables as references to objects and follow PEP 8 naming conventions.',
+    'I can use int, float, str, bool, None, explicit conversions, and all core operators safely.',
+    'I can write clear if/elif/else branches and for/while loops with break, continue, and pass.',
+    'I understand truthiness, mutability vs immutability, and when to use == versus is.',
+    'I completed both exercises and verified edge cases such as 0 and None.',
+  ]}
+/>
+
+## 15. Further Reading & Official References
+
+- [Official Python Tutorial — Informal Introduction to Python](https://docs.python.org/3/tutorial/introduction.html)
+- [Official Python Tutorial — More Control Flow Tools](https://docs.python.org/3/tutorial/controlflow.html)
+- [Python Documentation — Built-in Types & Truth Value Testing](https://docs.python.org/3/library/stdtypes.html)
+- [PEP 8 — Style Guide for Python Code](https://peps.python.org/pep-0008/)
+- [Floating-Point Arithmetic: Issues and Limitations](https://docs.python.org/3/tutorial/floatingpoint.html)

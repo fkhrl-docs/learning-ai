@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" role="img" aria-label="Recursion Call Stack Accumulation and Unwinding for factorial(3)">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+    <style>
+      .title { font: 700 18px Inter, system-ui, sans-serif; fill: #0f172a; }
+      .sub { font: 700 13px Inter, system-ui, sans-serif; fill: #1e293b; }
+      .mono { font: 600 13px 'JetBrains Mono', monospace; fill: #0f172a; }
+      .ret { font: 700 12px 'JetBrains Mono', monospace; fill: #0f766e; }
+      .small { font: 500 12px Inter, system-ui, sans-serif; fill: #475569; }
+    </style>
+  </defs>
+  <rect width="860" height="360" rx="16" fill="#ffffff"/>
+  <text x="430" y="34" text-anchor="middle" class="title">How Recursion Uses the Call Stack: factorial(n=3)</text>
+
+  <!-- Left: Push phase -->
+  <text x="210" y="68" text-anchor="middle" class="sub">1. Recursive Calls Push Stack Frames</text>
+  <rect x="70" y="256" width="280" height="44" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="210" y="283" text-anchor="middle" class="mono">factorial(n=3) → waits 3 * ?</text>
+
+  <rect x="70" y="200" width="280" height="44" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="210" y="227" text-anchor="middle" class="mono">factorial(n=2) → waits 2 * ?</text>
+
+  <rect x="70" y="144" width="280" height="44" rx="8" fill="#bfdbfe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="210" y="171" text-anchor="middle" class="mono">factorial(n=1) → waits 1 * ?</text>
+
+  <rect x="70" y="88" width="280" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+  <text x="210" y="115" text-anchor="middle" class="mono">factorial(n=0) → BASE CASE = 1</text>
+
+  <line x1="48" y1="286" x2="48" y2="108" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arr2)"/>
+
+  <!-- Middle arrow -->
+  <line x1="364" y1="110" x2="484" y2="110" stroke="#0d9488" stroke-width="2.5" marker-end="url(#arr3)"/>
+  <text x="424" y="98" text-anchor="middle" class="ret">returns 1</text>
+
+  <!-- Right: Unwind phase -->
+  <text x="646" y="68" text-anchor="middle" class="sub">2. Frames Unwind &amp; Multiply Back</text>
+  <rect x="500" y="88" width="292" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.8"/>
+  <text x="646" y="115" text-anchor="middle" class="ret">factorial(0) returns 1</text>
+
+  <rect x="500" y="144" width="292" height="44" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="646" y="171" text-anchor="middle" class="ret">factorial(1): 1 * 1 = 1</text>
+
+  <rect x="500" y="200" width="292" height="44" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="646" y="227" text-anchor="middle" class="ret">factorial(2): 2 * 1 = 2</text>
+
+  <rect x="500" y="256" width="292" height="44" rx="8" fill="#99f6e4" stroke="#0f766e" stroke-width="2"/>
+  <text x="646" y="283" text-anchor="middle" class="ret">factorial(3): 3 * 2 = 6 (Final)</text>
+
+  <line x1="814" y1="108" x2="814" y2="286" stroke="#0d9488" stroke-width="2.5" marker-end="url(#arr3)"/>
+  <text x="430" y="336" text-anchor="middle" class="small">Without a reachable base case, frames grow until Python raises RecursionError.</text>
+</svg>

@@ -1,0 +1,343 @@
+---
+title: Project 02 — Student Management CLI
+description: Specification blueprint for building a modular, JSON-backed Python CRUD command-line application using dataclasses, strict validation, static typing, and pytest.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="note" title="Blueprint Only — Build in Your Own Standalone uv Repository">
+  This page is a **project specification**, not a complete implementation. Do **not** create Python source files inside this curriculum repository's `src/` folder. Instead, initialize a separate standalone `uv` repository on your computer (for example, `~/python-practice/student-management`) and build your solution there incrementally with Git.
+</Callout>
+
+## 1. Problem Statement
+
+Real software rarely runs once and forgets everything. Most practical tools need to **create, inspect, search, update, and delete** structured records reliably across program restarts while protecting data integrity against typos, duplicate identifiers, and corrupted storage files.
+
+In this project, you will design and build a **Student Management CLI**—a beginner-friendly, well-architected command-line application that manages student records stored in a local **JSON file**. Unlike Project 01 (which focused on read-only CSV analysis), Project 02 challenges you to apply the full engineering habits from **Modules 05–12**: dataclasses, custom exceptions, JSON persistence, layered modules in a `src/` layout, static type checking, automated `pytest` suites with `tmp_path`, and clean Git commits.
+
+<Callout variant="mistake" title="Strict Project Constraints">
+  Keep the architecture focused and beginner-appropriate:
+  - **No database** (no SQLite, PostgreSQL, or ORM)
+  - **No web framework** (CLI only, no FastAPI, Flask, or Django)
+  - **JSON file persistence** using Python's standard `json` and `pathlib` modules
+  - **Runtime standard library only** (`argparse`, `dataclasses`, `json`, `pathlib`, `sys`, `typing`), with `pytest`, `ruff`, and `pyright` under `dev` dependencies via `uv add --dev`
+</Callout>
+
+## 2. Learning Objectives
+
+<LearningObjectives
+  estimatedTime="8–12 hours across 6 milestones"
+  prerequisites={[
+    'Modules 05–12 completed (OOP & dataclasses, error handling, JSON, modules & packages, src/ project structure, type safety, pytest, Git)',
+    'Recommended: Completion of Project 01 (Dataset Profiler CLI)',
+  ]}
+  items={[
+    'Model domain entities cleanly using typed Python 3.12+ dataclasses and custom domain exceptions.',
+    'Implement full Create, Read/Search, Update, and Delete (CRUD) operations backed by validated JSON file persistence.',
+    'Structure a multi-module Python package using a clean src/ layout with clear separation between CLI, service logic, validation, and storage.',
+    'Enforce strict input validation and recover gracefully from missing or corrupted JSON files.',
+    'Test persistence and business rules safely in isolation using pytest and the tmp_path fixture.',
+  ]}
+/>
+
+## 3. Functional Requirements
+
+Your CLI application **must** support all of the following capabilities:
+
+1. **Create student records (`add`)**: Add a new student record with validated fields and reject duplicate student IDs or duplicate emails.
+2. **Read & list student records (`list`, `get`, `search`)**:
+   - `list`: Display all stored students in a clean tabular or structured format (including a clear message when zero students exist).
+   - `get`: Retrieve and display a single student by exact `student_id`.
+   - `search`: Filter students by partial case-insensitive match on `full_name`, `major`, or `status`.
+3. **Update student records (`update`)**: Modify one or more mutable fields (such as `full_name`, `email`, `major`, `gpa`, or `status`) of an existing student identified by `student_id`, re-validating every changed field before saving.
+4. **Delete student records (`delete`)**: Remove an existing student by `student_id` and report a clear error if the ID does not exist.
+5. **Persist data in JSON**: Load records from and save records to a configurable JSON file path (for example via `--data-file data/students.json` with a sensible default).
+6. **Validate student information**: Enforce explicit rules for ID format, non-empty names/majors, email syntax, enrollment year range, GPA bounds (`0.0` to `4.0`), and allowed status values.
+7. **Handle invalid input & file errors gracefully**: Catch malformed CLI values, missing files, corrupted JSON syntax, and invalid JSON schemas without unhandled tracebacks.
+8. **Organize into reusable modules**: Separate models, validators, exceptions, JSON storage repository, business service logic, and CLI presentation.
+9. **Use dataclasses appropriately**: Represent student entities with a typed `@dataclass` contract.
+10. **Provide a clear application entry point**: Support invocation via `uv run python -m student_manager ...` (and optionally a `[project.scripts]` console entry point in `pyproject.toml`).
+11. **Include an automated testing strategy**: Cover validators, repository persistence, CRUD services, and CLI commands with `pytest`.
+
+## 4. Non-Functional Requirements
+
+- **Python version & dependencies**: Target Python `>= 3.12`. Use only the Python standard library at runtime; declare `pytest`, `ruff`, and `pyright` under `dev` dependencies in `pyproject.toml`.
+- **Beginner-appropriate design**: Avoid unnecessary frameworks, metaclasses, or deep inheritance hierarchies. Favor simple dataclasses, plain functions/small service classes, and explicit keyword arguments.
+- **Static typing & linting**: Every function and method must have complete type annotations and pass `uv run pyright`, `uv run ruff check .`, and `uv run ruff format --check .`.
+- **Data durability & readability**: Serialize JSON with UTF-8 encoding and readable indentation (`indent=2`). Write safely (for example, writing to a temporary file in the same directory and replacing the target via `Path.replace()`) so interrupted writes do not leave half-written JSON files.
+- **Testability without global state**: Never hardcode a single global file path inside business logic. Pass the storage `Path` (or repository instance) explicitly as a parameter so tests run safely in `tmp_path`.
+- **Predictable exit codes**: Return `0` on success, `1` on domain/storage/validation errors, and `2` on invalid CLI argument syntax.
+
+## 5. Data Model Design
+
+Model each student as a clear, typed `@dataclass` contract. Below is the **conceptual field contract** (design your own conversion helpers and validation logic in your practice repo):
+
+```python
+from dataclasses import dataclass
+from typing import Literal
+
+StudentStatus = Literal["active", "graduated", "inactive"]
+
+
+@dataclass
+class Student:
+    student_id: str
+    full_name: str
+    email: str
+    major: str
+    enrollment_year: int
+    gpa: float
+    status: StudentStatus = "active"
+```
+
+### Field Contract Specification
+
+| Field | Type | Required | Mutable via `update`? | Purpose |
+| --- | --- | --- | --- | --- |
+| `student_id` | `str` | Yes | No (immutable key) | Unique student identifier (e.g., `"STU-001"`). |
+| `full_name` | `str` | Yes | Yes | Student's trimmed full display name. |
+| `email` | `str` | Yes | Yes | Unique lowercase contact email address. |
+| `major` | `str` | Yes | Yes | Academic program or department (e.g., `"Computer Science"`). |
+| `enrollment_year` | `int` | Yes | Yes | Four-digit admission year (e.g., `2024`). |
+| `gpa` | `float` | Yes | Yes | Grade Point Average on a `0.0`–`4.0` scale. |
+| `status` | `StudentStatus` | Default `"active"` | Yes | Academic status (`"active"`, `"graduated"`, or `"inactive"`). |
+
+## 6. Example JSON Structure
+
+Store records in a self-describing JSON object containing a lightweight `schema_version` integer and a `students` array.
+
+### Populated Storage File (`students.json`)
+
+```json
+{
+  "schema_version": 1,
+  "students": [
+    {
+      "student_id": "STU-001",
+      "full_name": "Alya Pratama",
+      "email": "alya.pratama@campus.edu",
+      "major": "Computer Science",
+      "enrollment_year": 2024,
+      "gpa": 3.85,
+      "status": "active"
+    },
+    {
+      "student_id": "STU-002",
+      "full_name": "Budi Santoso",
+      "email": "budi.santoso@campus.edu",
+      "major": "Information Systems",
+      "enrollment_year": 2023,
+      "gpa": 3.42,
+      "status": "active"
+    },
+    {
+      "student_id": "STU-003",
+      "full_name": "Citra Wijaya",
+      "email": "citra.wijaya@campus.edu",
+      "major": "Data Engineering",
+      "enrollment_year": 2021,
+      "gpa": 3.91,
+      "status": "graduated"
+    }
+  ]
+}
+```
+
+### Empty Storage File Structure
+
+When no records exist yet (or after deleting the last student), the file remains valid JSON:
+
+```json
+{
+  "schema_version": 1,
+  "students": []
+}
+```
+
+## 7. Suggested Module Responsibilities
+
+Organize your standalone practice project using the modern **`src/` layout** introduced in Module 09:
+
+```text
+student-management/
+├── pyproject.toml
+├── uv.lock
+├── README.md
+├── .gitignore
+├── src/
+│   └── student_manager/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── cli.py
+│       ├── exceptions.py
+│       ├── models.py
+│       ├── validators.py
+│       ├── repository.py
+│       └── service.py
+└── tests/
+    ├── test_validators.py
+    ├── test_repository.py
+    ├── test_service.py
+    └── test_cli.py
+```
+
+### Layered Architecture Diagram
+
+```mermaid
+flowchart TD
+    CLI["cli.py & __main__.py (Subcommands, Formatting, Exit Codes)"] --> SVC["service.py (CRUD Use Cases & Uniqueness Rules)"]
+    SVC --> VAL["validators.py (Field Normalization & Validation)"]
+    SVC --> REPO["repository.py (JSON Read/Write & Schema Checks)"]
+    REPO --> FILE["students.json (Local UTF-8 File)"]
+    SVC -.-> MOD["models.py (Student Dataclass)"]
+    REPO -.-> MOD
+    VAL -.-> ERR["exceptions.py (Domain & Storage Errors)"]
+    SVC -.-> ERR
+    REPO -.-> ERR
+    CLI -.-> ERR
+```
+
+| Module | Responsibility | Does NOT Do |
+| --- | --- | --- |
+| `exceptions.py` | Define clear domain exceptions (`StudentManagerError`, `ValidationError`, `DuplicateStudentError`, `StudentNotFoundError`, `StorageError`). | Print errors or exit the process. |
+| `models.py` | Define `Student` dataclass and clean dictionary conversion contracts (`to_dict` / `from_dict` shapes). | Open files or enforce cross-record uniqueness. |
+| `validators.py` | Normalize and validate individual fields (`student_id`, `full_name`, `email`, `major`, `enrollment_year`, `gpa`, `status`). | Access JSON files or mutate stored records. |
+| `repository.py` | Load and atomically save the JSON store via `pathlib.Path`, validating JSON syntax and top-level schema. | Parse CLI flags or print user messages. |
+| `service.py` | Coordinate Create, Read, Search, Update, and Delete workflows, enforcing unique `student_id` and `email`. | Read from `sys.argv` or format terminal tables. |
+| `cli.py` / `__main__.py` | Define `argparse` subcommands (`add`, `list`, `get`, `search`, `update`, `delete`), invoke `service`, print output/errors, return exit code. | Read/write JSON files directly. |
+
+## 8. CRUD Workflow
+
+The diagram below shows how every CRUD subcommand flows cleanly through the layers without leaking persistence or validation details into the CLI:
+
+```mermaid
+flowchart TD
+    START["User Runs CLI Subcommand"] --> PARSE["cli.py Parses Subcommand & Flags"]
+    PARSE --> ROUTE{"Which Operation?"}
+
+    ROUTE -->|"add"| VAL_ADD["validators.py Validates All Fields"]
+    VAL_ADD --> CHK_DUP["service.py Checks Unique ID & Email"]
+    CHK_DUP --> SAVE_ADD["repository.py Appends & Saves JSON"]
+    SAVE_ADD --> OUT_OK["Print Confirmation (Exit 0)"]
+
+    ROUTE -->|"list / get / search"| LOAD_R["repository.py Loads Students from JSON"]
+    LOAD_R --> FILTER["service.py Finds Match or Filters List"]
+    FILTER --> OUT_OK
+
+    ROUTE -->|"update"| LOAD_U["repository.py Loads Students"]
+    LOAD_U --> FIND_U["service.py Locates student_id"]
+    FIND_U --> VAL_U["validators.py Validates Updated Fields & Email Uniqueness"]
+    VAL_U --> SAVE_U["repository.py Writes Updated JSON"]
+    SAVE_U --> OUT_OK
+
+    ROUTE -->|"delete"| LOAD_D["repository.py Loads Students"]
+    LOAD_D --> FIND_D["service.py Locates & Removes student_id"]
+    FIND_D --> SAVE_D["repository.py Writes Updated JSON"]
+    SAVE_D --> OUT_OK
+
+    VAL_ADD -.->|"Invalid Field"| ERR_OUT["cli.py Prints Error to stderr (Exit 1)"]
+    CHK_DUP -.->|"Duplicate ID/Email"| ERR_OUT
+    LOAD_R -.->|"Corrupt JSON"| ERR_OUT
+    FIND_U -.->|"ID Not Found"| ERR_OUT
+    FIND_D -.->|"ID Not Found"| ERR_OUT
+```
+
+## 9. Validation Rules
+
+Apply these validation rules consistently during both `add` and `update` (and when deserializing records from JSON):
+
+| Field | Normalization | Validation Rule | Example Invalid Input |
+| --- | --- | --- | --- |
+| `student_id` | Strip outer spaces, uppercase | Required; non-empty; matches clear pattern such as `STU-` followed by digits (e.g., `STU-001`) or alphanumeric with `-`/`_`, max 20 chars; must be unique. | `""`, `"   "`, `"STU 001"` |
+| `full_name` | Strip outer spaces, collapse extra spaces | Required; length between `2` and `100` characters. | `""`, `"A"` |
+| `email` | Strip outer spaces, lowercase | Required; contains exactly one `@` with non-empty local part and domain containing a `.`; no spaces; must be unique across students. | `"not-an-email"`, `"a@b"` |
+| `major` | Strip outer spaces | Required; length between `2` and `80` characters. | `""`, `"   "` |
+| `enrollment_year` | Parse integer | Must be a valid integer between `2000` and `2100` inclusive. | `"202a"`, `1985`, `2200` |
+| `gpa` | Parse float, round to 2 decimals if desired | Must be a finite number satisfying `0.0 <= gpa <= 4.0` (reject `NaN` and `inf`). | `-0.5`, `4.5`, `"abc"` |
+| `status` | Strip outer spaces, lowercase | Must be one of `"active"`, `"graduated"`, or `"inactive"`. | `"suspended"`, `""` |
+
+## 10. Error Scenarios
+
+Every failure below must raise a structured domain exception internally and surface as a clean `stderr` message with a non-zero exit code at the CLI boundary:
+
+| Scenario | Trigger Example | Expected Behavior & Message Pattern | Exit Code |
+| --- | --- | --- | --- |
+| Missing storage file on first read (`list`) | `students.json` does not exist yet | Treat cleanly as an empty dataset (`No student records found.`) without crashing. | `0` |
+| Missing storage file on first write (`add`) | Parent folder or `students.json` does not exist yet | Create parent directories if needed and initialize a new `students.json` file. | `0` |
+| Corrupt JSON syntax | Trailing comma or truncated text in `students.json` | Raise `StorageError`; print `Error: Storage file contains invalid JSON: students.json` to `stderr`. | `1` |
+| Unexpected JSON root structure | JSON file contains `[]` or `{"items": 123}` instead of expected schema | Raise `StorageError`; print `Error: Invalid storage schema in students.json.` to `stderr`. | `1` |
+| Corrupt student record inside JSON | Stored record missing `gpa` or having `gpa: 9.9` | Raise `StorageError`; report which record/field failed validation. | `1` |
+| Duplicate `student_id` | Adding `STU-001` when `STU-001` already exists | Raise `DuplicateStudentError`; print `Error: Student ID 'STU-001' already exists.` | `1` |
+| Duplicate `email` | Adding or updating to another student's email | Raise `DuplicateStudentError`; print `Error: Email '...' is already registered.` | `1` |
+| Student ID not found | `get`, `update`, or `delete` for `STU-999` | Raise `StudentNotFoundError`; print `Error: Student ID 'STU-999' not found.` | `1` |
+| Invalid GPA or field value | `add ... --gpa 4.8` or `--status unknown` | Raise `ValidationError`; print specific field error to `stderr`. | `1` |
+| Update with zero fields provided | `update STU-001` with no flags changed | Raise `ValidationError`; print `Error: Provide at least one field to update.` | `1` |
+| Unwritable path / permission error | Storage path points to a directory or read-only location | Raise `StorageError`; print clear filesystem error without traceback. | `1` |
+
+## 11. Implementation Milestones
+
+Develop the project in six clean, commit-worthy milestones in your standalone `uv` repository:
+
+- **Milestone 1 — Standalone `src/` Layout & Tooling**: Create `~/python-practice/student-management`, run `uv init` and `git init`, add `.gitignore` (ignoring `.venv/`, `__pycache__/`, `.pytest_cache/`, local data files), configure `src/student_manager/` in `pyproject.toml`, and add `pytest`, `ruff`, and `pyright` via `uv add --dev`.
+- **Milestone 2 — Domain Models, Exceptions & Validators**: Implement `exceptions.py`, `models.py` (`Student` dataclass), and `validators.py` covering every validation rule in Section 9, plus unit tests in `tests/test_validators.py`.
+- **Milestone 3 — JSON Repository & Safe Persistence**: Implement `repository.py` for loading, schema checking, initializing missing files cleanly, and atomically saving `students.json`, plus tests in `tests/test_repository.py` using `tmp_path`.
+- **Milestone 4 — CRUD Service Layer**: Implement `service.py` with `add_student`, `list_students`, `get_student`, `search_students`, `update_student`, and `delete_student`, enforcing uniqueness rules and raising domain exceptions, plus tests in `tests/test_service.py`.
+- **Milestone 5 — CLI Entry Point & Presentation**: Implement `cli.py` and `__main__.py` with `argparse` subcommands, readable table/detail output, `--data-file` option, and clean `stderr` error handling with exit codes, plus end-to-end tests in `tests/test_cli.py`.
+- **Milestone 6 — Quality Audit & Documentation**: Run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pyright`; write a clear `README.md` with example commands; review `git log` for clean commits.
+
+## 12. Testing Strategy
+
+Use `pytest` and its built-in **`tmp_path` fixture** so every test runs against an isolated temporary directory and never touches real files on your computer:
+
+### 1. Validator & Model Unit Tests (`test_validators.py`)
+- Valid normalization cases (trimming whitespace, lowercasing email, uppercasing `student_id`).
+- Boundary tests for `gpa` (`0.0` and `4.0` pass; `-0.01`, `4.01`, `float("nan")` fail) and `enrollment_year`.
+- Rejection of empty names, malformed emails, and unsupported statuses.
+
+### 2. Repository Persistence Tests (`test_repository.py` with `tmp_path`)
+- Loading from a non-existent path returns an empty list cleanly.
+- Saving a list of `Student` objects and reloading produces identical dataclass instances (**round-trip persistence**).
+- Corrupt JSON text (`"{not valid json"`) and wrong root structures (`"[1, 2, 3]"`) raise `StorageError`.
+- Invalid stored record fields (e.g., missing `email` or out-of-range `gpa`) raise `StorageError`.
+
+### 3. Service CRUD Tests (`test_service.py` with `tmp_path`)
+- Create → Read → Search → Update → Delete full lifecycle verification.
+- Duplicate `student_id` and duplicate `email` raise `DuplicateStudentError` without modifying existing saved data.
+- Updating a student's own record while keeping their current email succeeds (does not falsely trigger duplicate email).
+- Updating or deleting an unknown `student_id` raises `StudentNotFoundError`.
+
+### 4. CLI Integration Tests (`test_cli.py` with `tmp_path` and `capsys`)
+- Invoke your CLI `main(argv=[...])` function directly with `--data-file str(tmp_path / "students.json")`.
+- Verify exit code `0` and expected `stdout` text on successful `add`, `list`, `get`, `search`, `update`, and `delete` commands.
+- Verify exit code `1` and clear `Error:` text on `stderr` when passing invalid GPA, duplicate IDs, missing records, or corrupt JSON files.
+
+## 13. Acceptance Criteria
+
+Use this checklist to confirm your standalone implementation meets every specification requirement:
+
+<CompletionChecklist
+  client:visible
+  title="Project 02 Acceptance Criteria"
+  items={[
+    'Project lives in my own standalone uv repository using a clean src/ layout (not inside the curriculum repo src/ folder).',
+    'Uses JSON file persistence with no database and no web framework.',
+    'Supports Create (add), Read (list, get, search), Update (update), and Delete (delete) student records from a clear CLI entry point.',
+    'Models students with a typed @dataclass and validates all fields (including unique student_id, unique email, GPA 0.0–4.0, and valid status).',
+    'Handles missing files, corrupt JSON, invalid schemas, duplicate IDs, missing IDs, and invalid fields with clean stderr errors and non-zero exit codes.',
+    'Separates CLI, service logic, validators, models, exceptions, and JSON repository into distinct, typed modules.',
+    'Includes a pytest suite using tmp_path covering validators, repository, service CRUD, and CLI error cases.',
+    'uv run pytest, uv run ruff check ., uv run ruff format --check ., and uv run pyright all pass with zero errors, and Git history is clean.',
+  ]}
+/>
+
+## 14. Optional Extensions
+
+After completing all core acceptance criteria, consider exploring these stretch improvements on separate Git branches:
+
+- **Sorting & filtering flags**: Add `--sort-by gpa --desc` or `--major "Computer Science"` options to the `list` subcommand.
+- **CSV export command**: Add an `export --output students.csv` subcommand using stdlib `csv`—connecting Project 02 back to Project 01 so you can profile your exported students CSV with your Dataset Profiler CLI!
+- **Audit timestamps**: Add ISO-8601 `created_at` and `updated_at` fields using `datetime.now(timezone.utc)`.
+- **Automatic backup before write**: Copy the previous valid `students.json` to `students.json.bak` before destructive updates or deletes.
+- **Interactive confirmation on delete**: Require `--yes` or an interactive confirmation prompt before deleting a student record.

@@ -1,0 +1,345 @@
+---
+title: Proyek 02 — Student Management CLI
+description: Spesifikasi cetak biru untuk membangun aplikasi CLI CRUD Python yang modular berbasis file JSON menggunakan dataclass, validasi ketat, static typing, dan pytest.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="note" title="Cetak Biru Saja — Bangun di Repositori uv Mandirimu" lang="id">
+  Halaman ini adalah **spesifikasi proyek**, bukan implementasi jadi. **Jangan** membuat file kode sumber Python di dalam folder `src/` repositori kurikulum ini. Buatlah repositori `uv` mandiri terpisah di komputermu (misalnya `~/python-practice/student-management`) dan bangun solusimu secara bertahap dengan Git.
+</Callout>
+
+## 1. Pernyataan Masalah
+
+Perangkat lunak nyata jarang berjalan sekali lalu melupakan segalanya. Sebagian besar aplikasi praktis perlu **membuat, membaca, mencari, memperbarui, dan menghapus** data terstruktur secara andal lintas eksekusi program sambil melindungi integritas data dari kesalahan ketik, ID duplikat, dan file penyimpanan yang rusak.
+
+Pada proyek ini, kamu akan merancang dan membangun **Student Management CLI**—aplikasi baris perintah ramah pemula namun berarsitektur rapi untuk mengelola data mahasiswa yang disimpan dalam **file JSON** lokal. Berbeda dengan Proyek 01 (yang berfokus pada analisis CSV baca-saja), Proyek 02 menantangmu menerapkan kebiasaan rekayasa utuh dari **Modul 05–12**: dataclass, custom exception, persistensi JSON, modul berlapis dalam `src/` layout, static type checking, pengujian `pytest` memakai `tmp_path`, dan riwayat commit Git yang bersih.
+
+<Callout variant="mistake" title="Batasan Ketat Proyek" lang="id">
+  Jaga desain tetap terfokus dan sesuai untuk pemula:
+  - **Tanpa database** (tanpa SQLite, PostgreSQL, atau ORM)
+  - **Tanpa web framework** (CLI saja, tanpa FastAPI, Flask, atau Django)
+  - **Persistensi file JSON** memakai modul bawaan `json` dan `pathlib`
+  - **Hanya standard library saat runtime** (`argparse`, `dataclasses`, `json`, `pathlib`, `sys`, `typing`), dengan `pytest`, `ruff`, dan `pyright` pada dependensi `dev` lewat `uv add --dev`
+</Callout>
+
+## 2. Tujuan Pembelajaran
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="8–12 jam dalam 6 milestone"
+  prerequisites={[
+    'Menyelesaikan Modul 05–12 (OOP & dataclass, penanganan error, JSON, modul & paket, struktur proyek src/, type safety, pytest, Git)',
+    'Disarankan: Telah menyelesaikan Proyek 01 (Dataset Profiler CLI)',
+  ]}
+  items={[
+    'Memodelkan entitas domain secara bersih memakai dataclass bertipe Python 3.12+ dan custom exception domain.',
+    'Mengimplementasikan operasi Create, Read/Search, Update, dan Delete (CRUD) lengkap dengan persistensi file JSON tervalidasi.',
+    'Menyusun paket Python multi-modul dengan src/ layout dan pemisahan jelas antara CLI, logika layanan, validasi, serta penyimpanan.',
+    'Menerapkan validasi input ketat serta menangani file JSON hilang atau rusak secara aman.',
+    'Menguji persistensi dan aturan bisnis secara terisolasi memakai pytest dan fixture tmp_path.',
+  ]}
+/>
+
+## 3. Kebutuhan Fungsional
+
+Aplikasi CLI yang kamu bangun **harus** mendukung seluruh kemampuan berikut:
+
+1. **Membuat data mahasiswa (`add`)**: Menambahkan record mahasiswa baru dengan seluruh field tervalidasi serta menolak `student_id` atau `email` duplikat.
+2. **Membaca & mencari data mahasiswa (`list`, `get`, `search`)**:
+   - `list`: Menampilkan seluruh mahasiswa tersimpan dalam format tabel atau ringkasan rapi (termasuk pesan jelas bila belum ada data).
+   - `get`: Mengambil dan menampilkan detail satu mahasiswa berdasarkan `student_id` eksak.
+   - `search`: Memfilter mahasiswa berdasarkan kecocokan sebagian (*case-insensitive*) pada `full_name`, `major`, atau `status`.
+3. **Memperbarui data mahasiswa (`update`)**: Mengubah satu atau lebih field yang boleh diubah (seperti `full_name`, `email`, `major`, `gpa`, atau `status`) milik mahasiswa berdasarkan `student_id`, lalu memvalidasi ulang sebelum menyimpan.
+4. **Menghapus data mahasiswa (`delete`)**: Menghapus mahasiswa berdasarkan `student_id` dan melaporkan error jelas apabila ID tidak ditemukan.
+5. **Persistensi data dalam JSON**: Memuat dan menyimpan data ke path file JSON yang dapat dikonfigurasi (misalnya lewat `--data-file data/students.json` dengan nilai default yang wajar).
+6. **Validasi informasi mahasiswa**: Menegakkan aturan eksplisit untuk format ID, nama/jurusan tidak kosong, format email, rentang tahun masuk, batas IPK (`0.0` hingga `4.0`), dan daftar status yang diizinkan.
+7. **Penanganan input & file tidak valid secara rapi**: Menangani nilai CLI tidak valid, file belum ada, sintaks JSON rusak, dan skema JSON salah tanpa memunculkan traceback mentah.
+8. **Organisasi ke modul yang reusable**: Memisahkan model, validator, exception, repository penyimpanan JSON, layanan bisnis, dan tampilan CLI.
+9. **Menggunakan dataclass secara tepat**: Merepresentasikan entitas mahasiswa memakai kontrak `@dataclass` bertipe.
+10. **Menyediakan entry point aplikasi yang jelas**: Mendukung eksekusi via `uv run python -m student_manager ...` (dan opsional entry point `[project.scripts]` di `pyproject.toml`).
+11. **Menyertakan strategi pengujian otomatis**: Menguji validator, repository persistensi, layanan CRUD, dan perintah CLI dengan `pytest`.
+
+## 4. Kebutuhan Non-Fungsional
+
+- **Versi Python & dependensi**: Target Python `>= 3.12`. Gunakan hanya standard library Python saat runtime; daftarkan `pytest`, `ruff`, dan `pyright` pada dependensi `dev` di `pyproject.toml`.
+- **Desain ramah pemula**: Hindari framework berlebihan, metaclass, atau hierarki pewarisan kelas yang rumit. Utamakan dataclass sederhana, fungsi atau kelas layanan ringkas, serta argumen kata kunci eksplisit.
+- **Static typing & linting**: Setiap fungsi dan method wajib memiliki anotasi tipe lengkap dan lulus `uv run pyright`, `uv run ruff check .`, serta `uv run ruff format --check .`.
+- **Keandalan & keterbacaan file data**: Simpan JSON dengan encoding UTF-8 dan indentasi rapi (`indent=2`). Lakukan penulisan secara aman (misalnya menulis ke file sementara di direktori yang sama lalu mengganti target dengan `Path.replace()`) agar gangguan di tengah penulisan tidak meninggalkan file JSON rusak.
+- **Mudah diuji tanpa global state**: Jangan pernah menanamkan satu path file global secara permanen di dalam logika bisnis. Kirimkan `Path` file penyimpanan (atau objek repository) sebagai parameter eksplisit agar pengujian berjalan aman di `tmp_path`.
+- **Exit code konsisten**: Kembalikan `0` saat sukses, `1` untuk error domain/penyimpanan/validasi, dan `2` untuk kesalahan sintaks argumen CLI.
+
+## 5. Desain Model Data
+
+Modelkan setiap mahasiswa sebagai kontrak `@dataclass` yang jelas dan bertipe. Berikut adalah **kontrak field konseptual** (rancang sendiri fungsi konversi dan logika validasinya di repo latihanmu):
+
+```python
+from dataclasses import dataclass
+from typing import Literal
+
+StudentStatus = Literal["active", "graduated", "inactive"]
+
+
+@dataclass
+class Student:
+    student_id: str
+    full_name: str
+    email: str
+    major: str
+    enrollment_year: int
+    gpa: float
+    status: StudentStatus = "active"
+```
+
+### Spesifikasi Kontrak Field
+
+| Field | Tipe | Wajib | Bisa Diubah via `update`? | Fungsi |
+| --- | --- | --- | --- | --- |
+| `student_id` | `str` | Ya | Tidak (kunci immutable) | Pengenal unik mahasiswa (mis. `"STU-001"`). |
+| `full_name` | `str` | Ya | Ya | Nama lengkap mahasiswa (tanpa spasi berlebih di tepi). |
+| `email` | `str` | Ya | Ya | Alamat email kontak unik dalam huruf kecil. |
+| `major` | `str` | Ya | Ya | Program studi atau jurusan (mis. `"Computer Science"`). |
+| `enrollment_year` | `int` | Ya | Ya | Tahun masuk empat digit (mis. `2024`). |
+| `gpa` | `float` | Ya | Ya | Indeks Prestasi Kumulatif pada skala `0.0`–`4.0`. |
+| `status` | `StudentStatus` | Default `"active"` | Ya | Status akademik (`"active"`, `"graduated"`, atau `"inactive"`). |
+
+## 6. Contoh Struktur JSON
+
+Simpan data dalam objek JSON yang jelas dengan bilangan bulat `schema_version` dan daftar `students`.
+
+### Contoh File Penyimpanan Terisi (`students.json`)
+
+```json
+{
+  "schema_version": 1,
+  "students": [
+    {
+      "student_id": "STU-001",
+      "full_name": "Alya Pratama",
+      "email": "alya.pratama@campus.edu",
+      "major": "Computer Science",
+      "enrollment_year": 2024,
+      "gpa": 3.85,
+      "status": "active"
+    },
+    {
+      "student_id": "STU-002",
+      "full_name": "Budi Santoso",
+      "email": "budi.santoso@campus.edu",
+      "major": "Information Systems",
+      "enrollment_year": 2023,
+      "gpa": 3.42,
+      "status": "active"
+    },
+    {
+      "student_id": "STU-003",
+      "full_name": "Citra Wijaya",
+      "email": "citra.wijaya@campus.edu",
+      "major": "Data Engineering",
+      "enrollment_year": 2021,
+      "gpa": 3.91,
+      "status": "graduated"
+    }
+  ]
+}
+```
+
+### Struktur File Penyimpanan Kosong
+
+Saat belum ada data tersimpan (atau setelah data terakhir dihapus), file tetap berupa JSON yang valid:
+
+```json
+{
+  "schema_version": 1,
+  "students": []
+}
+```
+
+## 7. Saran Tanggung Jawab Modul
+
+Susun proyek latihan mandirimu menggunakan **`src/` layout** modern yang dipelajari pada Modul 09:
+
+```text
+student-management/
+├── pyproject.toml
+├── uv.lock
+├── README.md
+├── .gitignore
+├── src/
+│   └── student_manager/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── cli.py
+│       ├── exceptions.py
+│       ├── models.py
+│       ├── validators.py
+│       ├── repository.py
+│       └── service.py
+└── tests/
+    ├── test_validators.py
+    ├── test_repository.py
+    ├── test_service.py
+    └── test_cli.py
+```
+
+### Diagram Arsitektur Berlapis
+
+```mermaid
+flowchart TD
+    CLI["cli.py & __main__.py (Subcommand, Format Output, Exit Code)"] --> SVC["service.py (Alur CRUD & Aturan Keunikan)"]
+    SVC --> VAL["validators.py (Normalisasi & Validasi Field)"]
+    SVC --> REPO["repository.py (Baca/Tulis JSON & Cek Skema)"]
+    REPO --> FILE["students.json (File UTF-8 Lokal)"]
+    SVC -.-> MOD["models.py (Dataclass Student)"]
+    REPO -.-> MOD
+    VAL -.-> ERR["exceptions.py (Error Domain & Penyimpanan)"]
+    SVC -.-> ERR
+    REPO -.-> ERR
+    CLI -.-> ERR
+```
+
+| Modul | Tanggung Jawab | Yang TIDAK Dilakukan |
+| --- | --- | --- |
+| `exceptions.py` | Mendefinisikan custom exception domain (`StudentManagerError`, `ValidationError`, `DuplicateStudentError`, `StudentNotFoundError`, `StorageError`). | Mencetak pesan atau menghentikan proses. |
+| `models.py` | Mendefinisikan dataclass `Student` serta kontrak konversi dictionary (`to_dict` / `from_dict`). | Membuka file atau mengecek keunikan lintas record. |
+| `validators.py` | Menormalisasi dan memvalidasi tiap field (`student_id`, `full_name`, `email`, `major`, `enrollment_year`, `gpa`, `status`). | Mengakses file JSON atau mengubah data tersimpan. |
+| `repository.py` | Memuat dan menyimpan file JSON secara atomik melalui `pathlib.Path`, memvalidasi sintaks JSON dan skema tingkat atas. | Mem-parsing flag CLI atau mencetak teks pengguna. |
+| `service.py` | Mengoordinasikan operasi Create, Read, Search, Update, dan Delete, termasuk menegakkan keunikan `student_id` dan `email`. | Membaca `sys.argv` atau memformat tabel terminal. |
+| `cli.py` / `__main__.py` | Mendefinisikan subcommand `argparse` (`add`, `list`, `get`, `search`, `update`, `delete`), memanggil `service`, mencetak output/error, mengembalikan exit code. | Membaca/menulis file JSON secara langsung. |
+
+## 8. Alur Kerja CRUD
+
+Diagram berikut memperlihatkan bagaimana setiap subcommand CRUD mengalir melewati lapisan modul secara rapi tanpa membocorkan detail penyimpanan atau validasi ke lapisan CLI:
+
+```mermaid
+flowchart TD
+    START["Pengguna Menjalankan Subcommand CLI"] --> PARSE["cli.py Mem-parsing Subcommand & Flag"]
+    PARSE --> ROUTE{"Operasi Apa?"}
+
+    ROUTE -->|"add"| VAL_ADD["validators.py Memvalidasi Semua Field"]
+    VAL_ADD --> CHK_DUP["service.py Mengecek Keunikan ID & Email"]
+    CHK_DUP --> SAVE_ADD["repository.py Menambah & Menyimpan JSON"]
+    SAVE_ADD --> OUT_OK["Cetak Konfirmasi (Exit 0)"]
+
+    ROUTE -->|"list / get / search"| LOAD_R["repository.py Memuat Data dari JSON"]
+    LOAD_R --> FILTER["service.py Mencari atau Memfilter Data"]
+    FILTER --> OUT_OK
+
+    ROUTE -->|"update"| LOAD_U["repository.py Memuat Data"]
+    LOAD_U --> FIND_U["service.py Menemukan student_id"]
+    FIND_U --> VAL_U["validators.py Memvalidasi Perubahan & Keunikan Email"]
+    VAL_U --> SAVE_U["repository.py Menyimpan JSON Terbaru"]
+    SAVE_U --> OUT_OK
+
+    ROUTE -->|"delete"| LOAD_D["repository.py Memuat Data"]
+    LOAD_D --> FIND_D["service.py Menemukan & Menghapus student_id"]
+    FIND_D --> SAVE_D["repository.py Menyimpan JSON Terbaru"]
+    SAVE_D --> OUT_OK
+
+    VAL_ADD -.->|"Field Tidak Valid"| ERR_OUT["cli.py Mencetak Error ke stderr (Exit 1)"]
+    CHK_DUP -.->|"ID/Email Duplikat"| ERR_OUT
+    LOAD_R -.->|"JSON Rusak"| ERR_OUT
+    FIND_U -.->|"ID Tidak Ditemukan"| ERR_OUT
+    FIND_D -.->|"ID Tidak Ditemukan"| ERR_OUT
+```
+
+## 9. Aturan Validasi
+
+Terapkan aturan validasi berikut secara konsisten pada `add` dan `update` (serta saat memuat ulang record dari JSON):
+
+| Field | Normalisasi | Aturan Validasi | Contoh Input Tidak Valid |
+| --- | --- | --- | --- |
+| `student_id` | Hapus spasi tepi, huruf besar | Wajib; tidak kosong; mengikuti pola jelas seperti `STU-` diikuti angka (mis. `STU-001`) atau alfanumerik dengan `-`/`_`, maks 20 karakter; harus unik. | `""`, `"   "`, `"STU 001"` |
+| `full_name` | Hapus spasi tepi, rapikan spasi ganda | Wajib; panjang antara `2` sampai `100` karakter. | `""`, `"A"` |
+| `email` | Hapus spasi tepi, huruf kecil | Wajib; memuat tepat satu `@` dengan bagian lokal non-kosong dan domain bertitik `.`; tanpa spasi; harus unik antar mahasiswa. | `"bukan-email"`, `"a@b"` |
+| `major` | Hapus spasi tepi | Wajib; panjang antara `2` sampai `80` karakter. | `""`, `"   "` |
+| `enrollment_year` | Parse bilangan bulat | Harus bilangan bulat valid antara `2000` hingga `2100` inklusif. | `"202a"`, `1985`, `2200` |
+| `gpa` | Parse float, bulatkan 2 desimal bila perlu | Harus angka terhingga yang memenuhi `0.0 <= gpa <= 4.0` (tolak `NaN` dan `inf`). | `-0.5`, `4.5`, `"abc"` |
+| `status` | Hapus spasi tepi, huruf kecil | Harus salah satu dari `"active"`, `"graduated"`, atau `"inactive"`. | `"suspended"`, `""` |
+
+## 10. Skenario Error
+
+Setiap kegagalan di bawah ini harus memicu custom exception terstruktur di lapisan dalam dan ditampilkan sebagai pesan `stderr` yang bersih dengan exit code non-nol di batas CLI:
+
+| Skenario | Contoh Pemicu | Perilaku & Pola Pesan yang Diharapkan | Exit Code |
+| --- | --- | --- | --- |
+| File penyimpanan belum ada saat baca pertama (`list`) | `students.json` belum dibuat | Perlakukan rapi sebagai daftar kosong (`No student records found.`) tanpa error. | `0` |
+| File penyimpanan belum ada saat tulis pertama (`add`) | Folder induk atau `students.json` belum ada | Buat folder induk bila perlu lalu inisialisasi file `students.json` baru. | `0` |
+| Sintaks JSON rusak | Koma berlebih atau teks terpotong di `students.json` | Lempar `StorageError`; cetak `Error: Storage file contains invalid JSON: students.json` ke `stderr`. | `1` |
+| Struktur akar JSON tidak sesuai | File JSON berisi `[]` atau `{"items": 123}` alih-alih skema standar | Lempar `StorageError`; cetak `Error: Invalid storage schema in students.json.` ke `stderr`. | `1` |
+| Record rusak di dalam JSON | Record tersimpan kehilangan `gpa` atau memiliki `gpa: 9.9` | Lempar `StorageError`; laporkan record/field mana yang gagal divalidasi. | `1` |
+| `student_id` duplikat | Menambah `STU-001` padahal `STU-001` sudah ada | Lempar `DuplicateStudentError`; cetak `Error: Student ID 'STU-001' already exists.` | `1` |
+| `email` duplikat | Menambah atau mengubah ke email milik mahasiswa lain | Lempar `DuplicateStudentError`; cetak `Error: Email '...' is already registered.` | `1` |
+| `student_id` tidak ditemukan | `get`, `update`, atau `delete` untuk `STU-999` | Lempar `StudentNotFoundError`; cetak `Error: Student ID 'STU-999' not found.` | `1` |
+| Nilai IPK atau field tidak valid | `add ... --gpa 4.8` atau `--status unknown` | Lempar `ValidationError`; cetak error field spesifik ke `stderr`. | `1` |
+| `update` tanpa satu pun field diubah | `update STU-001` tanpa flag perubahan | Lempar `ValidationError`; cetak `Error: Provide at least one field to update.` | `1` |
+| Path tidak bisa ditulis / izin ditolak | Path penyimpanan mengarah ke direktori atau lokasi *read-only* | Lempar `StorageError`; cetak error sistem file yang jelas tanpa traceback. | `1` |
+
+## 11. Tonggak Implementasi (*Milestones*)
+
+Kembangkan proyek dalam enam milestone yang rapi dan mudah di-commit di repositori `uv` mandirimu:
+
+- **Milestone 1 — Struktur `src/` Mandiri & Tooling**: Buat `~/python-practice/student-management`, jalankan `uv init` dan `git init`, siapkan `.gitignore` (mengabaikan `.venv/`, `__pycache__/`, `.pytest_cache/`, file data lokal), konfigurasikan `src/student_manager/` di `pyproject.toml`, dan pasang `pytest`, `ruff`, serta `pyright` lewat `uv add --dev`.
+- **Milestone 2 — Model Domain, Exception & Validator**: Implementasikan `exceptions.py`, `models.py` (dataclass `Student`), dan `validators.py` yang mencakup seluruh aturan validasi Bagian 9, beserta unit test di `tests/test_validators.py`.
+- **Milestone 3 — Repository JSON & Persistensi Aman**: Implementasikan `repository.py` untuk membaca, memeriksa skema, menangani file belum ada dengan rapi, serta menyimpan `students.json` secara atomik, beserta pengujian di `tests/test_repository.py` memakai `tmp_path`.
+- **Milestone 4 — Lapisan Layanan CRUD**: Implementasikan `service.py` berisi `add_student`, `list_students`, `get_student`, `search_students`, `update_student`, dan `delete_student`, termasuk aturan keunikan dan custom exception, beserta pengujian di `tests/test_service.py`.
+- **Milestone 5 — Entry Point CLI & Presentasi**: Implementasikan `cli.py` dan `__main__.py` dengan subcommand `argparse`, tampilan tabel/detail rapi, opsi `--data-file`, dan pelaporan error `stderr` dengan exit code yang benar, beserta pengujian ujung-ke-ujung di `tests/test_cli.py`.
+- **Milestone 6 — Audit Kualitas & Dokumentasi**: Jalankan `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, dan `uv run pyright`; tulis `README.md` lengkap dengan contoh perintah; tinjau `git log` agar riwayat commit rapi.
+
+## 12. Strategi Pengujian
+
+Gunakan `pytest` beserta fixture bawaan **`tmp_path`** agar setiap pengujian berjalan di folder sementara terisolasi dan tidak pernah menyentuh file nyata di komputermu:
+
+### 1. Unit Test Validator & Model (`test_validators.py`)
+- Kasus normalisasi valid (memangkas spasi, mengubah email menjadi huruf kecil, mengubah `student_id` menjadi huruf besar).
+- Uji nilai batas `gpa` (`0.0` dan `4.0` lulus; `-0.01`, `4.01`, `float("nan")` ditolak) serta `enrollment_year`.
+- Penolakan nama kosong, email tidak valid, dan status yang tidak dikenali.
+
+### 2. Pengujian Persistensi Repository (`test_repository.py` dengan `tmp_path`)
+- Memuat dari path yang belum ada mengembalikan daftar kosong secara rapi.
+- Menyimpan daftar objek `Student` lalu memuat ulang menghasilkan instance dataclass yang identik (**persistensi round-trip**).
+- Teks JSON rusak (`"{bukan json valid"`) dan struktur akar salah (`"[1, 2, 3]"`) memicu `StorageError`.
+- Field record tersimpan yang tidak valid (mis. tanpa `email` atau `gpa` di luar rentang) memicu `StorageError`.
+
+### 3. Pengujian Layanan CRUD (`test_service.py` dengan `tmp_path`)
+- Verifikasi siklus lengkap Create → Read → Search → Update → Delete.
+- `student_id` duplikat dan `email` duplikat memicu `DuplicateStudentError` tanpa merusak data yang sudah tersimpan.
+- Memperbarui data seorang mahasiswa sambil mempertahankan email miliknya sendiri tetap berhasil (tidak dianggap duplikat terhadap dirinya sendiri).
+- Memperbarui atau menghapus `student_id` yang tidak dikenal memicu `StudentNotFoundError`.
+
+### 4. Integration Test CLI (`test_cli.py` dengan `tmp_path` dan `capsys`)
+- Panggil fungsi `main(argv=[...])` milik CLI secara langsung dengan `--data-file str(tmp_path / "students.json")`.
+- Pastikan exit code `0` dan teks `stdout` sesuai harapan pada perintah `add`, `list`, `get`, `search`, `update`, dan `delete` yang valid.
+- Pastikan exit code `1` dan pesan `Error:` yang jelas di `stderr` saat mengirim IPK tidak valid, ID duplikat, ID tidak ditemukan, atau file JSON rusak.
+
+## 13. Kriteria Penerimaan
+
+Gunakan daftar periksa ini untuk memastikan implementasi mandirimu memenuhi seluruh spesifikasi:
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Kriteria Penerimaan Proyek 02"
+  items={[
+    'Proyek dibangun di repositori uv mandiri saya sendiri memakai src/ layout yang rapi (bukan di folder src/ repositori kurikulum).',
+    'Menggunakan persistensi file JSON tanpa database dan tanpa web framework.',
+    'Mendukung Create (add), Read (list, get, search), Update (update), dan Delete (delete) data mahasiswa dari entry point CLI yang jelas.',
+    'Memodelkan mahasiswa dengan @dataclass bertipe dan memvalidasi seluruh field (termasuk keunikan student_id, keunikan email, IPK 0.0–4.0, dan status valid).',
+    'Menangani file belum ada, JSON rusak, skema tidak valid, ID duplikat, ID tidak ditemukan, dan field tidak valid dengan pesan stderr jelas serta exit code non-nol.',
+    'Memisahkan CLI, logika layanan, validator, model, exception, dan repository JSON ke dalam modul-modul terpisah yang bertipe.',
+    'Menyertakan suite pytest memakai tmp_path yang menguji validator, repository, layanan CRUD, dan skenario error CLI.',
+    'uv run pytest, uv run ruff check ., uv run ruff format --check ., dan uv run pyright semuanya lulus tanpa error, dengan riwayat Git yang bersih.',
+  ]}
+/>
+
+## 14. Pengembangan Opsional
+
+Setelah seluruh kriteria penerimaan inti terpenuhi, kamu dapat mencoba peningkatan opsional berikut pada branch Git terpisah:
+
+- **Flag pengurutan & penyaringan**: Tambahkan opsi `--sort-by gpa --desc` atau `--major "Computer Science"` pada subcommand `list`.
+- **Perintah ekspor CSV**: Tambahkan subcommand `export --output students.csv` memakai modul bawaan `csv`—menghubungkan Proyek 02 kembali ke Proyek 01 sehingga kamu bisa menganalisis file CSV hasil ekspor memakai Dataset Profiler CLI buatanmu!
+- **Cap waktu audit (*timestamps*)**: Tambahkan field ISO-8601 `created_at` dan `updated_at` menggunakan `datetime.now(timezone.utc)`.
+- **Cadangan otomatis sebelum menulis**: Salin `students.json` valid sebelumnya ke `students.json.bak` sebelum operasi ubah atau hapus.
+- **Konfirmasi interaktif saat menghapus**: Wajibkan flag `--yes` atau prompt konfirmasi sebelum menghapus record mahasiswa.

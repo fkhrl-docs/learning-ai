@@ -1,0 +1,405 @@
+---
+title: Latihan Tantangan Python
+description: Empat tantangan pemecahan masalah integratif Fase 01 yang menggabungkan struktur data, fungsi, OOP, penanganan error, pemrosesan file, type safety, dan desain yang mudah diuji.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="4–6 jam total (60–90 menit per tantangan)"
+  prerequisites={[
+    'Menyelesaikan Modul 01 hingga 11 (Lingkungan Python & uv sampai Pengujian dengan pytest)',
+    'Sudah nyaman mengerjakan latihan Dasar dan Menengah Fase 01',
+    'Memiliki ruang latihan uv pribadi dengan ruff, pyright, dan pytest terpasang',
+  ]}
+  items={[
+    'Menggabungkan berbagai konsep Fase 01—struktur data bersarang, fungsi bertipe, dataclass, custom exception, I/O pathlib, dan batas pengujian pytest—menjadi program yang kohesif.',
+    'Merancang strategi parsing defensif, validasi, dan rollback yang menangani input rusak serta edge case secara bersih.',
+    'Memilih struktur data pustaka standar Python (dict, set, deque, Counter, Protocol, dataclass) berdasarkan pertimbangan algoritma dan kemudahan pemeliharaan.',
+    'Menulis kode Python 3.12+ yang bersih dengan anotasi tipe eksplisit dan explicit keyword arguments hingga lolos Ruff, Pyright, dan pytest.',
+  ]}
+/>
+
+## Cara Mengerjakan Latihan Tantangan
+
+Latihan tantangan **tidak** memperkenalkan framework lanjutan tersembunyi, konkurensi, atau pustaka pihak ketiga. Setiap soal di bawah ini dapat diselesaikan secara bersih hanya dengan **pustaka standar Python 3.12+** dan konsep yang telah dipelajari pada Modul 01 hingga 11. Tantangannya berasal dari **menggabungkan beberapa keterampilan secara cermat** serta menangani kasus tepi (*edge cases*) nyata tanpa kode yang rapuh.
+
+<Callout variant="note" title="Tidak Ada Solusi di Halaman Ini" lang="id">
+  Kerjakan setiap tantangan di folder latihan `uv` pribadimu (jangan pernah menulis file Python di dalam folder `src/` repositori ini). Tulis unit test `pytest` untuk setiap kriteria penerimaan dan *edge case*. Hanya setelah tesmu lolos—atau setelah kamu benar-benar memanfaatkan petunjuk tersembunyi—bandingkan desainmu dengan [Solusi Latihan Tantangan](/learning-ai/id/01-python-fundamental/editorial/exercises/challenge-solutions/).
+</Callout>
+
+<Callout variant="tip" title="Daftar Periksa Kualitas Kode Fase 01" lang="id">
+  Sebelum menganggap suatu tantangan selesai, pastikan implementasimu:
+  1. Menggunakan anotasi tipe parameter dan nilai kembalian eksplisit pada setiap fungsi dan method buatan sendiri.
+  2. Menggunakan *explicit keyword arguments* saat memanggil fungsi, method, dan kelas buatan sendiri.
+  3. Memisahkan logika inti murni dari I/O filesystem bila memungkinkan agar unit test tetap cepat dan terisolasi.
+  4. Lolos `uv run ruff check .`, `uv run pyright`, dan `uv run pytest` tanpa error.
+</Callout>
+
+---
+
+## EX-C01 — Agregator Buku Pengeluaran CSV-ke-JSON yang Tangguh
+
+<ExerciseCard
+  lang="id"
+  id="EX-C01"
+  title="Agregator Buku Pengeluaran CSV-ke-JSON yang Tangguh"
+  difficulty="challenge"
+  prerequisites={[
+    'Modul 03 — Struktur Data',
+    'Modul 05 — Pemrograman Berorientasi Objek (dataclass)',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 07 — Pemrosesan File (pathlib, CSV, JSON)',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Memvalidasi dan menormalisasi baris CSV secara defensif tanpa diam-diam membuang data atau crash pada baris yang rusak.',
+    'Memodelkan ringkasan domain terstruktur menggunakan frozen dataclass dan dictionary bersarang.',
+    'Membedakan error fatal level file/header (yang melempar custom exception) dari error validasi per baris yang dapat dipulihkan (yang dikumpulkan dalam laporan terstruktur).',
+    'Menghasilkan output JSON yang deterministik dan bertipe rapi menggunakan pathlib.',
+  ]}
+  acceptanceCriteria={[
+    'File input yang tidak ditemukan melempar custom exception LedgerFileError; kolom header wajib yang hilang melempar LedgerHeaderError.',
+    'Baris valid dinormalisasi (category dipangkas spasinya dan diubah ke huruf kecil, currency dipangkas dan diubah ke huruf besar) lalu diagregasi per mata uang dan per kategori dengan nilai count, total, min_amount, max_amount, dan average.',
+    'Baris rusak (kategori kosong, nominal bukan angka atau <= 0, float non-hingga seperti nan/inf, atau kode mata uang bukan 3 huruf ASCII) dilewati dan dicatat bersama nomor baris CSV berbasis-1 serta alasan yang jelas.',
+    'File CSV kosong yang hanya memiliki header valid menghasilkan laporan sah dengan valid_rows=0, invalid_rows=0, dan summaries kosong.',
+    'Output JSON diurutkan secara deterministik berdasarkan kode mata uang dan nama kategori, dengan folder induk dibuat otomatis jika belum ada.',
+    'Seluruh fungsi dan method buatan sendiri memakai anotasi tipe eksplisit serta dipanggil menggunakan explicit keyword arguments.',
+  ]}
+  hints={[
+    'Definisikan hierarki custom exception kecil (LedgerError -> LedgerFileError, LedgerHeaderError) untuk error fatal, dan frozen dataclass RowError(line_number, reason) untuk masalah validasi per baris.',
+    'Gunakan enumerate(reader, start=2) saat mengiterasi csv.DictReader agar line_number cocok dengan nomor baris berbasis-1 di file CSV (karena baris 1 adalah header).',
+    'Periksa math.isfinite(amount) selain amount > 0 agar string seperti "nan" atau "inf" tidak lolos konversi float().',
+    'Tempatkan validasi baris dan agregasi pada fungsi murni yang menerima iterable baris, lalu bungkus dengan fungsi tipis pathlib untuk membaca/menulis file agar mudah diuji dengan pytest.',
+  ]}
+>
+  ### Deskripsi Masalah
+
+  Sebuah tim kecil mencatat pengeluaran proyek dalam file CSV UTF-8 hasil ekspor dari berbagai spreadsheet. Karena sering diedit manual oleh manusia, file tersebut kerap memuat huruf besar/kecil yang tidak konsisten (`" Food "` vs. `"food"`), campuran penulisan mata uang (`"usd"` vs. `"USD"`), serta sesekali baris rusak (nominal kosong, nilai negatif, atau salah ketik).
+
+  Bangun modul agregasi pengeluaran bertipe yang membaca buku kas CSV dari `pathlib.Path`, mengelompokkan semua pengeluaran valid berdasarkan mata uang dan kategori, mengumpulkan laporan diagnostik untuk setiap baris tidak valid tanpa menghentikan seluruh proses, lalu menulis ringkasan bersih ke file JSON.
+
+  ### Deskripsi Input
+
+  - `input_path: Path` — Path menuju file CSV UTF-8 yang headernya wajib memuat minimal empat kolom berikut: `date`, `category`, `amount`, dan `currency` (kolom opsional `note` boleh ada).
+  - `output_path: Path` — Path tempat laporan JSON hasil agregasi ditulis.
+
+  Contoh input CSV:
+
+  ```text
+  date,category,amount,currency,note
+  2026-03-01, Food ,12.50,usd,Team lunch
+  2026-03-02,food,7.50,USD,Coffee
+  2026-03-02,transport,45000,idr,Airport taxi
+  2026-03-03,,15.00,USD,Missing category
+  2026-03-04,lodging,-20.00,USD,Negative amount
+  2026-03-05,tools,nan,USD,Not a finite number
+  ```
+
+  ### Deskripsi Output
+
+  1. Dataclass `LedgerReport` yang dikembalikan fungsi pemroses, berisi:
+     - `valid_rows: int`
+     - `invalid_rows: int`
+     - `summaries: dict[str, dict[str, CategorySummary]]` (kunci luar: kode mata uang huruf besar; kunci dalam: nama kategori huruf kecil; nilai: `CategorySummary` berisi `count`, `total`, `min_amount`, `max_amount`, `average`)
+     - `errors: tuple[RowError, ...]` (masing-masing menyimpan `line_number: int` dan `reason: str`)
+  2. File JSON UTF-8 yang ditulis ke `output_path` dengan struktur yang sama, kunci mata uang dan kategori terurut alfabetis, serta angka moneter dibulatkan ke 2 angka di belakang koma.
+
+  ### Batasan (*Constraints*)
+
+  - Gunakan hanya pustaka standar Python 3.12+ (`csv`, `json`, `math`, `pathlib`, `dataclasses`, `collections`).
+  - **Jangan** crash saat menemukan baris data yang rusak; catat di `errors` lalu lanjutkan ke baris berikutnya.
+  - Kode `currency` yang valid harus terdiri dari tepat 3 huruf alfabet ASCII setelah spasi di pangkal/ujung dihapus (mis. `"USD"`, `"IDR"`, `"EUR"`).
+  - Nilai `amount` yang valid harus dapat dikonversi menjadi `float` berhingga (*finite*) yang lebih besar dari `0`.
+  - Nilai `category` dan `date` tidak boleh kosong setelah spasi dihapus.
+  - **Jangan** menggunakan path absolut spesifik sistem operasi (*hardcoded*).
+
+  ### Perilaku yang Diharapkan & *Edge Cases*
+
+  - **File input tidak ada**: Lempar `LedgerFileError` (jangan kembalikan laporan kosong).
+  - **Kolom header wajib hilang** (mis. `amount` tidak ada, atau file 0-byte tanpa header): Lempar `LedgerHeaderError`.
+  - **CSV hanya berisi header (0 baris data)**: Kembalikan `LedgerReport(valid_rows=0, invalid_rows=0, summaries={}, errors=())` dan tulis JSON yang valid.
+  - **Variasi spasi & huruf besar/kecil**: `" Food "` dan `"food"` pada `"usd"` dan `"USD"` harus bergabung ke `summaries["USD"]["food"]` dengan `count=2`, `total=20.0`, `min_amount=7.5`, `max_amount=12.5`, `average=10.0`.
+  - **Literal float tidak valid**: `"abc"`, `""`, `"nan"`, `"inf"`, `"-inf"`, `"0"`, dan `"-5"` semuanya harus ditolak sebagai error baris dengan nomor baris berbasis-1 yang tepat.
+  - **Folder induk output belum ada**: Buat otomatis dengan `output_path.parent.mkdir(parents=True, exist_ok=True)` sebelum menulis JSON.
+</ExerciseCard>
+
+---
+
+## EX-C02 — Perencana Prasyarat Mata Kuliah & Pendeteksi Siklus
+
+<ExerciseCard
+  lang="id"
+  id="EX-C02"
+  title="Perencana Prasyarat Mata Kuliah & Pendeteksi Siklus"
+  difficulty="challenge"
+  prerequisites={[
+    'Modul 03 — Struktur Data (dict, set, deque, Big-O)',
+    'Modul 04 — Fungsi',
+    'Modul 05 — Pemrograman Berorientasi Objek (frozen dataclass)',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 10 — Type Safety dan Python Modern',
+  ]}
+  objectives={[
+    'Merepresentasikan hubungan ketergantungan secara rapi menggunakan pemetaan ketetanggaan (adjacency mapping) dan hitungan in-degree.',
+    'Mendeteksi prasyarat tak dikenal, definisi duplikat, pelanggaran batas SKS, dan ketergantungan melingkar (siklus) dengan custom exception yang spesifik.',
+    'Menggunakan collections.deque dan pengurutan deterministik untuk menyusun jadwal studi per semester yang valid.',
+    'Mendukung resolusi ketergantungan terarah (menjadwalkan hanya sebagian mata kuliah target beserta seluruh prasyarat transitifnya).',
+  ]}
+  acceptanceCriteria={[
+    'Kode mata kuliah duplikat melempar DuplicateCourseError; referensi prasyarat yang tidak terdaftar melempar UnknownCourseError.',
+    'Nilai SKS tidak valid (credits <= 0, max_credits_per_term <= 0, atau mata kuliah wajib yang memiliki credits > max_credits_per_term) melempar InvalidCreditLimitError.',
+    'Setiap siklus prasyarat (termasuk self-loop seperti A -> A atau siklus multi-simpul A -> B -> C -> A) melempar PrerequisiteCycleError yang mencantumkan kode mata kuliah yang terblokir.',
+    'Setiap prasyarat selalu muncul pada semester yang lebih awal daripada setiap mata kuliah yang bergantung padanya.',
+    'Tidak ada semester yang melebihi max_credits_per_term, dan pilihan antar mata kuliah yang sudah siap diambil ditentukan secara deterministik berdasarkan urutan alfabetis kode.',
+    'Ketika target_codes diberikan, hanya mata kuliah target beserta seluruh prasyarat transitifnya yang masuk ke rencana studi.',
+  ]}
+  hints={[
+    'Validasi integritas katalog terlebih dahulu (kode unik, SKS positif, semua prasyarat yang dirujuk memang ada di katalog).',
+    'Saat target_codes diberikan, kumpulkan himpunan mata kuliah yang diperlukan dengan menelusuri mundur dari target_codes memakai collections.deque dan set visited.',
+    'Lacak in-degree setiap mata kuliah wajib (berapa prasyarat yang belum selesai) serta peta dependents (prasyarat -> daftar mata kuliah yang terbukanya).',
+    'Jadwalkan satu semester demi satu semester: urutkan mata kuliah yang siap (in-degree == 0) berdasarkan kode, pilih secara greedy yang muat dalam sisa SKS semester, lalu kurangi in-degree mata kuliah bergantung hanya setelah semester itu selesai agar prasyarat tidak pernah satu semester dengan lanjutannya.',
+    'Jika daftar mata kuliah siap habis sementara masih ada mata kuliah yang belum terjadwal, berarti ada siklus—lempar PrerequisiteCycleError.',
+  ]}
+>
+  ### Deskripsi Masalah
+
+  Sebuah alat konsultasi akademik perlu mengubah katalog mata kuliah beserta aturan prasyaratnya menjadi rencana studi per semester yang valid. Setiap mata kuliah memiliki bobot SKS (`credits`), dan mahasiswa tidak boleh melampaui batas maksimum SKS per semester. Lebih penting lagi, mahasiswa harus menyelesaikan seluruh prasyarat pada **semester lebih awal** sebelum mengambil mata kuliah lanjutannya.
+
+  Bangun fungsi perencana bertipe `build_study_plan(courses, max_credits_per_term, target_codes=None)` yang memvalidasi katalog, menelusuri prasyarat yang dibutuhkan, mendeteksi ketergantungan melingkar (*circular dependency*), dan mengembalikan `StudyPlan` yang deterministik.
+
+  ### Deskripsi Input
+
+  - `courses: list[Course]` — Daftar objek frozen `Course(code: str, credits: int, prerequisites: tuple[str, ...])`.
+  - `max_credits_per_term: int` — Batas maksimum total SKS dalam satu semester.
+  - `target_codes: list[str] | None = None` — Daftar opsional kode mata kuliah target. Jika `None`, jadwalkan seluruh katalog.
+
+  Contoh katalog:
+
+  ```text
+  CS101 (3 SKS) -> prasyarat: ()
+  MATH101 (4 SKS) -> prasyarat: ()
+  CS102 (4 SKS) -> prasyarat: ("CS101",)
+  CS201 (4 SKS) -> prasyarat: ("CS102", "MATH101")
+  ART101 (2 SKS) -> prasyarat: ()
+  ```
+
+  Dengan `max_credits_per_term = 6` dan `target_codes = ["CS201"]`:
+  - Mata kuliah wajib adalah `CS101`, `MATH101`, `CS102`, dan `CS201` (`ART101` tidak disertakan).
+  - Semester 1 siap diambil: `["CS101", "MATH101"]` (`3 + 4 = 7 > 6`, sehingga secara alfabetis `"CS101"` diambil lebih dulu; `"MATH101"` menunggu).
+  - Semester 2 siap diambil: `["CS102", "MATH101"]` (`4 + 4 = 8 > 6`, sehingga `"CS102"` diambil lebih dulu).
+  - Semester 3 siap diambil: `["MATH101"]` (`4 <= 6`, diambil).
+  - Semester 4 siap diambil: `["CS201"]` (`4 <= 6`, diambil).
+
+  ### Deskripsi Output
+
+  Frozen dataclass `StudyPlan` yang memuat:
+  - `terms: tuple[TermPlan, ...]` — Urutan semester, dengan setiap `TermPlan` menyimpan `term_number: int` (berbasis-1), `course_codes: tuple[str, ...]`, dan `total_credits: int`.
+  - `total_courses: int` — Total mata kuliah yang dijadwalkan.
+  - `total_credits: int` — Total keseluruhan SKS dari seluruh mata kuliah terjadwal.
+
+  ### Batasan (*Constraints*)
+
+  - Gunakan hanya pustaka standar Python 3.12+ (`collections`, `dataclasses`).
+  - Kode mata kuliah harus berupa string non-kosong setelah spasi dipangkas; prasyarat duplikat pada satu mata kuliah (mis. `("CS101", "CS101")`) harus dideduplikasi agar tidak terhitung ganda.
+  - Di setiap semester, evaluasi mata kuliah yang siap dalam urutan alfabetis naik berdasarkan `code`, dan masukkan mata kuliah jika `current_term_credits + course.credits <= max_credits_per_term`.
+  - Mata kuliah yang prasyaratnya selesai pada Semester `k` baru boleh dijadwalkan paling cepat pada Semester `k + 1`.
+
+  ### Perilaku yang Diharapkan & *Edge Cases*
+
+  - **Katalog kosong (`courses=[]`)** dengan `target_codes=None` atau `target_codes=[]`: Kembalikan `StudyPlan(terms=(), total_courses=0, total_credits=0)`.
+  - **Target tidak dikenal**: Jika `target_codes` memuat kode yang tidak ada di `courses`, lempar `UnknownCourseError`.
+  - **Prasyarat tidak dikenal**: Jika ada mata kuliah yang merujuk prasyarat di luar `courses`, lempar `UnknownCourseError`.
+  - **Prasyarat diri sendiri atau siklus**: `A -> A` atau `A -> B -> C -> A` melempar `PrerequisiteCycleError` berisi tuple terurut kode mata kuliah yang terblokir.
+  - **Bobot SKS melebihi batas**: Jika ada mata kuliah wajib dengan `credits > max_credits_per_term`, lempar `InvalidCreditLimitError` sebelum penjadwalan dimulai (mencegah *infinite loop*!).
+  - **Integritas katalog**: Validasi seluruh katalog di awal untuk kode duplikat, SKS positif, dan keberadaan referensi prasyarat, lalu periksa batas `credits <= max_credits_per_term` serta deteksi siklus pada himpunan mata kuliah yang diperlukan.
+</ExerciseCard>
+
+---
+
+## EX-C03 — Penganalisis Log Komposabel & Pipeline Peringatan Sliding-Window
+
+<ExerciseCard
+  lang="id"
+  id="EX-C03"
+  title="Penganalisis Log Komposabel & Pipeline Peringatan Sliding-Window"
+  difficulty="challenge"
+  prerequisites={[
+    'Modul 03 — Struktur Data (deque, Counter, defaultdict)',
+    'Modul 05 — Pemrograman Berorientasi Objek (Komposisi, dataclass)',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 07 — Pemrosesan File (streaming dengan pathlib)',
+    'Modul 10 — Type Safety (Protocol, Literal, union types)',
+    'Modul 11 — Fundamental Pengujian',
+  ]}
+  objectives={[
+    'Merancang aturan peringatan yang mudah diperluas memakai komposisi dan typing.Protocol alih-alih pewarisan kaku atau rantai if/elif panjang.',
+    'Memproses aliran log baris demi baris via Iterable[str] agar hemat memori pada file besar dan mudah diuji tanpa file sementara.',
+    'Mengimplementasikan jendela waktu geser (sliding time window) O(1) teramortisasi per layanan memakai collections.deque.',
+    'Menangani baris log rusak dan timestamp tidak berurutan secara defensif dengan tipe eksplisit dan invarian yang jelas.',
+  ]}
+  acceptanceCriteria={[
+    'Baris log mengikuti format "YYYY-MM-DD HH:MM:SS | LEVEL | SERVICE | MESSAGE" dan mempertahankan karakter "|" tambahan di dalam MESSAGE menggunakan maxsplit=3.',
+    'Baris rusak (jumlah kolom salah, timestamp tidak valid, level tidak didukung, atau service/message kosong) dilewati dan nomor baris berbasis-1 dicatat dalam report.malformed_lines.',
+    'AlertRule didefinisikan sebagai typing.Protocol dengan method evaluate(self, entry: LogEntry) -> Alert | None.',
+    'CriticalSeverityRule mengeluarkan Alert untuk setiap entri yang level-nya termasuk dalam severitas terkonfigurasi (default ("CRITICAL",)).',
+    'ErrorBurstRule melacak timestamp ERROR/CRITICAL per layanan memakai collections.deque, membuang kejadian lebih tua dari window_seconds (ketat > window_seconds), melempar OutOfOrderTimestampError jika timestamp mundur pada layanan yang sama, mengeluarkan Alert saat mencapai threshold, lalu mengosongkan deque layanan tersebut untuk mencegah badai alert duplikat.',
+    'analyze_lines() menerima sembarang Iterable[str] untuk unit test murni di memori, sedangkan analyze_log_file() mengalirkan baris dari pathlib.Path memakai context manager.',
+  ]}
+  hints={[
+    'Definisikan LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] dan validasi string level lewat kamus atau tuple tingkat modul agar Pyright dapat melakukan type narrowing secara bersih tanpa cast().',
+    'Di Python 3.12, datetime.fromisoformat() langsung mendukung format "2026-03-15 10:00:05".',
+    'Pada ErrorBurstRule, simpan dict[str, deque[datetime]] dengan kunci entry.service. Sebelum menambah timestamp baru, periksa apakah deque tidak kosong dan new_ts < deque[-1] untuk mendeteksi timestamp mundur.',
+    'Untuk membuang timestamp kadaluarsa dari sisi kiri deque, lakukan popleft selama (entry.timestamp - window[0]).total_seconds() > self.window_seconds.',
+  ]}
+>
+  ### Deskripsi Masalah
+
+  Layanan backend menulis log operasional teks biasa yang ukurannya dapat mencapai ratusan ribu baris. Tim engineer memerlukan penganalisis Python ringan dan mudah diuji yang membaca baris log secara streaming, meringkas jumlah kejadian berdasarkan tingkat keparahan dan layanan, serta mendukung pemasangan berbagai aturan peringatan—seperti peringatan seketika pada kejadian `CRITICAL` atau deteksi lonjakan (*burst*) error dari satu layanan dalam jendela waktu geser (*sliding window*).
+
+  Rancang pipeline analisis log bertipe yang komposabel dengan `Protocol` untuk aturan peringatan, fungsi inti murni `analyze_lines()`, dan pembungkus tipis `analyze_log_file()` menggunakan `pathlib.Path`.
+
+  ### Deskripsi Input
+
+  - Aliran baris log (`Iterable[str]` atau file UTF-8 pada `file_path: Path`), di mana setiap baris valid memiliki empat kolom dipisahkan tanda pipa (`|`):
+    `YYYY-MM-DD HH:MM:SS | LEVEL | SERVICE | MESSAGE`
+  - Sekumpulan objek aturan yang memenuhi `AlertRule`:
+    - `CriticalSeverityRule(levels: tuple[LogLevel, ...] = ("CRITICAL",))`
+    - `ErrorBurstRule(threshold: int, window_seconds: int)`
+
+  Contoh input log:
+
+  ```text
+  2026-03-15 10:00:00 | INFO | auth | User login succeeded
+  2026-03-15 10:00:05 | ERROR | billing | Gateway timeout | retry=1
+  2026-03-15 10:00:20 | ERROR | billing | Gateway timeout | retry=2
+  2026-03-15 10:00:35 | ERROR | billing | Gateway timeout | retry=3
+  corrupted line without delimiters
+  2026-03-15 10:01:00 | CRITICAL | database | Primary connection pool exhausted
+  ```
+
+  ### Deskripsi Output
+
+  Frozen dataclass `AnalysisReport` berisi:
+  - `total_lines: int` — Total baris yang diperiksa.
+  - `parsed_entries: int` — Jumlah `LogEntry` valid yang berhasil diparsing.
+  - `malformed_lines: tuple[int, ...]` — Nomor baris berbasis-1 untuk baris yang gagal diparsing.
+  - `counts_by_level: dict[LogLevel, int]` — Jumlah kejadian untuk kelima level (diinisialisasi `0` agar konsisten).
+  - `errors_by_service: dict[str, int]` — Jumlah entri `"ERROR"` dan `"CRITICAL"` per layanan.
+  - `alerts: tuple[Alert, ...]` — Urutan peringatan yang dihasilkan oleh aturan terpasang.
+
+  ### Batasan (*Constraints*)
+
+  - Gunakan hanya pustaka standar Python 3.12+ (`collections`, `collections.abc`, `dataclasses`, `datetime`, `pathlib`, `typing`).
+  - **Jangan** memuat seluruh isi file log ke dalam satu `list[str]` sebelum diproses; alirkan baris demi baris.
+  - Konstruktor `ErrorBurstRule` wajib menolak `threshold <= 0` atau `window_seconds < 0` dengan `ValueError`.
+  - Kejadian pada `t2` dianggap **berada dalam** jendela waktu bersama kejadian lebih awal `t1` apabila `(t2 - t1).total_seconds() <= window_seconds`.
+  - Pesan yang memuat karakter `|` tambahan harus tetap utuh.
+
+  ### Perilaku yang Diharapkan & *Edge Cases*
+
+  - **File atau iterable kosong**: Mengembalikan `total_lines=0`, `parsed_entries=0`, `malformed_lines=()`, seluruh hitungan lima level bernilai `0`, `errors_by_service={}`, dan `alerts=()`.
+  - **Tanda pipa ekstra di dalam pesan**: `"2026-03-15 10:00:05 | ERROR | billing | Timeout | code=504"` diparsing dengan `message="Timeout | code=504"`.
+  - **Batas eksak jendela waktu**: Dengan `window_seconds=30` dan `threshold=3`, error pada `10:00:00`, `10:00:15`, dan `10:00:30` memicu alert lonjakan (`30 - 0 <= 30`). Jika error ketiga tiba pada `10:00:31`, kejadian `10:00:00` kedaluwarsa (`31 > 30`), menyisakan 2 kejadian sehingga tidak ada alert.
+  - **Reset setelah burst**: Begitu `ErrorBurstRule` mengeluarkan alert untuk suatu layanan saat mencapai `threshold`, kosongkan deque layanan tersebut agar error ke-4 mulai menghitung lonjakan berikutnya alih-alih membanjiri alert duplikat.
+  - **Timestamp mundur**: Jika `ErrorBurstRule` menerima error untuk suatu layanan dengan timestamp lebih awal dari timestamp error terakhir pada layanan yang sama, lempar `OutOfOrderTimestampError`.
+  - **Baris kosong**: Baris yang hanya berisi spasi tetap dihitung ke `total_lines` dan dicatat di `malformed_lines` agar penomoran baris tetap akurat dan baris kosong tak terduga tetap terlihat.
+</ExerciseCard>
+
+---
+
+## EX-C04 — Penyimpanan Inventaris Atomik & Persistensi JSON Tervalidasi
+
+<ExerciseCard
+  lang="id"
+  id="EX-C04"
+  title="Penyimpanan Inventaris Atomik & Persistensi JSON Tervalidasi"
+  difficulty="challenge"
+  prerequisites={[
+    'Modul 03 — Struktur Data',
+    'Modul 05 — Pemrograman Berorientasi Objek (Enkapsulasi, Property, Dataclass)',
+    'Modul 06 — Penanganan Error dan Debugging',
+    'Modul 07 — Pemrosesan File (pathlib, JSON)',
+    'Modul 10 — Type Safety (Validasi Statis vs Runtime)',
+    'Modul 11 — Fundamental Pengujian',
+  ]}
+  objectives={[
+    'Menjamin atomisitas transaksi all-or-nothing pada pesanan multi-item sehingga operasi gagal tidak pernah meninggalkan mutasi parsial.',
+    'Melindungi invarian internal objek melalui enkapsulasi, salinan defensif, dan snapshot immutable.',
+    'Membedakan pemeriksaan tipe statis dari validasi skema JSON saat runtime ketika memuat data tidak tepercaya dari disk.',
+    'Membangun hierarki custom exception yang membawa konteks diagnostik terstruktur.',
+  ]}
+  acceptanceCriteria={[
+    'Menambahkan SKU duplikat, harga negatif/non-hingga, stok negatif, atau SKU/nama kosong melempar custom exception yang spesifik.',
+    'process_order() memvalidasi setiap baris pesanan—termasuk menggabungkan total permintaan ketika SKU yang sama muncul lebih dari sekali dalam satu pesanan—sebelum mengurangi stok apa pun.',
+    'Jika salah satu baris pesanan gagal validasi (order_id duplikat, items kosong, quantity <= 0, SKU tak dikenal, atau stok gabungan tidak mencukupi), exception yang sesuai dilempar dan seluruh jumlah stok serta riwayat transaksi tetap 100% tidak berubah.',
+    'Method inspeksi eksternal mengembalikan nilai immutable (salinan frozen Product atau tuple OrderReceipt) agar pemanggil tidak bisa memutasi state internal lewat aliasing.',
+    'save_to_json() menulis snapshot JSON berversi (membuat folder induk bila belum ada), dan load_from_json() merekonstruksi InventoryStore yang setara sambil menolak file hilang, JSON rusak, atau skema tidak valid dengan InventoryStorageError.',
+    'Seluruh fungsi, method, dan kelas buatan sendiri menggunakan anotasi tipe eksplisit dan explicit keyword arguments saat dipanggil.',
+  ]}
+  hints={[
+    'Di dalam process_order(), bangun dict[str, int] berisi total kuantitas yang diminta per SKU terlebih dahulu. Validasi setiap SKU pada dictionary agregat tersebut terhadap stok saat ini sebelum mengurangi stok mana pun.',
+    'Jaga state internal tetap privat (misalnya self._products: dict[str, Product] dan self._receipts: dict[str, OrderReceipt]) lalu ganti objek frozen Product setiap kali stok berubah.',
+    'Saat memuat JSON, beri anotasi objek hasil parse sebagai object (bukan Any), lalu validasi setiap field bertahap dengan isinstance()—ingat bahwa di Python bool adalah subkelas int, jadi periksa isinstance(val, int) and not isinstance(val, bool)!',
+    'Untuk mencegah file tertulis setengah saat menyimpan, kamu bisa menulis ke file sementara di folder yang sama lalu mengganti target dengan temp_path.replace(file_path).',
+  ]}
+>
+  ### Deskripsi Masalah
+
+  Dalam sistem pemenuhan pesanan, pembaruan setengah jadi jauh lebih berbahaya daripada crash. Bayangkan pelanggan memesan 2 keyboard dan 5 mouse ketika stok mouse hanya tersisa 3: jika kodemu langsung mengurangi 2 keyboard lalu baru melempar error pada mouse, data inventaris kini rusak secara diam-diam!
+
+  Bangun kelas bertipe `InventoryStore` yang mengelola produk dan kuitansi pesanan di memori, menjamin **pemrosesan pesanan atomik (*all-or-nothing*)**, melindungi state internal dari mutasi eksternal, serta mendukung penyimpanan dan pemuatan JSON tervalidasi.
+
+  ### Deskripsi Input
+
+  - Pendaftaran produk lewat `add_product(product: Product) -> None`, dengan `Product` berupa frozen dataclass berisi `sku: str`, `name: str`, `unit_price: float`, dan `quantity: int`.
+  - Penambahan stok lewat `restock(sku: str, quantity: int) -> Product`.
+  - Eksekusi pesanan lewat `process_order(order_id: str, items: list[OrderLine]) -> OrderReceipt`, dengan `OrderLine` berupa frozen dataclass berisi `sku: str` dan `quantity: int`.
+  - Persistensi lewat `save_to_json(file_path: Path) -> None` dan `@classmethod load_from_json(cls, file_path: Path) -> InventoryStore`.
+
+  ### Deskripsi Output
+
+  - `process_order(...)` mengembalikan dataclass immutable `OrderReceipt` berisi `order_id: str`, `lines: tuple[ReceiptLine, ...]` (masing-masing memuat `sku`, `quantity`, `unit_price`, `line_total`), dan `total_amount: float`.
+  - `list_products()` mengembalikan `tuple[Product, ...]` terurut alfabetis berdasarkan `sku`.
+  - `list_receipts()` mengembalikan `tuple[OrderReceipt, ...]` sesuai urutan eksekusi.
+  - `save_to_json(...)` menulis objek JSON UTF-8 berisi `"schema_version": 1`, `"products": [...]`, dan `"receipts": [...]`.
+
+  ### Batasan (*Constraints*)
+
+  - Gunakan hanya pustaka standar Python 3.12+ (`dataclasses`, `json`, `math`, `pathlib`).
+  - `sku`, `name`, dan `order_id` tidak boleh kosong setelah spasi di pangkal/ujung dihapus.
+  - `unit_price` harus `float` berhingga dengan `unit_price >= 0.0`.
+  - Stok awal produk harus `>= 0`; jumlah restok dan kuantitas baris pesanan harus `>= 1`.
+  - Di Python, `isinstance(True, int)` bernilai `True`! Validasi runtime saat memuat JSON wajib secara eksplisit menolak nilai boolean di posisi integer atau float.
+  - Jangan pernah menggunakan `Any`, `cast()`, atau `# type: ignore`.
+
+  ### Perilaku yang Diharapkan & *Edge Cases*
+
+  - **SKU duplikat dalam satu pesanan**: Jika `"KB-01"` memiliki stok `5` dan pesanan berisi `[OrderLine(sku="KB-01", quantity=3), OrderLine(sku="KB-01", quantity=4)]`, total permintaan adalah `7 > 5`. `process_order()` harus melempar `InsufficientStockError` dan membiarkan stok `"KB-01"` tetap `5` tanpa mencatat kuitansi.
+  - **SKU duplikat valid dalam satu pesanan**: Jika `"KB-01"` memiliki stok `10` dan pesanan memuat dua baris untuk `"KB-01"` (kuantitas `3` dan `2`), stok dikurangi total `5` (tersisa `5`) dan total kuitansi tercatat akurat.
+  - **`order_id` duplikat**: Memanggil `process_order()` dua kali dengan `order_id` yang sama melempar `DuplicateOrderError` tanpa mengubah stok.
+  - **Daftar `items` kosong**: Melempar `InvalidOrderError`.
+  - **Persistensi bolak-balik (*round-trip*)**: Menyimpan `InventoryStore` yang terisi ke JSON lalu memuatnya kembali menghasilkan produk, stok, dan riwayat kuitansi identik—serta tetap menolak `order_id` duplikat yang sudah ada dalam kuitansi hasil muatan.
+  - **JSON rusak atau tidak valid**: File hilang, sintaks JSON rusak, `schema_version` tidak didukung, kunci wajib hilang, stok negatif, atau boolean yang menyamar sebagai angka (mis. `"quantity": true`) semuanya melempar `InventoryStorageError`.
+</ExerciseCard>
+
+---
+
+## Langkah Selanjutnya
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Daftar Periksa Penyelesaian Latihan Tantangan"
+  items={[
+    'Mengerjakan EX-C01 dan memverifikasi edge case (file hilang, header rusak, nominal NaN/inf, normalisasi) dengan pytest.',
+    'Mengerjakan EX-C02 dan memverifikasi deteksi siklus, batas SKS, dan penjadwalan subset target dengan pytest.',
+    'Mengerjakan EX-C03 dan memverifikasi aturan Protocol, batas sliding window, dan streaming I/O dengan pytest.',
+    'Mengerjakan EX-C04 dan memverifikasi rollback pesanan atomik, agregasi SKU duplikat, dan validasi JSON ketat dengan pytest.',
+    'Memastikan seluruh empat solusi lolos uv run ruff check . dan uv run pyright sebelum membuka solusi Editorial.',
+  ]}
+/>

@@ -1,0 +1,117 @@
+---
+title: Fase 01 — Fundamental Python
+description: Gambaran umum lengkap, peta jalan belajar, panduan praktik, dan kriteria kelulusan Fase 01 kurikulum Learning AI.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c3/Python-logo-notext.svg"
+  alt="Logo resmi bahasa pemrograman Python"
+  caption="Fase 01 membangun fondasi rekayasa perangkat lunak Python 3.12+ yang kokoh sebelum memasuki Data Science dan AI."
+  sourceLabel="Python Software Foundation / Wikimedia Commons"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Python-logo-notext.svg"
+  lightSurface={true}
+  maxWidth="140px"
+/>
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="4–6 minggu (belajar mandiri)"
+  prerequisites={[
+    'Dasar penggunaan komputer (folder dan terminal dasar)',
+    'Rasa ingin tahu dan kemauan mengetik serta menjalankan kode sendiri',
+  ]}
+  items={[
+    'Menyiapkan lingkungan Python 3.12+ yang dapat direproduksi dengan uv tanpa merusak Python sistem.',
+    'Menulis kode Python yang rapi, mudah dibaca, dan bertipe (type-annotated) dengan struktur data modern, fungsi, dan OOP.',
+    'Menangani error secara defensif serta memproses file teks, CSV, dan JSON secara aman dengan pathlib.',
+    'Mengorganisasi kode multi-file ke dalam modul, paket, dan konsep struktur proyek src-layout.',
+    'Memverifikasi perilaku kode menggunakan pytest, Ruff, Pyright, dan alur kerja Git sehari-hari.',
+    'Menganalisis spesifikasi nyata dan merancang aplikasi CLI kecil dari awal secara mandiri.',
+  ]}
+/>
+
+## Mengapa Fase 01 Harus Dikuasai Sebelum Machine Learning & AI
+
+Banyak pemula langsung melompat ke tutorial Machine Learning, Deep Learning, atau LLM lalu cepat merasa kewalahan—bukan karena konsep AI-nya mustahil dipelajari, melainkan karena kode AI nyata sangat bergantung pada fondasi Python sehari-hari: lingkungan terisolasi, struktur data yang tepat, fungsi bertipe, pemrosesan file, membaca traceback error, pengujian otomatis, dan Git.
+
+Fase 01 berfokus **secara khusus pada fundamental Python**. Kita sengaja **belum** mengajarkan NumPy, Pandas, PyTorch, atau algoritma ML di fase ini. Tujuannya adalah membangun refleks rekayasa perangkat lunak agar setiap fase lanjutan terasa jauh lebih mudah dipahami.
+
+## Peta Kurikulum (Modul 01 → 12)
+
+Ikuti modul secara berurutan. Setiap modul dibangun langsung di atas konsep yang telah diperkenalkan pada modul sebelumnya.
+
+```mermaid
+flowchart TD
+    M01["01. Lingkungan Python & uv"] --> M02["02. Sintaks & Konsep Inti"]
+    M02 --> M03["03. Struktur Data"]
+    M03 --> M04["04. Fungsi"]
+    M04 --> M05["05. Pemrograman Berorientasi Objek"]
+    M05 --> M06["06. Penanganan Error & Debugging"]
+    M06 --> M07["07. Pemrosesan File (CSV/JSON)"]
+    M07 --> M08["08. Modul & Paket"]
+    M08 --> M09["09. Struktur Proyek"]
+    M09 --> M10["10. Type Safety & Python Modern"]
+    M10 --> M11["11. Pengujian dengan pytest"]
+    M11 --> M12["12. Fundamental Git"]
+    M12 --> P1["Proyek 01: Dataset Profiler CLI"]
+    P1 --> P2["Proyek 02: Student Management CLI"]
+```
+
+| Tahap | Modul | Capaian Utama |
+| --- | --- | --- |
+| **Fondasi** | 01 – 04 | Menjalankan Python lewat `uv`, alur kontrol, koleksi bawaan, fungsi bertipe yang reusable |
+| **Pemodelan & I/O** | 05 – 07 | Kelas & dataclass, penanganan error defensif, `pathlib`, CSV & JSON |
+| **Kebiasaan Engineering** | 08 – 12 | Modul/paket, konsep `src/` layout, static typing, `pytest`, Git |
+| **Praktik & Cetak Biru** | Latihan, Kuis, Proyek | Pemecahan masalah bertingkat dan merancang 2 aplikasi CLI mandiri |
+
+## Cara Belajar yang Efektif
+
+<Callout variant="tip" title="Praktikkan di Folder Latihan uv Milikmu Sendiri" lang="id">
+  Membaca kode terasa mudah; menulis kode sendiri membangun pemahaman nyata. Buat folder latihan pribadi di komputermu (di luar repositori kurikulum ini) menggunakan `uv init`, lalu ketik ulang contoh kode. Sengaja buat error kecil, baca pesan traceback-nya, lalu perbaiki.
+</Callout>
+
+### Standar Kode di Seluruh Fase 01
+
+Agar kamu terbiasa dengan praktik Python modern sejak hari pertama, seluruh contoh kode di kurikulum ini mengikuti tiga aturan konsisten:
+
+1. **Python 3.12+ & `uv`**: Sintaks generik bawaan modern (`list[float]`, `dict[str, int]`, `str | None`) dan alur kerja `uv` yang reproducible.
+2. **Anotasi Tipe Eksplisit**: Setiap fungsi dan method buatan pengguna mencantumkan tipe parameter dan tipe nilai kembalian (*return type*).
+3. **Argumen Kata Kunci Eksplisit (*Explicit Keyword Arguments*)**: Pemanggilan fungsi buatan sendiri selalu menyebutkan nama parameter (contoh: `calculate_average(scores=exam_scores)`) agar kode mudah dibaca dan terhindar dari bug urutan argumen tertukar.
+
+### Lokasi Solusi dan Kunci Jawaban
+
+- **Latihan Praktik** (`Latihan Praktik → Dasar / Menengah / Tantangan`) berisi deskripsi masalah, batasan, kriteria penyelesaian, dan petunjuk tersembunyi—**tanpa** solusi langsung di bawah soal.
+- **Editorial & Kunci Jawaban** ditempatkan pada grup sidebar terpisah (tertutup secara default) agar kamu mencoba memecahkan masalah terlebih dahulu.
+- **Kuis Evaluasi** dilengkapi umpan balik instan interaktif, serta **Kunci Jawaban** lengkap di bagian Editorial untuk peninjauan ulang.
+
+## Pengantar Istilah Teknis Utama
+
+| Istilah Inggris | Penjelasan Sederhana |
+| --- | --- |
+| **Interpreter** | Program yang membaca dan mengeksekusi kode Python baris demi baris. |
+| **Virtual Environment** | Folder terisolasi yang menyimpan paket Python khusus untuk satu proyek saja. |
+| **Mutable / Immutable** | Sifat apakah isi suatu objek bisa diubah di tempat (*mutable*) atau tidak (*immutable*). |
+| **Parameter / Argument** | Variabel penampung di definisi fungsi (*parameter*) vs. nilai nyata yang dikirim saat fungsi dipanggil (*argument*). |
+| **Type Annotation** | Petunjuk tipe data untuk keterbacaan manusia dan pemeriksa tipe statis seperti Pyright. |
+
+## Panduan Penyelesaian Fase 01
+
+Gunakan daftar periksa ini untuk memastikan kamu benar-benar siap melangkah ke fase Data Science atau AI berikutnya:
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Daftar Periksa Kelulusan Fase 01"
+  items={[
+    'Menyelesaikan seluruh 12 modul inti (01 hingga 12) secara berurutan.',
+    'Mempraktikkan menjalankan skrip, ruff, pyright, dan pytest lewat uv di folder latihan pribadi.',
+    'Mengerjakan latihan Dasar, Menengah, dan Tantangan secara mandiri sebelum membuka solusi editorial.',
+    'Mencapai skor minimal 80% pada kedua kuis Fase 01 serta memahami setiap jawaban yang sempat keliru.',
+    'Merancang arsitektur Proyek 01 (Dataset Profiler CLI) dan Proyek 02 (Student Management CLI) berdasarkan spesifikasinya.',
+  ]}
+/>
