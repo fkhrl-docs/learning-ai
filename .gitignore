@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+web/node_modules/
+
+# Astro build & generated files
+web/dist/
+web/.astro/
+web/src/generated/
+
+# Generated curriculum pages synced from lessons/ or starter-content/
+web/src/content/docs/01-python-fundamental/
+web/src/content/docs/id/01-python-fundamental/
+web/public/media/lessons/
+
+# Python artifacts (defensive)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
