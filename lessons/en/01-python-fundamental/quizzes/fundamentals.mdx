@@ -1,0 +1,328 @@
+---
+title: Quiz 01 — Python Fundamentals (Modules 01–06)
+description: Ten reasoning, code-reading, debugging, and scenario questions covering environments, syntax, data structures, functions, OOP, and error handling.
+---
+
+import { Callout } from '@components/Callout';
+import { Quiz } from '@components/Quiz';
+
+This quiz assesses Modules **01 through 06**: Python environments with `uv`, core syntax and equality semantics, built-in collections, functions and recursion, classes and dataclasses, and defensive exception handling.
+
+<Callout variant="note" title="How to Approach Code-Reading Questions">
+  Trace each snippet step by step before clicking an option—pay close attention to object identity, slice boundaries, in-place mutation, call-stack frames, and exception propagation. For a full consolidated breakdown afterward, see the [Editorial Quiz Answer Key](/learning-ai/01-python-fundamental/editorial/quizzes/answer-key/).
+</Callout>
+
+<Quiz
+  client:visible
+  title="Quiz 01 — Python Fundamentals (QF-01 to QF-10)"
+  questions={[
+    {
+      id: 'QF-01',
+      prompt: 'Scenario (Module 01): Project A requires httpx==0.25.0 and Project B requires httpx==0.28.1 on the same machine. You manage each project with uv and commit pyproject.toml and uv.lock (while gitignoring .venv/). Why do a virtual environment and uv.lock together solve both dependency conflicts and reproducibility?',
+      options: [
+        {
+          label: 'Each project gets an isolated .venv/ so installed packages never collide, while uv.lock pins exact versions and cryptographic hashes of direct and transitive dependencies so teammates reproduce the identical environment with uv sync.',
+          explanation: 'Correct! Virtual environments isolate installed packages per project, and uv.lock locks the exact resolved dependency graph across machines.',
+        },
+        {
+          label: 'uv.lock encrypts .venv/ so both projects can safely share a single global system Python directory without installing packages twice.',
+          explanation: 'uv.lock does not encrypt .venv/, and projects do not share global site-packages; each project maintains its own isolated .venv/.',
+        },
+        {
+          label: 'Virtual environments compile Python files into standalone C binaries, while uv.lock prevents teammates from editing pyproject.toml.',
+          explanation: 'Virtual environments isolate interpreter paths and installed packages rather than compiling Python to C, and uv.lock never restricts file editing permissions.',
+        },
+        {
+          label: '.venv/ alone guarantees identical transitive dependency versions across machines, so uv.lock is just a formatted backup of pyproject.toml.',
+          explanation: '.venv/ contains OS-specific paths and binaries and should not be committed; uv.lock is the machine-generated lockfile that guarantees reproducible transitive versions.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'A virtual environment (.venv/) isolates each project so Project A and Project B cannot overwrite each other\'s packages, while uv.lock pins exact versions and SHA-256 hashes of all direct and indirect dependencies so every developer and CI runner reproduces the exact same environment via uv sync.',
+    },
+    {
+      id: 'QF-02',
+      prompt: 'Code-Reading (Module 02): What does this code print, and why can using `is` instead of `==` for value comparisons produce unexpected results in Python?',
+      code: `def compare_lists(left: list[int], right: list[int]) -> tuple[bool, bool]:
+    return (left == right, left is right)
+
+
+expected = [10, 20, 30]
+actual = [10, 20, 30]
+result = compare_lists(left=expected, right=actual)
+print(result)`,
+      options: [
+        {
+          label: '(True, True) — because Python automatically merges two lists with identical elements into one shared object in memory.',
+          explanation: 'Each list literal creates a brand-new list object in memory, so expected and actual have different identities (left is right is False).',
+        },
+        {
+          label: '(True, False) — because == compares values while is checks whether two names refer to the exact same object in memory (identity), which can even behave unpredictably with cached integers or interned strings.',
+          explanation: 'Correct! expected and actual hold equal values (== is True), but they are two separate list objects in memory (is is False).',
+        },
+        {
+          label: '(False, True) — because is performs a deep value comparison while == only compares memory addresses.',
+          explanation: 'This reverses the operators: == checks value equality and is checks object identity (same object in memory).',
+        },
+        {
+          label: 'It raises a TypeError because the is operator cannot be applied to mutable objects like lists.',
+          explanation: 'Every Python object has an identity, so is works on any pair of objects without raising TypeError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: '== tests whether two objects have equal values (True for [10, 20, 30] == [10, 20, 30]), whereas is tests whether both names point to the exact same object in memory (False for two separately constructed lists). Using is for value comparisons is a common bug because CPython caches small integers and interns some strings, making `is` accidentally return True in simple tests and False on other inputs. Reserve `is` for singletons like `x is None`.',
+    },
+    {
+      id: 'QF-03',
+      prompt: 'Code-Reading (Module 03): What does this snippet print when using negative indexing (`path[-1]`) and list slicing (`path[1:-1]`)?',
+      code: `def extract_tail(path: list[str]) -> tuple[str, list[str]]:
+    return (path[-1], path[1:-1])
+
+
+segments = ["home", "projects", "data", "report.csv"]
+output = extract_tail(path=segments)
+print(output)`,
+      options: [
+        {
+          label: "('home', ['projects', 'data', 'report.csv'])",
+          explanation: 'Index -1 refers to the last element ("report.csv"), not the first element ("home"), and the slice stop index -1 is exclusive.',
+        },
+        {
+          label: "('report.csv', ['projects', 'data', 'report.csv'])",
+          explanation: 'In Python slicing start:stop, the stop index is exclusive, so element -1 ("report.csv") is excluded from path[1:-1].',
+        },
+        {
+          label: "('report.csv', ['projects', 'data'])",
+          explanation: 'Correct! path[-1] is the last item ("report.csv") and path[1:-1] takes elements from index 1 up to (but not including) the last item.',
+        },
+        {
+          label: 'It raises an IndexError because negative indices are invalid on Python lists.',
+          explanation: 'Python supports negative indexing on sequences: -1 is the last item, -2 is the second-to-last, and so on.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Negative index -1 accesses the last element of the list ("report.csv"). In the slice path[1:-1], start=1 is inclusive ("projects") and stop=-1 is exclusive (stopping right before "report.csv"), yielding ["projects", "data"].',
+    },
+    {
+      id: 'QF-04',
+      prompt: 'Scenario (Module 03): You must validate 200,000 incoming user IDs against a blocklist of 50,000 unique IDs by checking `user_id in blocked_ids` for each incoming ID. Which built-in collection should store `blocked_ids`, and why?',
+      options: [
+        {
+          label: 'A list[str], because checking membership with `in` on a list always takes constant O(1) time.',
+          explanation: 'Membership checks on a list scan elements sequentially in O(n) time, making 200,000 lookups against 50,000 items very slow.',
+        },
+        {
+          label: 'A tuple[str, ...], because immutability causes Python to use binary search automatically for `in`.',
+          explanation: 'Tuples are immutable, but `in` on a tuple still performs an O(n) linear scan rather than binary search.',
+        },
+        {
+          label: 'A single comma-separated str, because substring search is faster than hash-table lookup.',
+          explanation: 'Substring search scans linearly and introduces false positives when one ID appears inside another (for example, "12" matching "123").',
+        },
+        {
+          label: 'A set[str], because sets are backed by a hash table that gives average O(1) membership lookups and guarantees unique entries.',
+          explanation: 'Correct! Hash-based membership checks in a set stay fast even when the blocklist has tens of thousands of entries.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'A set[str] uses a hash table internally, so `user_id in blocked_ids` runs in average O(1) time regardless of whether blocked_ids holds 50 or 50,000 IDs, and it automatically deduplicates entries.',
+    },
+    {
+      id: 'QF-05',
+      prompt: 'Code-Reading (Module 04): What does this code print when a mutable list is passed to a function and mutated in place?',
+      code: `def append_bonus(scores: list[int], bonus: int) -> list[int]:
+    scores.append(bonus)
+    return scores
+
+
+original = [80, 90]
+updated = append_bonus(scores=original, bonus=10)
+print(original, updated, original is updated)`,
+      options: [
+        {
+          label: '[80, 90] [80, 90, 10] False',
+          explanation: 'Python passes object references, not automatic copies of lists, so scores.append(10) mutates the exact same list referenced by original.',
+        },
+        {
+          label: '[80, 90, 10] [80, 90, 10] True',
+          explanation: 'Correct! Both original and updated point to the same mutated list object in memory.',
+        },
+        {
+          label: '[80, 90, 10] [80, 90, 10] False',
+          explanation: 'Because append_bonus returns the same scores reference without creating a new list, original is updated evaluates to True.',
+        },
+        {
+          label: '[80, 90] [80, 90] True',
+          explanation: 'scores.append(bonus) mutates the list in place, so 10 is definitely added to the shared list.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'In Python, function arguments pass references to objects (pass-by-object-reference). When append_bonus calls scores.append(10), it mutates the shared list in place, so original becomes [80, 90, 10]. Returning scores hands back a reference to that same list, making original is updated True. If you want a pure non-mutating function, create and return a new list such as [*scores, bonus].',
+    },
+    {
+      id: 'QF-06',
+      prompt: 'Debugging (Module 04): What happens when `countdown(start=5)` runs, and why does a recursive function require a reachable base case?',
+      code: `def countdown(start: int) -> int:
+    if start == 0:
+        return 0
+    return countdown(start=start - 2)
+
+
+result = countdown(start=5)`,
+      options: [
+        {
+          label: 'It returns 0 after three calls because Python automatically stops recursion once a numeric argument becomes negative.',
+          explanation: 'Python never stops recursion automatically when a number turns negative; only your explicit base-case check terminates recursive calls.',
+        },
+        {
+          label: 'It returns -1 because 5 - 2 - 2 - 2 stops at the first value below zero.',
+          explanation: 'The base case checks `start == 0`, not `start <= 0`, so when start is -1 the condition is False and recursion continues.',
+        },
+        {
+          label: 'It raises RecursionError because the base case `start == 0` is never reached for odd inputs (5 -> 3 -> 1 -> -1 -> ...), exhausting the call stack.',
+          explanation: 'Correct! Every recursive call pushes a new stack frame; without a reachable base case (such as `start <= 0`), Python hits its recursion limit and raises RecursionError.',
+        },
+        {
+          label: 'It raises ZeroDivisionError when start crosses zero.',
+          explanation: 'No division occurs anywhere in countdown; the failure comes from unbounded stack growth.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'For start=5, the recursive sequence is 5 -> 3 -> 1 -> -1 -> -3 -> ..., stepping straight past 0. Because the base case `start == 0` is unreachable, Python keeps pushing call-stack frames until it exceeds the recursion limit and raises RecursionError. A valid recursive function needs both a reachable base case (e.g., `if start <= 0:`) and progress toward it.',
+    },
+    {
+      id: 'QF-07',
+      prompt: 'Code-Reading (Module 05): What happens when `plan.topics.append("pytest")` executes on this `@dataclass(frozen=True)` instance?',
+      code: `from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class StudyPlan:
+    title: str
+    topics: list[str]
+
+
+plan = StudyPlan(title="Phase 01", topics=["uv", "syntax"])
+plan.topics.append("pytest")`,
+      options: [
+        {
+          label: 'It succeeds and mutates plan.topics to ["uv", "syntax", "pytest"], because @dataclass(frozen=True) provides shallow immutability (blocking attribute reassignment, not in-place mutation of a mutable list).',
+          explanation: 'Correct! frozen=True blocks `plan.topics = ...` (attribute rebinding), but does not stop mutating the existing list object in place.',
+        },
+        {
+          label: 'It raises FrozenInstanceError because frozen=True recursively freezes every list and dictionary stored inside the dataclass.',
+          explanation: 'frozen=True only intercepts attribute assignment/deletion on the dataclass instance itself; it does not deeply freeze nested mutable containers.',
+        },
+        {
+          label: 'It silently ignores .append() and leaves plan.topics unchanged as ["uv", "syntax"].',
+          explanation: 'Python lists do not silently ignore .append(); the mutation executes normally.',
+        },
+        {
+          label: 'It raises TypeError when defining StudyPlan because frozen dataclasses forbid list fields.',
+          explanation: 'Python allows list fields on frozen dataclasses; if you want full immutability, replace list[str] with tuple[str, ...].',
+        },
+      ],
+      correctIndex: 0,
+      explanation: '@dataclass(frozen=True) enforces shallow immutability: reassigning plan.title = "Phase 02" or plan.topics = [] raises FrozenInstanceError, but plan.topics.append("pytest") does not rebind the attribute—it mutates the list object already referenced by plan.topics. Use immutable field types like tuple[str, ...] when you need deep immutability.',
+    },
+    {
+      id: 'QF-08',
+      prompt: 'Debugging (Module 05): What does `print(bob.completed)` output, and how should this class be fixed?',
+      code: `class QuizTracker:
+    completed: list[str] = []
+
+    def record(self, quiz_id: str) -> None:
+        self.completed.append(quiz_id)
+
+
+alice = QuizTracker()
+bob = QuizTracker()
+alice.record(quiz_id="QF-01")
+print(bob.completed)`,
+      options: [
+        {
+          label: '[] — because Python automatically creates a fresh copy of every class attribute for each new instance.',
+          explanation: 'Python does not copy mutable class attributes per instance; all instances share the single list defined on the class.',
+        },
+        {
+          label: 'It raises AttributeError because bob never called record().',
+          explanation: 'When an attribute is not found on the instance bob, Python looks it up on the class QuizTracker and finds completed.',
+        },
+        {
+          label: '["QF-01"] — because self in Python always points to the class itself rather than the instance.',
+          explanation: 'self points to the calling instance (alice or bob), not the class; the sharing happens because completed was created once on QuizTracker rather than inside __init__.',
+        },
+        {
+          label: '["QF-01"] — because completed is a mutable class attribute shared by all instances; fix it by initializing self.completed: list[str] = [] inside __init__.',
+          explanation: 'Correct! Defining `completed = []` in the class body creates one shared list for every QuizTracker instance.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'Because `completed: list[str] = []` lives in the class body, both alice and bob read the exact same list object. Calling alice.record(quiz_id="QF-01") mutates that shared list, so bob.completed prints ["QF-01"]. Initialize per-instance mutable state inside `def __init__(self) -> None: self.completed: list[str] = []` (or use `@dataclass` with `field(default_factory=list)`).',
+    },
+    {
+      id: 'QF-09',
+      prompt: 'Code-Reading (Module 06): What happens when `load_profile(raw_age="twenty")` runs without any `try/except` handler?',
+      code: `def parse_age(raw: str) -> int:
+    return int(raw)
+
+
+def load_profile(raw_age: str) -> str:
+    age = parse_age(raw=raw_age)
+    return f"Age: {age}"
+
+
+summary = load_profile(raw_age="twenty")
+print(summary)`,
+      options: [
+        {
+          label: 'int("twenty") returns None, so print(summary) outputs "Age: None".',
+          explanation: 'int() raises ValueError on invalid numeric strings; it does not return None.',
+        },
+        {
+          label: 'ValueError propagates up the call stack from parse_age to load_profile to the module top level; because nothing catches it, Python skips print(summary), prints a traceback, and exits with a non-zero status.',
+          explanation: 'Correct! Unhandled exceptions unwind the entire call stack and terminate the script with a traceback and non-zero exit code.',
+        },
+        {
+          label: 'Python logs a warning inside parse_age, skips the failing line, and still runs print(summary).',
+          explanation: 'An unhandled exception aborts normal control flow immediately; subsequent lines like print(summary) never run.',
+        },
+        {
+          label: 'Python automatically catches ValueError inside load_profile and retries parse_age once.',
+          explanation: 'Python never catches or retries exceptions automatically unless you explicitly write handling code.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'When int("twenty") raises ValueError inside parse_age, Python searches upward through each active stack frame (parse_age -> load_profile -> <module>) for a matching except block. Finding none, it aborts execution before print(summary), prints the full traceback showing where the error occurred, and terminates with a non-zero exit code.',
+    },
+    {
+      id: 'QF-10',
+      prompt: 'Debugging (Module 06): Why is using a bare `except:` block like the one below considered dangerous in Python?',
+      code: `def safe_divide(total: float, count: int) -> float:
+    try:
+        return total / count
+    except:
+        return 0.0`,
+      options: [
+        {
+          label: 'Bare except: is a SyntaxError in Python 3.12+.',
+          explanation: 'Bare except: is still syntactically legal in Python 3.12, which is why linters like Ruff flag it—it runs silently and hides bugs.',
+        },
+        {
+          label: 'Bare except: only catches ZeroDivisionError and lets all other exceptions crash the program.',
+          explanation: 'Bare except: does the opposite: it catches every exception inheriting from BaseException, not just ZeroDivisionError.',
+        },
+        {
+          label: 'Bare except: catches BaseException—including KeyboardInterrupt, SystemExit, and unrelated bugs like TypeError—silently masking errors and blocking clean exits instead of catching only ZeroDivisionError.',
+          explanation: 'Correct! Always catch the narrowest expected exception, such as `except ZeroDivisionError:`.',
+        },
+        {
+          label: 'Bare except: makes the try block run 10x slower even when no exception is raised.',
+          explanation: 'Modern Python (3.11+) has near-zero runtime overhead for try blocks when no exception occurs; the real danger is swallowing critical signals and real bugs.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'A bare `except:` catches `BaseException`, swallowing system-exiting signals like `KeyboardInterrupt` (Ctrl+C) and `SystemExit`, as well as programming mistakes like `TypeError` or `NameError`. In safe_divide, catch `except ZeroDivisionError:` specifically so genuine bugs and user interrupts are never hidden.',
+    },
+  ]}
+/>

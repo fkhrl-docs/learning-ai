@@ -1,0 +1,39 @@
+---
+title: Phase 01 Knowledge Quizzes
+description: Test your conceptual understanding and code-reading intuition across Modules 01 through 12 with two interactive quizzes.
+---
+
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+## How Phase 01 Quizzes Work
+
+These quizzes are designed to test **reasoning about Python execution**, not rote syntax memorization. Each assessment mixes conceptual, code-reading, debugging, and scenario-based questions with immediate feedback on both the right answer and every distractor.
+
+<Callout variant="tip" title="Attempt Before Opening the Answer Key">
+  Take each quiz interactively first and read the built-in feedback after every question. Only open the [Editorial Quiz Answer Key](/learning-ai/01-python-fundamental/editorial/quizzes/answer-key/) afterward when you want a consolidated review of all 20 questions, correct choices, and distractor explanations.
+</Callout>
+
+## Available Quizzes
+
+| Quiz | Modules Covered | Questions | Focus Areas |
+| --- | --- | --- | --- |
+| [Python Fundamentals Quiz](/learning-ai/01-python-fundamental/quizzes/fundamentals/) | Modules 01 – 06 | 10 (`QF-01` – `QF-10`) | Virtual environments & `uv.lock`, `is` vs `==`, negative indexing & slicing, collection complexity, mutable arguments, recursion base cases, frozen dataclasses, class vs. instance attributes, unhandled exceptions, and bare `except:` |
+| [Programming Concepts Quiz](/learning-ai/01-python-fundamental/quizzes/programming-concepts/) | Modules 07 – 12 | 10 (`QP-01` – `QP-10`) | `with` context managers, `pathlib`, CSV vs. JSON types, `if __name__ == "__main__":`, circular imports, `src/` layout, static typing vs. runtime validation, `pytest` fixtures & `pytest.raises`, and Git staging/branching/merge conflicts |
+
+## Recommended Passing Target
+
+- Aim for **at least 8/10 (80%)** on each quiz on your first independent attempt.
+- Whenever you miss a question, trace the code snippet line by line in your head—or reproduce it in your own local `uv` sandbox—until you can explain *why* the correct behavior happens and *why* each distractor fails.
+
+## Quiz Readiness Checklist
+
+<CompletionChecklist
+  client:visible
+  title="Phase 01 Assessment Checklist"
+  items={[
+    'Completed the Python Fundamentals Quiz (QF-01 through QF-10) with at least 80% accuracy.',
+    'Completed the Programming Concepts Quiz (QP-01 through QP-10) with at least 80% accuracy.',
+    'Reviewed every missed question in the Editorial Quiz Answer Key and verified the underlying concept.',
+  ]}
+/>

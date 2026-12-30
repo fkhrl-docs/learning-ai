@@ -1,0 +1,213 @@
+---
+title: Kunci Jawaban Kuis Fase 01 (Editorial)
+description: Kunci jawaban lengkap untuk seluruh 20 soal kuis Fase 01 (QF-01 s.d. QF-10 dan QP-01 s.d. QP-10) beserta penalaran lengkap dan analisis semua pengecoh.
+---
+
+import { Callout } from '@components/Callout';
+
+<Callout variant="warning" title="Referensi Editorial & Tinjauan Belajar" lang="id">
+  Kerjakan kedua kuis interaktif terlebih dahulu sebelum membaca kunci jawaban ini: [Kuis 01 — Fundamental Python](/learning-ai/id/01-python-fundamental/quizzes/fundamentals/) dan [Kuis 02 — Konsep Pemrograman](/learning-ai/id/01-python-fundamental/quizzes/programming-concepts/).
+</Callout>
+
+## Tabel Ringkasan Kunci Jawaban
+
+| Kuis 01 (`QF`) | Opsi Benar | Indeks | Kuis 02 (`QP`) | Opsi Benar | Indeks |
+| --- | --- | --- | --- | --- | --- |
+| `QF-01` | **A** | `0` | `QP-01` | **B** | `1` |
+| `QF-02` | **B** | `1` | `QP-02` | **C** | `2` |
+| `QF-03` | **C** | `2` | `QP-03` | **D** | `3` |
+| `QF-04` | **D** | `3` | `QP-04` | **A** | `0` |
+| `QF-05` | **B** | `1` | `QP-05` | **C** | `2` |
+| `QF-06` | **C** | `2` | `QP-06` | **B** | `1` |
+| `QF-07` | **A** | `0` | `QP-07` | **D** | `3` |
+| `QF-08` | **D** | `3` | `QP-08` | **A** | `0` |
+| `QF-09` | **B** | `1` | `QP-09` | **B** | `1` |
+| `QF-10` | **C** | `2` | `QP-10` | **C** | `2` |
+
+---
+
+## Bagian 1 — Fundamental Python (`QF-01` s.d. `QF-10`)
+
+### `QF-01` — Virtual Environment & `uv.lock` (Modul 01)
+
+- **Jawaban Benar:** **Opsi A** (`correctIndex: 0`) — Setiap proyek memiliki folder `.venv/` terisolasi sehingga paket tidak saling menimpa, sementara `uv.lock` mengunci versi eksak beserta hash kriptografis dependensi langsung maupun turunan agar rekan tim dapat mereproduksi lingkungan identik lewat `uv sync`.
+- **Penalaran:** Virtual environment memberi setiap proyek direktori `site-packages` terpisah agar Proyek A (`httpx==0.25.0`) dan Proyek B (`httpx==0.28.1`) tidak saling menimpa. Sementara itu, `uv.lock` mencatat versi eksak hasil resolusi beserta hash SHA-256 seluruh paket langsung dan turunan, menjamin reproduksibilitas lintas komputer saat `.venv/` diabaikan di Git lalu dibangun ulang lewat `uv sync`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **B:** `uv.lock` tidak mengenkripsi `.venv/`, dan proyek tidak berbagi `site-packages` global.
+  - **C:** Virtual environment tidak mengompilasi Python menjadi binary C, dan `uv.lock` tidak membatasi izin edit `pyproject.toml`.
+  - **D:** `.venv/` berisi jalur dan binary spesifik OS sehingga tidak boleh di-commit; `uv.lock`-lah lockfile otomatis yang mengunci versi turunan secara presisi.
+
+### `QF-02` — Kesamaan Nilai (`==`) vs. Identitas Objek (`is`) (Modul 02)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — `(True, False)` — karena `==` membandingkan nilai sedangkan `is` memeriksa apakah dua nama menunjuk ke objek memori yang persis sama (identitas), yang bahkan bisa tampak tidak konsisten pada integer yang di-cache atau string yang di-intern.
+- **Penalaran:** Mengevaluasi `[10, 20, 30]` dua kali mengalokasikan dua objek `list` berbeda di memori. Nilainya sama (`expected == actual` bernilai `True`), tetapi identitasnya berbeda (`expected is actual` bernilai `False`). Memakai `is` untuk perbandingan nilai sangat menjebak karena CPython melakukan *caching* integer kecil dan *interning* string tertentu, sehingga `is` bisa kebetulan `True` di uji coba kecil lalu `False` di data nyata. Gunakan `is` hanya untuk singleton seperti `None` (`value is None`).
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Python tidak pernah menggabungkan dua literal list mutable menjadi satu objek memori bersama.
+  - **C:** Pernyataan ini terbalik: `==` memeriksa kesamaan nilai, sedangkan `is` memeriksa identitas objek.
+  - **D:** Setiap objek Python memiliki identitas unik, sehingga `is` dapat dipakai pada list tanpa menimbulkan `TypeError`.
+
+### `QF-03` — Indeks Negatif (`path[-1]`) & Slicing (`path[1:-1]`) (Modul 03)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — `('report.csv', ['projects', 'data'])`
+- **Penalaran:** Pada `segments = ["home", "projects", "data", "report.csv"]`, indeks `-1` menunjuk elemen terakhir (`"report.csv"`). Slice `path[1:-1]` dimulai secara inklusif dari indeks `1` (`"projects"`) dan berhenti secara eksklusif di indeks `-1` (`"report.csv"`), menghasilkan `["projects", "data"]`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Indeks `-1` adalah elemen terakhir (`"report.csv"`), bukan indeks `0` (`"home"`), dan batas akhir `-1` pada slicing bersifat eksklusif.
+  - **B:** Batas akhir slicing di Python bersifat eksklusif, sehingga `"report.csv"` tidak ikut masuk ke `path[1:-1]`.
+  - **D:** Python mendukung indeks negatif pada sequence secara bawaan (`-1` terakhir, `-2` kedua dari belakang).
+
+### `QF-04` — Pencarian Keanggotaan Berbasis Hash dengan `set[str]` (Modul 03)
+
+- **Jawaban Benar:** **Opsi D** (`correctIndex: 3`) — `set[str]`, karena set memakai hash table yang memberikan pencarian keanggotaan rata-rata `O(1)` sekaligus menjamin keunikan elemen.
+- **Penalaran:** Melakukan 200.000 pengecekan keanggotaan terhadap 50.000 ID membutuhkan pencarian cepat. `set[str]` menggunakan hashing dengan rata-rata waktu `O(1)` (sekitar 200.000 operasi konstan) alih-alih pemindaian linear `O(n)` (hingga 10 miliar perbandingan), sekaligus otomatis menjaga daftar blokir tetap unik.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Operator `in` pada `list` berjalan linear `O(n)`, bukan `O(1)`.
+  - **B:** Sifat immutable pada tuple tidak membuat `in` memakai binary search; tuple tetap dipindai linear `O(n)`.
+  - **C:** Pencarian substring pada `str` dipisahkan koma tetap linear dan rawan positif palsu (mis. `"12" in "123,456"` bernilai `True`).
+
+### `QF-05` — Mengirim Objek Mutable ke Fungsi & Mutasi Di Tempat (Modul 04)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — `[80, 90, 10] [80, 90, 10] True`
+- **Penalaran:** Python meneruskan referensi objek. Di dalam `append_bonus`, `scores` merujuk ke objek `list` yang sama persis dengan `original`. Memanggil `scores.append(10)` mengubah list bersama itu di tempat menjadi `[80, 90, 10]`, lalu `return scores` mengembalikan referensi objek yang sama, sehingga `original is updated` bernilai `True`. Untuk menghindari mutasi data pemanggil, kembalikan list baru seperti `[*scores, bonus]`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Python tidak otomatis menyalin list saat diteruskan ke fungsi, sehingga `original` ikut berubah.
+  - **C:** `append_bonus` mengembalikan referensi `scores` yang sama tanpa menyalinnya, sehingga `original is updated` bernilai `True`, bukan `False`.
+  - **D:** `scores.append(bonus)` memutasi list di tempat sehingga `10` pasti ditambahkan.
+
+### `QF-06` — Mengapa Fungsi Rekursif Wajib Memiliki Base Case yang Dapat Dicapai (Modul 04)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — Menimbulkan `RecursionError` karena base case `start == 0` tidak pernah tercapai untuk input ganjil (`5 -> 3 -> 1 -> -1 -> ...`), sehingga menghabiskan *call stack*.
+- **Penalaran:** Setiap panggilan rekursif menumpuk *frame* baru ke *call stack*. Mengurangi `2` dari `5` menghasilkan `3`, `1`, `-1`, `-3`, ... dan langsung melompati `0`, sehingga `start == 0` tidak pernah terpenuhi. Tanpa *base case* yang pasti tercapai (misalnya `if start <= 0:`), Python melampaui batas rekursi dan melempar `RecursionError`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Python tidak pernah menghentikan rekursi secara otomatis saat angka berubah negatif.
+  - **B:** Kondisi yang diperiksa adalah `start == 0`, bukan `start <= 0`, sehingga saat `start = -1` rekursi tetap berlanjut.
+  - **D:** Tidak ada operasi pembagian di dalam `countdown`, sehingga `ZeroDivisionError` tidak mungkin terjadi.
+
+### `QF-07` — Immutability Dangkal pada `@dataclass(frozen=True)` (Modul 05)
+
+- **Jawaban Benar:** **Opsi A** (`correctIndex: 0`) — Berhasil dan memutasi `plan.topics` menjadi `["uv", "syntax", "pytest"]`, karena `@dataclass(frozen=True)` hanya memberikan *immutability* dangkal (mencegah pengisian ulang atribut, bukan mutasi di tempat pada `list`).
+- **Penalaran:** `frozen=True` menimpa `__setattr__` dan `__delattr__` agar memicu `FrozenInstanceError` jika kamu mencoba mengikat ulang atribut (`plan.topics = []` atau `plan.title = "Phase 02"`). Namun `plan.topics.append("pytest")` hanya membaca referensi list yang sudah ada lalu memutasi isi list tersebut di tempat tanpa mengganti ikatan atributnya. Untuk immutability penuh, gunakan tipe immutable seperti `tuple[str, ...]`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **B:** `frozen=True` bersifat dangkal (*shallow*)—tidak membekukan kontainer mutable yang tersimpan di dalam field.
+  - **C:** List Python tidak pernah mengabaikan `.append()` secara diam-diam.
+  - **D:** Python mengizinkan field `list` pada frozen dataclass tanpa `TypeError` saat definisi kelas.
+
+### `QF-08` — Atribut Kelas Mutable vs. Atribut Instans di `__init__` (Modul 05)
+
+- **Jawaban Benar:** **Opsi D** (`correctIndex: 3`) — `["QF-01"]` — karena `completed` adalah atribut kelas mutable yang dibagi bersama semua instans; perbaiki dengan menginisialisasi `self.completed: list[str] = []` di dalam `__init__`.
+- **Penalaran:** Mendefinisikan `completed: list[str] = []` di badan kelas membuat satu objek list tunggal milik `QuizTracker`. Baik `alice` maupun `bob` tidak membuat atribut `completed` sendiri, sehingga keduanya membaca dan memutasi list yang sama. Memindahkan inisialisasi ke `def __init__(self) -> None: self.completed: list[str] = []` (atau memakai `@dataclass` dengan `field(default_factory=list)`) memberi tiap instans list terpisah.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Python tidak menggandakan atribut kelas mutable secara otomatis untuk tiap instans.
+  - **B:** Pencarian atribut jatuh balik (*fallback*) dari instans `bob` ke kelas `QuizTracker`, tempat `completed` berada.
+  - **C:** `self` menunjuk ke instans pemanggil (`alice` atau `bob`), bukan kelasnya; bug terjadi karena lokasi pendefinisian `completed`.
+
+### `QF-09` — Perambatan Exception Tak Tertangani & Pembongkaran Stack (Modul 06)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — `ValueError` merambat naik melalui call stack dari `parse_age` ke `load_profile` hingga tingkat modul; karena tidak ada yang menangkapnya, Python melewati `print(summary)`, mencetak traceback, lalu keluar dengan exit status non-nol.
+- **Penalaran:** `int("twenty")` memunculkan `ValueError`. Python menelusuri *stack frame* aktif ke atas (`parse_age` → `load_profile` → `<module>`) untuk mencari blok `except` yang sesuai. Karena tidak ditemukan, eksekusi normal langsung berhenti sebelum `print(summary)`, traceback dicetak, dan proses berakhir dengan kode keluar non-nol.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `int()` melempar `ValueError` untuk string tak valid, tidak pernah mengembalikan `None`.
+  - **C:** Exception tak tertangani menghentikan program, bukan sekadar mencatat peringatan lalu melanjutkan.
+  - **D:** Python tidak pernah menangkap atau mencoba ulang exception secara otomatis tanpa kode eksplisit.
+
+### `QF-10` — Mengapa Bare `except:` Berbahaya (Modul 06)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — Bare `except:` menangkap `BaseException`—termasuk `KeyboardInterrupt`, `SystemExit`, serta bug tak terkait seperti `TypeError`—sehingga menutupi masalah secara diam-diam dan menghambat penghentian program alih-alih hanya menangkap `ZeroDivisionError`.
+- **Penalaran:** Bare `except:` setara dengan `except BaseException:`, yang ikut menelan interupsi pengguna (Ctrl+C), sinyal keluar program, serta bug pemrograman nyata (mis. mengirim string ke `safe_divide`). Selalu persempit blok penanganan ke exception spesifik yang memang diharapkan—di sini `except ZeroDivisionError:`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Bare `except:` masih valid secara sintaks di Python 3.12 (itulah sebabnya linter Ruff menandainya).
+  - **B:** Bare `except:` menangkap *semua* turunan `BaseException`, bukan hanya `ZeroDivisionError`.
+  - **D:** Python 3.11+ menerapkan zero-cost exception handling pada jalur normal; bahayanya ada pada kebenaran logika dan debugging, bukan perlambatan 10x.
+
+---
+
+## Bagian 2 — Konsep Pemrograman (`QP-01` s.d. `QP-10`)
+
+### `QP-01` — Mengapa Memakai Context Manager `with` (Modul 07)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — `with` menjamin `handle.close()` tetap dijalankan saat blok selesai—bahkan jika terjadi exception di dalam blok—sehingga mencegah kebocoran file descriptor dan data yang belum ter-flush.
+- **Penalaran:** Protokol context manager selalu memanggil `__exit__` saat keluar dari blok `with`, baik melalui `return`, selesai normal, maupun saat exception muncul. Pemanggilan `open()`/`close()` manual rawan bocor begitu ada `return` awal atau error sebelum `close()`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `with` tidak membuat folder induk yang hilang; gunakan `file_path.parent.mkdir(parents=True, exist_ok=True)`.
+  - **C:** `with` berjalan sinkron di thread aktif tanpa membuat background thread.
+  - **D:** Context manager file tidak menekan `FileNotFoundError`.
+
+### `QP-02` — Penggabungan Jalur `pathlib.Path`, `.stem`, dan `.suffix` (Modul 07)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — `('summary', '.csv')`
+- **Penalaran:** `Path("data") / "reports" / "summary.csv"` membentuk jalur lintas OS. `.stem` mengambil nama file akhir tanpa ekstensi (`"summary"`), sedangkan `.suffix` mengambil ekstensi beserta titik depannya (`".csv"`).
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `.stem` membuang `.csv`, sedangkan `.suffix` menyertakan titik `.`.
+  - **B:** `.stem` hanya mengembalikan komponen nama file akhir tanpa ekstensi, bukan jalur folder induk.
+  - **D:** `pathlib.Path` memang meng-overload `/` khusus untuk menggabungkan segmen `Path` dan `str`.
+
+### `QP-03` — Nilai String pada CSV vs. Nilai Bertipe pada JSON (Modul 07)
+
+- **Jawaban Benar:** **Opsi D** (`correctIndex: 3`) — Menimbulkan `TypeError` karena `csv.DictReader` mengembalikan seluruh nilai sebagai `str`, sehingga `row["score"]` wajib dikonversi eksplisit dengan `int(row["score"])` (berbeda dengan JSON yang mempertahankan tipe angka).
+- **Penalaran:** CSV tidak memiliki skema atau tipe data bawaan, sehingga `csv.DictReader` membaca tiap sel sebagai `str` (`"90"`, `"85"`). Menjalankan `total += "90"` menjumlahkan `int` dengan `str` dan memicu `TypeError`. Sebaliknya, JSON secara bawaan mendukung angka, boolean, list, objek, dan `null`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `csv.DictReader` tidak pernah otomatis mengubah string angka menjadi `int` atau `float`.
+  - **B:** Python tidak otomatis mengonversi `int` menjadi `str` pada `+` atau `+=`.
+  - **C:** `csv.DictReader` memakai baris pertama (`name,score`) sebagai kunci kamus, sehingga `row["score"]` ada.
+
+### `QP-04` — Penjaga `if __name__ == "__main__":` Saat Impor (Modul 08)
+
+- **Jawaban Benar:** **Opsi A** (`correctIndex: 0`) — Hanya `"Module loaded"` — karena `__name__` bernilai `"metrics"` saat diimpor, sehingga blok di dalam `if __name__ == "__main__":` tidak dijalankan.
+- **Penalaran:** Mengimpor `metrics.py` mengeksekusi semua pernyataan top-level (`print("Module loaded")`) dengan `__name__ == "metrics"`. Karena `"metrics" != "__main__"`, blok titik masuk di dalam guard tidak berjalan, sehingga mencegah efek samping saat modul dipakai ulang atau diuji.
+- **Mengapa Pengecoh Lain Salah:**
+  - **B:** Kondisi `if` bernilai `False` saat impor, sehingga `42` tidak dicetak.
+  - **C:** Mengimpor modul tetap mengeksekusi pernyataan top-level seperti `print("Module loaded")`.
+  - **D:** Blok `__main__` hanya berjalan saat `metrics.py` dijalankan langsung sebagai skrip utama, bukan ketika diimpor.
+
+### `QP-05` — Menyelesaikan Circular Import Secara Bersih (Modul 08)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — Hapus impor balik yang tidak diperlukan atau pindahkan helper/model bersama ke modul ketiga yang bebas dependensi agar grafik impor tetap satu arah (asiklik).
+- **Penalaran:** Ketika `orders` mengimpor `customers` lalu `customers` mencoba mengimpor `format_order_label` dari `orders` sebelum `orders` selesai diinisialisasi, Python melempar `ImportError` pada modul yang baru setengah dimuat. Menjaga grafik impor tetap satu arah (asiklik)—menghapus impor balik tak terpakai atau mengekstrak helper/tipe bersama ke modul tingkat bawah—menyelesaikan akar masalah desainnya.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Menangkap lalu mengabaikan `ImportError` membuat simbol tetap tak terdefinisi dan memicu `NameError` saat dipanggil.
+  - **B:** Urutan abjad nama file tidak memperbaiki siklus impor di level atas.
+  - **D:** Menambahkan `__init__.py` membentuk package, tetapi tetap gagal pada siklus `from ... import ...` tingkat atas.
+
+### `QP-06` — Mengapa `src/` Layout Mencegah Impor Tak Sengaja dari Root (Modul 09)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — Mencegah `pytest` secara tidak sengaja mengimpor salinan mentah di folder akar proyek alih-alih paket yang benar-benar terpasang di `.venv`, sehingga bug pengemasan dan file yang tertinggal terdeteksi sejak awal.
+- **Penalaran:** Menaruh paket langsung di akar repositori membuat Python dapat mengimpornya dari direktori kerja di `sys.path` meskipun konfigurasi pengemasan di `pyproject.toml` sebenarnya keliru. Dengan `src/` layout, pengujian dipaksa mengimpor paket yang benar-benar terpasang di `.venv`, sehingga kamu menguji hasil instalasi yang sama seperti pengguna akhir.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `pyproject.toml` tetap wajib untuk metadata dan dependensi proyek.
+  - **C:** `src/` layout adalah konvensi tata letak direktori, bukan enkripsi kode.
+  - **D:** CPython tetap membuat `__pycache__/` pada semua tata letak proyek.
+
+### `QP-07` — Pemeriksaan Tipe Statis vs. Validasi Runtime (Modul 10)
+
+- **Jawaban Benar:** **Opsi D** (`correctIndex: 3`) — Python mencetak `"Age is 25"` tanpa error, karena anotasi tipe diperiksa secara statis oleh alat seperti Pyright dan tidak ditegakkan saat runtime kecuali kamu menambahkan validasi runtime secara eksplisit.
+- **Penalaran:** Runtime Python tidak mengecek anotasi tipe fungsi saat eksekusi, sehingga `format_age(age="25")` memformat `"25"` menjadi `"Age is 25"` dan mencetaknya normal. Alat analisis statis seperti Pyright mendeteksi ketidakcocokan tipe sebelum program dijalankan, sedangkan validasi runtime eksplisit melindungi program dari input eksternal (argumen CLI, file, payload JSON).
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Python tidak melempar `TypeError` otomatis hanya dari anotasi tipe parameter.
+  - **B:** Anotasi tipe tidak pernah otomatis mengonversi string menjadi integer.
+  - **C:** Memanggil `format_age(age="25")` adalah sintaks Python yang valid, bukan `SyntaxError`.
+
+### `QP-08` — Fixture `pytest` & Isolasi `tmp_path` (Modul 11)
+
+- **Jawaban Benar:** **Opsi A** (`correctIndex: 0`) — `tmp_path` menyediakan direktori sementara yang unik dan terisolasi untuk tiap tes, menjaga ruang kerja tetap bersih serta mencegah antar tes saling mengganggu.
+- **Penalaran:** Menulis file tes langsung ke akar repositori mengotori `git status`, meninggalkan file sampah, dan memicu bentrok antar tes yang bergantung urutan atau berjalan paralel. Fixture bawaan `tmp_path` milik `pytest` menyuntikkan direktori `Path` sementara baru yang terisolasi untuk setiap pengujian.
+- **Mengapa Pengecoh Lain Salah:**
+  - **B:** `tmp_path` adalah direktori nyata di disk, dan `read_text(encoding="utf-8")` melakukan decoding UTF-8 secara normal.
+  - **C:** `pytest` tidak melarang penulisan file tanpa `tmp_path`, meski path hardcoded adalah praktik buruk.
+  - **D:** `tmp_path` berada di luar repositori dan tidak pernah meng-commit file ke Git.
+
+### `QP-09` — Menguji Jalur Error dengan `pytest.raises` (Modul 11)
+
+- **Jawaban Benar:** **Opsi B** (`correctIndex: 1`) — Ketika `calculate_mean(values=[])` melempar `ValueError` dengan pesan yang cocok dengan pola `"must not be empty"`.
+- **Penalaran:** `with pytest.raises(ValueError, match="must not be empty"):` menegaskan bahwa kode di dalam bloknya melempar `ValueError` (atau turunannya) dengan pesan yang cocok dengan regex `"must not be empty"`. Mengembalikan nilai biasa atau melempar tipe exception lain menyebabkan tes gagal.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** Mengembalikan `0.0` tanpa melempar exception menggagalkan tes (`DID NOT RAISE <class 'ValueError'>`).
+  - **C:** `ZeroDivisionError` bukan `ValueError`, sehingga tes gagal.
+  - **D:** `pytest.raises` adalah asersi ketat dan tidak pernah lulus tanpa syarat.
+
+### `QP-10` — Git Staging Area & Penyelesaian Merge Conflict (Modul 12)
+
+- **Jawaban Benar:** **Opsi C** (`correctIndex: 2`) — `git commit` hanya mencatat snapshot yang di-stage oleh `git add` (membiarkan editan setelahnya tetap unstaged di working tree); untuk menyelesaikan merge conflict, edit `parser.py` hingga bersih dari penanda konflik (`<<<<<<<`, `=======`, `>>>>>>>`) dengan kode final yang tepat, jalankan `git add parser.py`, lalu jalankan `git commit`.
+- **Penalaran:** Git membuat commit semata-mata dari *staging area* (index), sehingga perubahan setelah `git add` tetap berada di *working tree* sebagai perubahan *unstaged* sampai di-stage kembali. Saat terjadi *merge conflict*, selesaikan dengan mengedit file agar berisi kode final yang tepat dan menghapus seluruh penanda `<<<<<<<`, `=======`, dan `>>>>>>>`, jalankan `git add parser.py` untuk menandai konflik terselesaikan, lalu jalankan `git commit`.
+- **Mengapa Pengecoh Lain Salah:**
+  - **A:** `git commit` tidak menyertakan perubahan *unstaged*, dan `git push --force` tidak menyelesaikan konflik lokal serta berisiko merusak riwayat bersama.
+  - **B:** Perubahan *unstaged* tidak pernah dihapus oleh `git commit`, dan menghapus `.git/` memusnahkan seluruh riwayat dan branch repositori.
+  - **D:** `git add` hanya men-stage perubahan tanpa membuat commit, dan `git status` bersifat baca-saja.

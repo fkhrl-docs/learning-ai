@@ -1,0 +1,40 @@
+---
+title: Kuis Pengetahuan Fase 01
+description: Uji pemahaman konseptual dan intuisi membaca kode Python lintas Modul 01 hingga 12 melalui dua kuis interaktif.
+---
+
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+## Cara Kerja Kuis Fase 01
+
+Kuis di fase ini dirancang untuk menguji **penalaran terhadap cara Python mengeksekusi kode**, bukan sekadar hafalan sintaks. Setiap paket kuis memadukan soal konseptual, membaca kode (*code-reading*), *debugging*, dan studi kasus skenario nyata lengkap dengan penjelasan instan untuk jawaban benar maupun setiap opsi pengecoh (*distractor*).
+
+<Callout variant="tip" title="Kerjakan Mandiri Sebelum Membuka Kunci Jawaban" lang="id">
+  Kerjakan setiap kuis secara interaktif terlebih dahulu dan baca umpan balik setelah menjawab. Buka [Kunci Jawaban Kuis Editorial](/learning-ai/id/01-python-fundamental/editorial/quizzes/answer-key/) setelah selesai jika kamu ingin meninjau ulang seluruh 20 soal, jawaban benar, serta alasan mengapa setiap pengecoh keliru dalam satu halaman ringkas.
+</Callout>
+
+## Daftar Kuis Tersedia
+
+| Kuis | Cakupan Modul | Jumlah Soal | Topik Utama |
+| --- | --- | --- | --- |
+| [Kuis Fundamental Python](/learning-ai/id/01-python-fundamental/quizzes/fundamentals/) | Modul 01 – 06 | 10 (`QF-01` – `QF-10`) | Virtual environment & `uv.lock`, `is` vs `==`, indeks negatif & slicing, pemilihan koleksi, argumen *mutable*, *base case* rekursi, *frozen dataclass*, atribut kelas vs. instans, *exception* tak tertangani, dan bahaya bare `except:` |
+| [Kuis Konsep Pemrograman](/learning-ai/id/01-python-fundamental/quizzes/programming-concepts/) | Modul 07 – 12 | 10 (`QP-01` – `QP-10`) | Context manager `with`, `pathlib`, tipe data CSV vs. JSON, `if __name__ == "__main__":`, *circular import*, konsep `src/` layout, *static typing* vs. validasi runtime, *fixture* `pytest` & `pytest.raises`, serta Git *staging*, *branching*, dan *merge conflict* |
+
+## Target Kelulusan yang Disarankan
+
+- Targetkan skor **minimal 8/10 (80%)** pada masing-masing kuis dalam percobaan mandirimu.
+- Setiap kali ada jawaban yang keliru, telusuri eksekusi kode baris demi baris—atau coba jalankan di folder latihan `uv` pribadimu—hingga kamu mampu menjelaskan *mengapa* hasil benarnya terjadi dan *mengapa* opsi lain keliru.
+
+## Daftar Periksa Evaluasi Kuis
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Daftar Periksa Evaluasi Fase 01"
+  items={[
+    'Menyelesaikan Kuis Fundamental Python (QF-01 hingga QF-10) dengan skor minimal 80%.',
+    'Menyelesaikan Kuis Konsep Pemrograman (QP-01 hingga QP-10) dengan skor minimal 80%.',
+    'Meninjau setiap soal yang keliru melalui Kunci Jawaban Kuis Editorial dan memahami konsep dasarnya.',
+  ]}
+/>

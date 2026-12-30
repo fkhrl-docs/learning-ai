@@ -1,0 +1,213 @@
+---
+title: Phase 01 Quiz Answer Key (Editorial)
+description: Complete answer key for all 20 Phase 01 quiz questions (QF-01 to QF-10 and QP-01 to QP-10) with full reasoning and distractor analysis.
+---
+
+import { Callout } from '@components/Callout';
+
+<Callout variant="warning" title="Editorial / Study Review Reference">
+  Attempt both interactive quizzes first before reading this answer key: [Quiz 01 — Python Fundamentals](/learning-ai/01-python-fundamental/quizzes/fundamentals/) and [Quiz 02 — Programming Concepts](/learning-ai/01-python-fundamental/quizzes/programming-concepts/).
+</Callout>
+
+## Quick Answer Summary Table
+
+| Quiz 01 (`QF`) | Correct Option | Index | Quiz 02 (`QP`) | Correct Option | Index |
+| --- | --- | --- | --- | --- | --- |
+| `QF-01` | **A** | `0` | `QP-01` | **B** | `1` |
+| `QF-02` | **B** | `1` | `QP-02` | **C** | `2` |
+| `QF-03` | **C** | `2` | `QP-03` | **D** | `3` |
+| `QF-04` | **D** | `3` | `QP-04` | **A** | `0` |
+| `QF-05` | **B** | `1` | `QP-05` | **C** | `2` |
+| `QF-06` | **C** | `2` | `QP-06` | **B** | `1` |
+| `QF-07` | **A** | `0` | `QP-07` | **D** | `3` |
+| `QF-08` | **D** | `3` | `QP-08` | **A** | `0` |
+| `QF-09` | **B** | `1` | `QP-09` | **B** | `1` |
+| `QF-10` | **C** | `2` | `QP-10` | **C** | `2` |
+
+---
+
+## Part 1 — Python Fundamentals (`QF-01` to `QF-10`)
+
+### `QF-01` — Virtual Environments & `uv.lock` (Module 01)
+
+- **Correct Answer:** **Option A** (`correctIndex: 0`) — Each project gets an isolated `.venv/` so installed packages never collide, while `uv.lock` pins exact versions and cryptographic hashes of direct and transitive dependencies so teammates reproduce the identical environment with `uv sync`.
+- **Reasoning:** A virtual environment gives each project its own site-packages folder, preventing Project A (`httpx==0.25.0`) and Project B (`httpx==0.28.1`) from overwriting one another. Meanwhile, `uv.lock` records the exact resolved versions and SHA-256 hashes of every direct and transitive package, guaranteeing cross-machine reproducibility when `.venv/` is gitignored and recreated via `uv sync`.
+- **Why Distractors Are Wrong:**
+  - **B:** `uv.lock` does not encrypt `.venv/`, and projects do not share global site-packages.
+  - **C:** Virtual environments do not compile Python into standalone C binaries, and `uv.lock` does not lock editing permissions on `pyproject.toml`.
+  - **D:** `.venv/` contains OS-specific paths and binaries and should never be committed; `uv.lock` is the machine-generated lockfile responsible for reproducible transitive pins.
+
+### `QF-02` — Value Equality (`==`) vs. Object Identity (`is`) (Module 02)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — `(True, False)` — because `==` compares values while `is` checks whether two names refer to the exact same object in memory (identity), which can even behave unpredictably with cached integers or interned strings.
+- **Reasoning:** Evaluating `[10, 20, 30]` twice allocates two distinct `list` objects in memory. Their elements are equal (`expected == actual` is `True`), but they have different identities (`expected is actual` is `False`). Using `is` for values is especially deceptive because CPython caches small integers and interns certain strings, making `is` accidentally return `True` in toy tests and `False` on real data. Reserve `is` for singletons such as `None` (`value is None`).
+- **Why Distractors Are Wrong:**
+  - **A:** Python never merges two mutable list literals into one shared memory object.
+  - **C:** This reverses the operators: `==` checks value equality and `is` checks object identity.
+  - **D:** Every Python object has an identity, so `is` works on lists without raising `TypeError`.
+
+### `QF-03` — Negative Indexing (`path[-1]`) & List Slicing (`path[1:-1]`) (Module 03)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — `('report.csv', ['projects', 'data'])`
+- **Reasoning:** In `segments = ["home", "projects", "data", "report.csv"]`, index `-1` points to the last item (`"report.csv"`). The slice `path[1:-1]` starts inclusively at index `1` (`"projects"`) and stops exclusively at index `-1` (`"report.csv"`), producing `["projects", "data"]`.
+- **Why Distractors Are Wrong:**
+  - **A:** Index `-1` is the last element (`"report.csv"`), not index `0` (`"home"`), and the stop boundary `-1` is exclusive.
+  - **B:** Python slice end bounds are exclusive, so `"report.csv"` is not included in `path[1:-1]`.
+  - **D:** Python natively supports negative indexing on sequences (`-1` is last, `-2` is second-to-last).
+
+### `QF-04` — Hash-Based Membership Lookups with `set[str]` (Module 03)
+
+- **Correct Answer:** **Option D** (`correctIndex: 3`) — A `set[str]`, because sets are backed by a hash table that gives average `O(1)` membership lookups and guarantees unique entries.
+- **Reasoning:** Performing 200,000 membership checks against 50,000 IDs requires fast lookup. A `set[str]` uses hashing for average `O(1)` lookups (around 200,000 constant-time checks) instead of linear `O(n)` scanning (up to 10 billion comparisons), and it prevents duplicate blocklist entries automatically.
+- **Why Distractors Are Wrong:**
+  - **A:** Checking `in` on a `list` is `O(n)` linear scan, not `O(1)`.
+  - **B:** Tuple immutability does not turn `in` into binary search; tuples still scan linearly in `O(n)`.
+  - **C:** Substring search on a comma-joined `str` is linear and produces false positives (e.g., `"12" in "123,456"` evaluates to `True`).
+
+### `QF-05` — Passing Mutable Objects to Functions & In-Place Mutation (Module 04)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — `[80, 90, 10] [80, 90, 10] True`
+- **Reasoning:** Python passes references to objects. Inside `append_bonus`, `scores` refers to the exact same `list` object as `original`. Calling `scores.append(10)` mutates that shared list in place to `[80, 90, 10]`, and returning `scores` returns the same reference, so `original is updated` is `True`. To avoid mutating caller data, return a new list such as `[*scores, bonus]`.
+- **Why Distractors Are Wrong:**
+  - **A:** Python does not automatically copy lists when passing them to functions, so `original` is mutated as well.
+  - **C:** `append_bonus` returns the exact same `scores` list without copying it, so `original is updated` is `True`, not `False`.
+  - **D:** `scores.append(bonus)` mutates the list in place, so `10` is appended.
+
+### `QF-06` — Why Recursive Functions Need a Reachable Base Case (Module 04)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — It raises `RecursionError` because the base case `start == 0` is never reached for odd inputs (`5 -> 3 -> 1 -> -1 -> ...`), exhausting the call stack.
+- **Reasoning:** Every recursive call pushes a new stack frame onto the call stack. Subtracting `2` from `5` produces `3`, `1`, `-1`, `-3`, ... and skips over `0`, so `start == 0` is never satisfied. Without a reachable base case (for example, `if start <= 0:`), Python hits its recursion limit and raises `RecursionError`.
+- **Why Distractors Are Wrong:**
+  - **A:** Python never automatically terminates recursion when a number becomes negative.
+  - **B:** The condition checks `start == 0`, not `start <= 0`, so `start = -1` keeps recursing.
+  - **D:** No division takes place anywhere in `countdown`, so `ZeroDivisionError` cannot occur.
+
+### `QF-07` — `@dataclass(frozen=True)` Shallow Immutability (Module 05)
+
+- **Correct Answer:** **Option A** (`correctIndex: 0`) — It succeeds and mutates `plan.topics` to `["uv", "syntax", "pytest"]`, because `@dataclass(frozen=True)` provides shallow immutability (blocking attribute reassignment, not in-place mutation of a mutable `list`).
+- **Reasoning:** `frozen=True` overrides `__setattr__` and `__delattr__` to raise `FrozenInstanceError` if you try to rebind an attribute (`plan.topics = []` or `plan.title = "Phase 02"`). Calling `plan.topics.append("pytest")` reads the existing list reference and mutates that list in place without rebinding `plan.topics`. For truly immutable records, store immutable types like `tuple[str, ...]`.
+- **Why Distractors Are Wrong:**
+  - **B:** `frozen=True` is shallow—it does not recursively freeze mutable containers stored inside fields.
+  - **C:** Python lists never silently ignore `.append()`.
+  - **D:** Python permits `list` fields on frozen dataclasses without raising `TypeError` at class definition time.
+
+### `QF-08` — Mutable Class Attribute vs. Instance Attribute in `__init__` (Module 05)
+
+- **Correct Answer:** **Option D** (`correctIndex: 3`) — `["QF-01"]` — because `completed` is a mutable class attribute shared by all instances; fix it by initializing `self.completed: list[str] = []` inside `__init__`.
+- **Reasoning:** Defining `completed: list[str] = []` in the class body creates one single list attached to `QuizTracker`. Neither `alice` nor `bob` creates an instance-level `completed` attribute, so both read and mutate the same shared list. Moving initialization into `def __init__(self) -> None: self.completed: list[str] = []` (or using `@dataclass` with `field(default_factory=list)`) gives every instance its own independent list.
+- **Why Distractors Are Wrong:**
+  - **A:** Python does not clone mutable class attributes per instance.
+  - **B:** Attribute lookup falls back from the instance `bob` to the class `QuizTracker`, where `completed` exists.
+  - **C:** `self` points to the specific calling instance (`alice` or `bob`), not the class itself; the sharing bug stems from where `completed` was created.
+
+### `QF-09` — Unhandled Exception Propagation & Stack Unwinding (Module 06)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — `ValueError` propagates up the call stack from `parse_age` to `load_profile` to the module top level; because nothing catches it, Python skips `print(summary)`, prints a traceback, and exits with a non-zero status.
+- **Reasoning:** `int("twenty")` raises `ValueError`. Python searches active stack frames outward (`parse_age` → `load_profile` → `<module>`) for a matching `except` handler. Finding none, normal execution stops immediately before `print(summary)`, Python prints the traceback, and the process exits with a non-zero exit code.
+- **Why Distractors Are Wrong:**
+  - **A:** `int()` raises `ValueError` on invalid strings; it never returns `None`.
+  - **C:** Unhandled exceptions halt execution rather than logging a warning and continuing.
+  - **D:** Python never automatically catches or retries exceptions without explicit handling code.
+
+### `QF-10` — Why Bare `except:` Is Dangerous (Module 06)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — Bare `except:` catches `BaseException`—including `KeyboardInterrupt`, `SystemExit`, and unrelated bugs like `TypeError`—silently masking errors and blocking clean exits instead of catching only `ZeroDivisionError`.
+- **Reasoning:** Bare `except:` is equivalent to `except BaseException:`, which swallows user interrupts (Ctrl+C), shutdown signals, and genuine programming bugs (such as passing strings to `safe_divide`). Always narrow exception handlers to the specific expected failure—here, `except ZeroDivisionError:`.
+- **Why Distractors Are Wrong:**
+  - **A:** Bare `except:` is still syntactically valid in Python 3.12 (which is why Ruff flags it as a lint error).
+  - **B:** Bare `except:` catches *everything* inheriting from `BaseException`, not only `ZeroDivisionError`.
+  - **D:** Python 3.11+ uses zero-cost exception handling on the happy path; the danger is correctness and debuggability, not a 10x slowdown.
+
+---
+
+## Part 2 — Programming Concepts (`QP-01` to `QP-10`)
+
+### `QP-01` — Why Use `with` Context Managers (Module 07)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — `with` guarantees `handle.close()` executes when the block exits—even if an exception occurs inside the block—preventing leaked file descriptors and unflushed writes.
+- **Reasoning:** The context manager protocol always invokes `__exit__` when leaving a `with` block, whether via `return`, normal completion, or an exception. Manual `open()`/`close()` calls easily leak open handles whenever an early return or exception skips `close()`.
+- **Why Distractors Are Wrong:**
+  - **A:** `with` never creates missing parent directories; use `file_path.parent.mkdir(parents=True, exist_ok=True)`.
+  - **C:** `with` runs synchronously in the current thread without spawning background threads.
+  - **D:** File context managers do not suppress `FileNotFoundError`.
+
+### `QP-02` — `pathlib.Path` Joining, `.stem`, and `.suffix` (Module 07)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — `('summary', '.csv')`
+- **Reasoning:** `Path("data") / "reports" / "summary.csv"` builds a cross-platform path. `.stem` returns the filename without its final extension (`"summary"`), and `.suffix` returns the extension including its leading dot (`".csv"`).
+- **Why Distractors Are Wrong:**
+  - **A:** `.stem` omits `.csv`, and `.suffix` includes the leading `.`.
+  - **B:** `.stem` returns only the final path component without its extension, not parent directories.
+  - **D:** `pathlib.Path` overloads `/` specifically to join `Path` and `str` segments cleanly.
+
+### `QP-03` — CSV String Values vs. JSON Typed Values (Module 07)
+
+- **Correct Answer:** **Option D** (`correctIndex: 3`) — It raises `TypeError` because `csv.DictReader` returns all values as `str`, so `row["score"]` must be explicitly converted with `int(row["score"])` (unlike JSON, which preserves numeric types).
+- **Reasoning:** CSV has no built-in schema or value types, so `csv.DictReader` parses every cell as a `str` (`"90"`, `"85"`). Attempting `total += "90"` adds a `str` to an `int`, raising `TypeError`. By contrast, JSON natively represents numbers, booleans, lists, objects, and `null`.
+- **Why Distractors Are Wrong:**
+  - **A:** `csv.DictReader` never auto-converts numeric strings into `int` or `float`.
+  - **B:** Python does not implicitly coerce `int` into `str` on `+` or `+=`.
+  - **C:** `csv.DictReader` reads the first row (`name,score`) as dictionary keys, so `row["score"]` exists.
+
+### `QP-04` — `if __name__ == "__main__":` Guard on Import (Module 08)
+
+- **Correct Answer:** **Option A** (`correctIndex: 0`) — Only `"Module loaded"` — because `__name__` is `"metrics"` when imported, so the block under `if __name__ == "__main__":` does not run.
+- **Reasoning:** Importing `metrics.py` runs all top-level statements (`print("Module loaded")`) with `__name__ == "metrics"`. Because `"metrics" != "__main__"`, the guarded entry-point block does not execute, preventing side effects when reusing or testing module functions.
+- **Why Distractors Are Wrong:**
+  - **B:** The `if` condition evaluates to `False` on import, so `42` is not printed.
+  - **C:** Importing a module does execute top-level statements like `print("Module loaded")`.
+  - **D:** The `__main__` block runs only when `metrics.py` is executed directly as the script entry point, not when imported.
+
+### `QP-05` — Resolving Circular Imports Cleanly (Module 08)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — Remove the unnecessary back-import or extract shared logic/models into a third dependency-free module so the import graph stays one-directional (acyclic).
+- **Reasoning:** When `orders` imports `customers` and `customers` imports `format_order_label` from `orders` before `orders` finishes initializing, Python raises `ImportError` on the partially initialized module. Keeping imports one-directional (acyclic)—either by removing unused back-imports or extracting shared utilities/types into a lower-level module—solves the design root cause.
+- **Why Distractors Are Wrong:**
+  - **A:** Catching and ignoring `ImportError` leaves the symbol undefined and triggers `NameError` later.
+  - **B:** Alphabetical filenames do not fix circular top-level imports.
+  - **D:** Adding `__init__.py` creates a package but does not allow circular top-level `from ... import ...` cycles.
+
+### `QP-06` — Why `src/` Layout Prevents Accidental Root Imports (Module 09)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — It prevents `pytest` from accidentally importing the unbuilt copy in the project root instead of the installed package in `.venv`, catching packaging and missing-file bugs early.
+- **Reasoning:** Placing a package directly at the repository root lets Python import it from the current working directory on `sys.path` even if your `pyproject.toml` packaging config omits files or submodules. With `src/` layout, tests must import the installed package from `.venv`, ensuring you test what users will actually install.
+- **Why Distractors Are Wrong:**
+  - **A:** `pyproject.toml` is still required for project metadata and dependencies.
+  - **C:** `src/` layout is a directory organization convention, not code encryption.
+  - **D:** CPython still creates `__pycache__/` regardless of layout.
+
+### `QP-07` — Static Type Checking vs. Runtime Validation (Module 10)
+
+- **Correct Answer:** **Option D** (`correctIndex: 3`) — Python prints `"Age is 25"` without error, because type annotations are checked statically by tools like Pyright and are not enforced at runtime unless you add explicit runtime validation.
+- **Reasoning:** Python's runtime does not type-check function annotations, so `format_age(age="25")` formats `"25"` into `"Age is 25"` and prints it normally. Static analysis tools like Pyright catch this mismatch before execution, while explicit runtime checks validate untrusted inputs arriving at runtime (CLI arguments, files, JSON payloads).
+- **Why Distractors Are Wrong:**
+  - **A:** Python does not raise `TypeError` automatically from parameter type annotations.
+  - **B:** Type annotations never auto-convert strings into integers.
+  - **C:** Calling `format_age(age="25")` is valid Python syntax, not a `SyntaxError`.
+
+### `QP-08` — `pytest` Fixtures & `tmp_path` Isolation (Module 11)
+
+- **Correct Answer:** **Option A** (`correctIndex: 0`) — `tmp_path` gives each test its own unique, isolated temporary directory, keeping the workspace clean and preventing tests from colliding with each other.
+- **Reasoning:** Writing test files directly into the repository root pollutes `git status`, leaves leftover files behind, and causes order-dependent or parallel test collisions. `pytest`'s built-in `tmp_path` fixture injects a fresh, isolated temporary `Path` directory for every test run.
+- **Why Distractors Are Wrong:**
+  - **B:** `tmp_path` is a real directory on disk, and `read_text(encoding="utf-8")` decodes UTF-8 normally.
+  - **C:** `pytest` does not prohibit filesystem writes without `tmp_path`, even though hardcoded paths are bad practice.
+  - **D:** `tmp_path` lives outside the repository and never commits files to Git.
+
+### `QP-09` — Testing Exceptions with `pytest.raises` (Module 11)
+
+- **Correct Answer:** **Option B** (`correctIndex: 1`) — When `calculate_mean(values=[])` raises a `ValueError` whose message matches `"must not be empty"`.
+- **Reasoning:** `with pytest.raises(ValueError, match="must not be empty"):` asserts that the enclosed call raises a `ValueError` (or subclass) and that its message matches the regex `"must not be empty"`. Returning a value or raising a different exception fails the test.
+- **Why Distractors Are Wrong:**
+  - **A:** Returning `0.0` without raising fails the test (`DID NOT RAISE <class 'ValueError'>`).
+  - **C:** `ZeroDivisionError` is not a `ValueError`, so the test fails.
+  - **D:** `pytest.raises` is a strict assertion and never passes unconditionally.
+
+### `QP-10` — Git Staging Area & Merge Conflict Resolution (Module 12)
+
+- **Correct Answer:** **Option C** (`correctIndex: 2`) — `git commit` recorded only the snapshot staged by `git add` (leaving the later edit unstaged in the working tree); to resolve the merge conflict, edit `parser.py` to remove the conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) with the desired code, stage it with `git add parser.py`, and run `git commit`.
+- **Reasoning:** Git commits strictly from the staging area (index), so edits made after `git add` remain unstaged in the working tree until staged again. When a merge conflict happens, resolve it cleanly by editing the file to keep the desired final code and remove all `<<<<<<<`, `=======`, and `>>>>>>>` markers, staging the resolved file with `git add parser.py`, and completing the merge with `git commit`.
+- **Why Distractors Are Wrong:**
+  - **A:** `git commit` ignores unstaged edits, and `git push --force` never resolves local merge conflicts and risks rewriting shared history.
+  - **B:** Unstaged edits are never deleted by `git commit`, and deleting `.git/` destroys all repository history and branches.
+  - **D:** `git add` stages changes without creating a commit, and `git status` is strictly read-only.

@@ -1,0 +1,343 @@
+---
+title: Kuis 02 — Konsep Pemrograman & Kebiasaan Engineering (Modul 07–12)
+description: Sepuluh soal penalaran, membaca kode, debugging, dan skenario nyata yang mencakup pemrosesan file, modul, konsep src-layout, static typing, pytest, dan Git.
+---
+
+import { Callout } from '@components/Callout';
+import { Quiz } from '@components/Quiz';
+
+Kuis ini menguji pemahamanmu pada **Modul 07 hingga 12**: pemrosesan file aman dengan `with` dan `pathlib`, perbedaan tipe data CSV vs. JSON, `if __name__ == "__main__":`, *circular import*, konsep `src/` layout, *static typing* vs. validasi runtime, *fixture* `pytest` dan `pytest.raises`, serta alur kerja Git.
+
+<Callout variant="note" title="Berpikir Seperti Software Engineer" lang="id">
+  Setiap soal menguji kebiasaan praktis yang akan kamu gunakan di proyek Python nyata. Pelajari umpan balik instan di tiap soal, lalu buka [Kunci Jawaban Kuis Editorial](/learning-ai/id/01-python-fundamental/editorial/quizzes/answer-key/) setelah selesai untuk ringkasan lengkap seluruh 20 soal.
+</Callout>
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Kuis 02 — Konsep Pemrograman (QP-01 s.d. QP-10)"
+  questions={[
+    {
+      id: 'QP-01',
+      prompt: 'Konseptual (Modul 07): Mengapa membuka file menggunakan context manager `with` lebih disarankan dibandingkan memanggil `handle = file_path.open(...)` lalu menutupnya manual dengan `handle.close()`?',
+      code: `from pathlib import Path
+
+
+def read_first_line(file_path: Path) -> str:
+    with file_path.open(mode="r", encoding="utf-8") as handle:
+        return handle.readline().strip()`,
+      options: [
+        {
+          label: '`with` otomatis membuat seluruh folder induk yang belum ada sebelum membuka file.',
+          explanation: '`with` mengelola pembersihan sumber daya, bukan pembuatan folder; membuat folder membutuhkan `file_path.parent.mkdir(parents=True, exist_ok=True)`.',
+        },
+        {
+          label: '`with` menjamin `handle.close()` tetap dijalankan saat blok selesai—bahkan jika terjadi exception di dalam blok—sehingga mencegah kebocoran file descriptor dan data yang belum ter-flush.',
+          explanation: 'Benar! Protokol context manager selalu menjalankan `__exit__`, menutup file dengan andal baik saat return normal maupun saat terjadi error.',
+        },
+        {
+          label: '`with` membaca file secara asinkron di background thread agar `readline()` tidak memblokir program.',
+          explanation: 'Blok `with` standar berjalan secara sinkron di thread yang sama dan tidak membuat background thread.',
+        },
+        {
+          label: '`with` otomatis menangkap dan menekan `FileNotFoundError` agar fungsi tidak pernah crash.',
+          explanation: 'Context manager file tidak menekan `FileNotFoundError`; error tetap merambat sambil menjamin file yang sempat terbuka pasti ditutup.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Blok `with` menjalankan protokol context manager (`__enter__` dan `__exit__`), menjamin `handle.close()` dieksekusi segera setelah blok berakhir—baik lewat `return`, selesai normal, maupun saat muncul exception—sehingga mencegah kebocoran sumber daya dan penulisan file yang terpotong.',
+    },
+    {
+      id: 'QP-02',
+      prompt: 'Membaca Kode (Modul 07): Apa yang dicetak oleh potongan kode `pathlib` berikut?',
+      code: `from pathlib import Path
+
+
+def build_report_path(base_dir: Path, filename: str) -> tuple[str, str]:
+    target = base_dir / "reports" / filename
+    return (target.stem, target.suffix)
+
+
+result = build_report_path(base_dir=Path("data"), filename="summary.csv")
+print(result)`,
+      options: [
+        {
+          label: "('summary.csv', 'csv')",
+          explanation: '`.stem` menghapus ekstensi terakhir (menghasilkan "summary"), dan `.suffix` menyertakan titik di depannya (".csv").',
+        },
+        {
+          label: "('data/reports/summary', '.csv')",
+          explanation: '`.stem` hanya mengembalikan nama file akhir tanpa ekstensi, bukan jalur direktori induknya.',
+        },
+        {
+          label: "('summary', '.csv')",
+          explanation: 'Benar! `Path` menggabungkan segmen jalur dengan `/`, `.stem` mengembalikan "summary", dan `.suffix` mengembalikan ".csv".',
+        },
+        {
+          label: 'Menimbulkan TypeError karena operator `/` tidak bisa menggabungkan objek Path dengan str.',
+          explanation: '`pathlib.Path` memang meng-overload operator `/` agar penggabungan jalur aman lintas Windows, macOS, dan Linux.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: '`Path("data") / "reports" / "summary.csv"` membentuk objek `Path` lintas sistem operasi. Properti `.stem` mengambil nama file akhir tanpa ekstensi ("summary"), sedangkan `.suffix` mengambil ekstensi file beserta titik di awalnya (".csv").',
+    },
+    {
+      id: 'QP-03',
+      prompt: 'Debugging (Modul 07): Apa yang terjadi saat `sum_csv_scores(raw_csv=sample)` dijalankan, dan apa perbedaan parsing CSV dibandingkan JSON?',
+      code: `import csv
+import io
+
+
+def sum_csv_scores(raw_csv: str) -> int:
+    reader = csv.DictReader(io.StringIO(raw_csv))
+    total = 0
+    for row in reader:
+        total += row["score"]
+    return total
+
+
+sample = "name,score\\nAlya,90\\nBudi,85\\n"
+print(sum_csv_scores(raw_csv=sample))`,
+      options: [
+        {
+          label: 'Mencetak 175 karena `csv.DictReader` otomatis mengubah kolom angka menjadi `int`.',
+          explanation: 'Berbeda dengan JSON (`json.loads`), CSV hanyalah teks polos tanpa metadata tipe; `csv.DictReader` membaca semua sel sebagai `str`.',
+        },
+        {
+          label: 'Mencetak "09085" karena Python otomatis mengonversi `total` menjadi `str` saat `+=`.',
+          explanation: 'Python bertipe kuat (*strongly typed*) dan tidak pernah mengubah `int` menjadi `str` secara implisit pada operator `+` atau `+=`.',
+        },
+        {
+          label: 'Menimbulkan KeyError karena `csv.DictReader` mengabaikan baris header pertama.',
+          explanation: '`csv.DictReader` memakai baris pertama ("name,score") sebagai kunci kamus, sehingga `row["score"]` tersedia.',
+        },
+        {
+          label: 'Menimbulkan TypeError karena `csv.DictReader` mengembalikan seluruh nilai sebagai `str`, sehingga `row["score"]` wajib dikonversi eksplisit dengan `int(row["score"])` (berbeda dengan JSON yang mempertahankan tipe angka).',
+          explanation: 'Benar! Menambahkan `str` ("90") ke `int` (0) memicu `TypeError`; nilai CSV selalu berupa string sehingga harus dikonversi manual.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'Format CSV tidak memiliki tipe data bawaan, sehingga `csv.DictReader` mengembalikan setiap kolom sebagai `str` (`"90"`, `"85"`). Menjalankan `total += row["score"]` menjumlahkan `int` dengan `str` dan memicu `TypeError`. Sebaliknya, JSON secara alami membedakan angka, boolean, list, objek, dan `null`. Perbaiki loop CSV dengan `total += int(row["score"])`.',
+    },
+    {
+      id: 'QP-04',
+      prompt: 'Membaca Kode (Modul 08): Misalkan kode berikut disimpan sebagai `metrics.py`. Apa yang tercetak ketika skrip lain menjalankan `import metrics`?',
+      code: `# file: metrics.py
+def double_value(number: int) -> int:
+    return number * 2
+
+
+print("Module loaded")
+
+if __name__ == "__main__":
+    print(double_value(number=21))`,
+      options: [
+        {
+          label: 'Hanya "Module loaded" — karena `__name__` bernilai `"metrics"` saat diimpor, sehingga blok di dalam `if __name__ == "__main__":` tidak dijalankan.',
+          explanation: 'Benar! Pernyataan top-level dijalankan saat impor, sedangkan blok `__main__` hanya berjalan jika `metrics.py` dieksekusi langsung.',
+        },
+        {
+          label: 'Baik "Module loaded" maupun "42" — karena mengimpor modul selalu menjalankan setiap blok `if` di dalam file.',
+          explanation: 'Python memang mengevaluasi kondisi `if` saat impor, tetapi `__name__ == "__main__"` bernilai False karena `__name__` adalah `"metrics"`.',
+        },
+        {
+          label: 'Tidak mencetak apa pun — karena `import` hanya memuat definisi fungsi dan melewati semua pemanggilan `print()` di tingkat atas.',
+          explanation: 'Mengimpor modul mengeksekusi seluruh pernyataan top-level modul satu kali, termasuk `print("Module loaded")`.',
+        },
+        {
+          label: 'Hanya "42" — karena Python langsung melompat ke `if __name__ == "__main__":` saat modul diimpor.',
+          explanation: 'Penjaga `__main__` justru dilewati saat diimpor dan hanya aktif ketika file dijalankan langsung sebagai skrip utama.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Ketika `metrics.py` diimpor, Python menjalankan kode top-level (mencetak "Module loaded") dengan `__name__` bernilai `"metrics"`. Karena `"metrics" != "__main__"`, perintah `print(double_value(number=21))` tidak dieksekusi. Meletakkan kode eksekusi skrip di dalam `if __name__ == "__main__":` menjaga modul tetap aman untuk diimpor dan diuji.',
+    },
+    {
+      id: 'QP-05',
+      prompt: 'Debugging (Modul 08): Menjalankan `orders.py` gagal dengan `ImportError: cannot import name "format_order_label" from partially initialized module "orders"`. Apa perbaikan arsitektur paling bersih untuk *circular import* ini?',
+      code: `# file: orders.py
+from customers import format_customer_name
+
+
+def format_order_label(customer_id: int) -> str:
+    return f"Order for {format_customer_name(customer_id=customer_id)}"
+
+
+# file: customers.py
+from orders import format_order_label
+
+
+def format_customer_name(customer_id: int) -> str:
+    return f"Customer #{customer_id}"`,
+      options: [
+        {
+          label: 'Bungkus kedua baris `from ... import ...` dengan `try / except ImportError: pass` agar Python mengabaikan siklus impor.',
+          explanation: 'Membungkam `ImportError` membuat simbol hasil impor tidak pernah terdefinisi dan memicu `NameError` saat fungsi dipanggil.',
+        },
+        {
+          label: 'Ganti nama `orders.py` menjadi `a_orders.py` karena Python menyelesaikan circular import berdasarkan urutan abjad.',
+          explanation: 'Urutan abjad nama file tidak menyelesaikan circular import; inisialisasi modul tetap terhenti di tengah file saat kedua modul saling mengimpor di level atas.',
+        },
+        {
+          label: 'Hapus impor balik yang tidak diperlukan atau pindahkan helper/model bersama ke modul ketiga yang bebas dependensi agar grafik impor tetap satu arah (asiklik).',
+          explanation: 'Benar! Menjaga grafik dependensi modul tetap satu arah (asiklik) menghilangkan error modul setengah terinisialisasi secara bersih.',
+        },
+        {
+          label: 'Tambahkan file kosong `__init__.py` di folder tersebut karena package Python otomatis menonaktifkan pengecekan circular import.',
+          explanation: 'Package tetap mengeksekusi impor modul dari atas ke bawah dan tetap gagal dengan `ImportError` yang sama jika terjadi siklus impor di level atas.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Circular import terjadi saat `orders` mulai dimuat, berhenti sementara untuk mengimpor `customers`, lalu `customers` mencoba mengimpor `format_order_label` dari `orders` padahal `orders` belum selesai mendefinisikannya. Solusi struktural yang bersih adalah menghapus impor balik yang tidak dipakai atau memindahkan fungsi/tipe bersama ke modul terpisah tingkat bawah agar alur impor selalu satu arah.',
+    },
+    {
+      id: 'QP-06',
+      prompt: 'Skenario (Modul 09): Pada proyek Python terpaket (untuk fase implementasi mendatang), masalah nyata apa yang dicegah oleh struktur `src/` layout (`src/my_package/...`) dibandingkan meletakkan `my_package/` langsung di akar repositori?',
+      options: [
+        {
+          label: 'Membuat `pyproject.toml` tidak diperlukan lagi karena `uv` otomatis menebak semua dependensi dari folder `src/`.',
+          explanation: '`pyproject.toml` tetap wajib untuk mendeklarasikan metadata proyek, dependensi, dan konfigurasi build.',
+        },
+        {
+          label: 'Mencegah `pytest` secara tidak sengaja mengimpor salinan mentah di folder akar proyek alih-alih paket yang benar-benar terpasang di `.venv`, sehingga bug pengemasan dan file yang tertinggal terdeteksi sejak awal.',
+          explanation: 'Benar! Karena `src/` tidak otomatis terimpor sebagai paket tingkat atas, pengujian selalu berjalan terhadap paket yang terpasang.',
+        },
+        {
+          label: 'Mengenkripsi seluruh file `.py` di dalam `src/` secara otomatis agar pengguna tidak dapat membaca kode sumber.',
+          explanation: '`src/` layout hanyalah konvensi tata letak folder untuk pengemasan dan pengujian yang bersih, bukan enkripsi kode.',
+        },
+        {
+          label: 'Mencegah Python membuat folder `__pycache__/` di seluruh proyek.',
+          explanation: 'CPython tetap membuat cache bytecode `.pyc` di `__pycache__/` baik pada `src/` layout maupun flat layout.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Bila paket diletakkan langsung di akar proyek, direktori kerja saat ini masuk ke `sys.path`, sehingga tes bisa kebetulan mengimpor folder lokal meskipun konfigurasi paket sebenarnya rusak. Menggunakan `src/` layout memaksa pengujian (`uv run pytest`) mengimpor paket yang benar-benar terpasang di lingkungan proyek, sehingga kesalahan pengemasan langsung tertangkap.',
+    },
+    {
+      id: 'QP-07',
+      prompt: 'Membaca Kode (Modul 10): Misalkan seseorang menulis kode berikut lalu langsung menjalankannya dengan `python` (tanpa menjalankan `pyright` dulu). Apa yang terjadi saat runtime, dan apa maknanya tentang perbedaan *static typing* vs. validasi runtime?',
+      code: `def format_age(age: int) -> str:
+    return f"Age is {age}"
+
+
+output = format_age(age="25")
+print(output)`,
+      options: [
+        {
+          label: 'Python langsung melempar TypeError pada pemanggilan fungsi karena `age` dianotasi sebagai `int`.',
+          explanation: 'Interpreter Python tidak menegakkan anotasi tipe fungsi saat runtime.',
+        },
+        {
+          label: 'Python otomatis mengonversi `"25"` menjadi integer `25` karena adanya anotasi `age: int`.',
+          explanation: 'Anotasi tipe tidak pernah melakukan konversi tipe otomatis; konversi membutuhkan kode eksplisit seperti `int(...)`.',
+        },
+        {
+          label: 'Python melempar SyntaxError karena mengirim `str` ke parameter beranotasi `int` gagal saat parsing.',
+          explanation: 'Mengirim `"25"` sepenuhnya valid secara sintaks; ketidaksesuaian tipe statis bukanlah syntax error.',
+        },
+        {
+          label: 'Python mencetak "Age is 25" tanpa error, karena anotasi tipe diperiksa secara statis oleh alat seperti Pyright dan tidak ditegakkan saat runtime kecuali kamu menambahkan validasi runtime secara eksplisit.',
+          explanation: 'Benar! Pemeriksa tipe statis menangkap bug ini sebelum kode dijalankan, sedangkan validasi runtime harus ditulis eksplisit untuk input eksternal yang belum tepercaya.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'Python mengabaikan anotasi tipe saat eksekusi normal, sehingga `format_age(age="25")` membentuk string `"Age is 25"` dan mencetaknya tanpa error. Alat static type checker seperti Pyright mendeteksi ketidakcocokan `str` vs. `int` sebelum kode dijalankan, sedangkan validasi runtime (mis. memeriksa `isinstance` atau memvalidasi data JSON/CLI) melindungi program dari input eksternal tak terduga.',
+    },
+    {
+      id: 'QP-08',
+      prompt: 'Skenario (Modul 11): Mengapa memakai fixture bawaan `tmp_path` milik `pytest` pada tes berikut lebih baik daripada menulis langsung ke `Path("note.txt")` di folder proyek?',
+      code: `from pathlib import Path
+
+
+def write_note(target: Path, text: str) -> None:
+    target.write_text(text, encoding="utf-8")
+
+
+def test_write_note(tmp_path: Path) -> None:
+    note_file = tmp_path / "note.txt"
+    write_note(target=note_file, text="hello")
+    assert note_file.read_text(encoding="utf-8") == "hello"`,
+      options: [
+        {
+          label: '`tmp_path` menyediakan direktori sementara yang unik dan terisolasi untuk tiap tes, menjaga ruang kerja tetap bersih serta mencegah antar tes saling mengganggu.',
+          explanation: 'Benar! Direktori sementara yang terisolasi mencegah file sisa mengotori repositori dan menjaga tes tetap deterministik.',
+        },
+        {
+          label: '`tmp_path` hanya menyimpan file di cache CPU dan menonaktifkan decoding UTF-8 pada `read_text()`.',
+          explanation: '`tmp_path` membuat direktori sementara nyata di disk yang dikelola `pytest`, dan `read_text(encoding="utf-8")` bekerja normal.',
+        },
+        {
+          label: '`pytest` melarang fungsi tes menyentuh sistem file kecuali `tmp_path` tercantum sebagai parameter.',
+          explanation: '`pytest` tidak memblokir operasi file tanpa `tmp_path`, tetapi menulis di folder proyek mengotori status Git dan memicu tes yang rapuh (*flaky*).',
+        },
+        {
+          label: '`tmp_path` otomatis meng-commit file hasil tes ke Git agar artefak pengujian tersimpan di riwayat commit.',
+          explanation: '`tmp_path` berada di luar repositori pada direktori temp sistem operasi dan tidak pernah menyentuh Git.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Fixture `pytest` menyediakan persiapan tes yang bersih dan dapat diulang. Fixture bawaan `tmp_path` menyuntikkan objek `pathlib.Path` ke direktori sementara baru untuk setiap pengujian sehingga tes pemrosesan file tidak mengotori repositori maupun membocorkan state antar tes.',
+    },
+    {
+      id: 'QP-09',
+      prompt: 'Membaca Kode (Modul 11): Dalam kondisi persis apa `test_empty_values_raises` dinyatakan LULUS (*PASS*) oleh `pytest`?',
+      code: `import pytest
+
+
+def calculate_mean(values: list[float]) -> float:
+    if not values:
+        raise ValueError("values must not be empty")
+    return sum(values) / len(values)
+
+
+def test_empty_values_raises() -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        calculate_mean(values=[])`,
+      options: [
+        {
+          label: 'Ketika `calculate_mean(values=[])` mengembalikan `0.0` tanpa melempar exception apa pun.',
+          explanation: 'Jika tidak ada exception yang dilempar di dalam `with pytest.raises(...)`, `pytest` justru MENGGAGALKAN tes dengan `DID NOT RAISE ValueError`.',
+        },
+        {
+          label: 'Ketika `calculate_mean(values=[])` melempar `ValueError` dengan pesan yang cocok dengan pola `"must not be empty"`.',
+          explanation: 'Benar! `pytest.raises` memverifikasi tipe exception sekaligus pola regex opsional pada argumen `match`.',
+        },
+        {
+          label: 'Ketika `calculate_mean(values=[])` melempar `ZeroDivisionError` alih-alih `ValueError`.',
+          explanation: '`ZeroDivisionError` bukan turunan `ValueError`, sehingga tes akan gagal bila `ZeroDivisionError` yang muncul.',
+        },
+        {
+          label: 'Tes ini selalu lulus apa pun hasil `calculate_mean`, karena `pytest.raises` menekan semua error maupun non-error.',
+          explanation: '`pytest.raises` adalah asersi ketat: tes gagal jika tidak ada exception, atau jika tipe/pesan exception tidak sesuai.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: '`with pytest.raises(ValueError, match="must not be empty"):` hanya lulus jika kode di dalam bloknya melempar `ValueError` (atau turunannya) dengan pesan yang cocok dengan regex `"must not be empty"`. Jika fungsi selesai normal atau melempar tipe exception lain, pengujian gagal.',
+    },
+    {
+      id: 'QP-10',
+      prompt: 'Skenario (Modul 12): Di branch `feat/score-parser`, kamu mengedit `parser.py`, menjalankan `git add parser.py`, membuat satu editan lagi di `parser.py`, lalu menjalankan `git commit -m "Add score parser"`. Belakangan, menggabungkan `main` ke branch-mu melaporkan *merge conflict* di `parser.py`. Pernyataan mana yang akurat menjelaskan KEDUANYA: apa yang masuk ke commit sebelumnya dan cara menyelesaikan merge conflict?',
+      options: [
+        {
+          label: '`git commit` otomatis menyertakan editan setelah `git add`; untuk menyelesaikan merge conflict, jalankan `git push --force` agar menimpa `main`.',
+          explanation: '`git commit` hanya mencatat perubahan yang sudah di-stage di index, dan `git push --force` tidak menyelesaikan konflik lokal serta berisiko merusak riwayat bersama.',
+        },
+        {
+          label: '`git commit` menghapus permanen editan yang belum di-stage; untuk menyelesaikan merge conflict, hapus folder `.git/` lalu jalankan `git init` ulang.',
+          explanation: 'Editan yang belum di-stage tetap aman di working directory, dan menghapus `.git/` memusnahkan seluruh riwayat commit dan branch.',
+        },
+        {
+          label: '`git commit` hanya mencatat snapshot yang di-stage oleh `git add` (membiarkan editan setelahnya tetap unstaged di working tree); untuk menyelesaikan merge conflict, edit `parser.py` hingga bersih dari penanda konflik (`<<<<<<<`, `=======`, `>>>>>>>`) dengan kode final yang tepat, jalankan `git add parser.py`, lalu jalankan `git commit`.',
+          explanation: 'Benar! Git hanya meng-commit isi staging area, dan merge conflict diselesaikan dengan memperbaiki file, men-stage-nya, lalu menyelesaikan merge commit.',
+        },
+        {
+          label: '`git add` sudah membuat commit secara otomatis; untuk menyelesaikan merge conflict, jalankan `git status` dan Git akan memilih baris terbaru secara otomatis.',
+          explanation: '`git add` hanya memasukkan perubahan ke staging area tanpa membuat commit, dan `git status` bersifat baca-saja sehingga tidak pernah mengedit file.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Git memisahkan working directory dari staging area (index): `git commit` hanya merekam snapshot yang sudah di-stage lewat `git add`, sehingga editan setelahnya tetap berada di working tree sebagai perubahan unstaged. Saat merge conflict muncul, perbaiki file dengan mempertahankan kode yang benar dan menghapus seluruh penanda `<<<<<<<`, `=======`, dan `>>>>>>>`, tandai selesai dengan `git add parser.py`, lalu selesaikan merge dengan `git commit`.',
+    },
+  ]}
+/>

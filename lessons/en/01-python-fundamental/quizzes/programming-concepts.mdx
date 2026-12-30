@@ -1,0 +1,342 @@
+---
+title: Quiz 02 — Programming Concepts & Engineering Habits (Modules 07–12)
+description: Ten reasoning, code-reading, debugging, and scenario questions covering file processing, modules, src-layout concepts, static typing, pytest, and Git.
+---
+
+import { Callout } from '@components/Callout';
+import { Quiz } from '@components/Quiz';
+
+This quiz assesses Modules **07 through 12**: safe file I/O with `with` and `pathlib`, CSV vs. JSON semantics, `if __name__ == "__main__":`, circular imports, `src/` layout concepts, static typing vs. runtime validation, `pytest` fixtures and `pytest.raises`, and Git workflows.
+
+<Callout variant="note" title="Think Like an Engineer">
+  Each question tests practical habits you will rely on in real Python projects. Review the instant feedback on every answer, and visit the [Editorial Quiz Answer Key](/learning-ai/01-python-fundamental/editorial/quizzes/answer-key/) afterward for the complete 20-question study reference.
+</Callout>
+
+<Quiz
+  client:visible
+  title="Quiz 02 — Programming Concepts (QP-01 to QP-10)"
+  questions={[
+    {
+      id: 'QP-01',
+      prompt: 'Conceptual (Module 07): Why is opening a file with a `with` context manager preferred over calling `handle = file_path.open(...)` and manually calling `handle.close()` later?',
+      code: `from pathlib import Path
+
+
+def read_first_line(file_path: Path) -> str:
+    with file_path.open(mode="r", encoding="utf-8") as handle:
+        return handle.readline().strip()`,
+      options: [
+        {
+          label: '`with` automatically creates any missing parent directories before opening the file.',
+          explanation: '`with` manages resource cleanup, not directory creation; creating missing directories requires `file_path.parent.mkdir(parents=True, exist_ok=True)`.',
+        },
+        {
+          label: '`with` guarantees `handle.close()` executes when the block exits—even if an exception occurs inside the block—preventing leaked file descriptors and unflushed writes.',
+          explanation: 'Correct! The context manager protocol always runs `__exit__`, closing the file reliably on both normal return and exceptions.',
+        },
+        {
+          label: '`with` reads the file asynchronously in a background thread so `readline()` never blocks.',
+          explanation: 'Standard `with` blocks execute synchronously in the current thread and do not spawn background threads.',
+        },
+        {
+          label: '`with` automatically catches and suppresses `FileNotFoundError` so the function never fails.',
+          explanation: 'A file context manager does not suppress `FileNotFoundError`; it propagates the exception while ensuring opened handles are always closed.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'A `with` block invokes the context manager protocol (`__enter__` and `__exit__`), guaranteeing that `handle.close()` runs as soon as the block finishes—whether via `return`, normal completion, or an exception—preventing resource leaks and truncated writes.',
+    },
+    {
+      id: 'QP-02',
+      prompt: 'Code-Reading (Module 07): What does this `pathlib` snippet print?',
+      code: `from pathlib import Path
+
+
+def build_report_path(base_dir: Path, filename: str) -> tuple[str, str]:
+    target = base_dir / "reports" / filename
+    return (target.stem, target.suffix)
+
+
+result = build_report_path(base_dir=Path("data"), filename="summary.csv")
+print(result)`,
+      options: [
+        {
+          label: "('summary.csv', 'csv')",
+          explanation: '`.stem` strips the final extension (returning "summary"), and `.suffix` includes the leading dot (".csv").',
+        },
+        {
+          label: "('data/reports/summary', '.csv')",
+          explanation: '`.stem` returns only the final filename component without its suffix, not the parent directory path.',
+        },
+        {
+          label: "('summary', '.csv')",
+          explanation: 'Correct! `Path` joins segments with `/`, `.stem` returns "summary", and `.suffix` returns ".csv".',
+        },
+        {
+          label: 'It raises a TypeError because `/` cannot combine a Path object with a str.',
+          explanation: '`pathlib.Path` intentionally overloads `/` to join path segments safely across Windows, macOS, and Linux.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: '`Path("data") / "reports" / "summary.csv"` constructs a cross-platform `Path` object. Its `.stem` property is the final filename without its extension ("summary"), and its `.suffix` property is the file extension including the leading dot (".csv").',
+    },
+    {
+      id: 'QP-03',
+      prompt: 'Debugging (Module 07): What happens when `sum_csv_scores(raw_csv=sample)` runs, and how does CSV parsing differ from JSON parsing?',
+      code: `import csv
+import io
+
+
+def sum_csv_scores(raw_csv: str) -> int:
+    reader = csv.DictReader(io.StringIO(raw_csv))
+    total = 0
+    for row in reader:
+        total += row["score"]
+    return total
+
+
+sample = "name,score\\nAlya,90\\nBudi,85\\n"
+print(sum_csv_scores(raw_csv=sample))`,
+      options: [
+        {
+          label: 'It prints 175 because `csv.DictReader` automatically converts numeric columns into `int`.',
+          explanation: 'Unlike JSON (`json.loads`), CSV is untyped plain text; `csv.DictReader` reads every cell value as a `str`.',
+        },
+        {
+          label: 'It prints "09085" because Python implicitly converts `total` to `str` during `+=`.',
+          explanation: 'Python is strongly typed and does not implicitly convert an `int` to a `str` when using `+` or `+=`.',
+        },
+        {
+          label: 'It raises KeyError because `csv.DictReader` ignores the first header row.',
+          explanation: '`csv.DictReader` uses the first line ("name,score") as the dictionary keys, so `row["score"]` exists.',
+        },
+        {
+          label: 'It raises TypeError because `csv.DictReader` returns all values as `str`, so `row["score"]` must be explicitly converted with `int(row["score"])` (unlike JSON, which preserves numeric types).',
+          explanation: 'Correct! Adding `str` ("90") to `int` (0) raises `TypeError`; CSV values always arrive as strings and require explicit parsing.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'CSV files carry no type metadata, so `csv.DictReader` yields every cell as a `str` (`"90"`, `"85"`). Running `total += row["score"]` adds a `str` to an `int`, raising `TypeError`. By contrast, JSON natively distinguishes numbers, booleans, lists, objects, and `null`. Fix the CSV loop with `total += int(row["score"])`.',
+    },
+    {
+      id: 'QP-04',
+      prompt: 'Code-Reading (Module 08): Suppose the file below is saved as `metrics.py`. What is printed when a separate script executes `import metrics`?',
+      code: `# file: metrics.py
+def double_value(number: int) -> int:
+    return number * 2
+
+
+print("Module loaded")
+
+if __name__ == "__main__":
+    print(double_value(number=21))`,
+      options: [
+        {
+          label: 'Only "Module loaded" — because `__name__` is `"metrics"` when imported, so the block under `if __name__ == "__main__":` does not run.',
+          explanation: 'Correct! Top-level statements run on import, while the `__main__` guard runs only when `metrics.py` is executed directly.',
+        },
+        {
+          label: 'Both "Module loaded" and "42" — because importing a module executes every `if` block inside the file.',
+          explanation: 'Python evaluates the `if` condition during import, but `__name__ == "__main__"` is False when imported (since `__name__` is `"metrics"`).',
+        },
+        {
+          label: 'Nothing at all — because `import` only registers function definitions and skips top-level `print()` calls.',
+          explanation: 'Importing a module executes all top-level statements in the module once, including `print("Module loaded")`.',
+        },
+        {
+          label: 'Only "42" — because Python skips straight to `if __name__ == "__main__":` when a module is imported.',
+          explanation: 'The `__main__` guard is specifically skipped on import and executed only when running the file as the main script.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'When `metrics.py` is imported, Python executes top-level code (printing "Module loaded") with `__name__` set to `"metrics"`. Because `"metrics" != "__main__"`, the guarded `print(double_value(number=21))` is skipped. Keeping script entry-point logic inside `if __name__ == "__main__":` makes modules safely reusable and testable.',
+    },
+    {
+      id: 'QP-05',
+      prompt: 'Debugging (Module 08): Running `orders.py` fails with `ImportError: cannot import name "format_order_label" from partially initialized module "orders"`. What is the cleanest architectural fix for this circular import?',
+      code: `# file: orders.py
+from customers import format_customer_name
+
+
+def format_order_label(customer_id: int) -> str:
+    return f"Order for {format_customer_name(customer_id=customer_id)}"
+
+
+# file: customers.py
+from orders import format_order_label
+
+
+def format_customer_name(customer_id: int) -> str:
+    return f"Customer #{customer_id}"`,
+      options: [
+        {
+          label: 'Wrap both `from ... import ...` lines in `try / except ImportError: pass` so Python ignores the cycle.',
+          explanation: 'Silencing `ImportError` leaves the imported names undefined, causing `NameError` as soon as the functions are called.',
+        },
+        {
+          label: 'Rename `orders.py` to `a_orders.py` because Python resolves circular imports in alphabetical order.',
+          explanation: 'Alphabetical naming has no effect on circular imports; module initialization still pauses mid-file when both modules import each other at top level.',
+        },
+        {
+          label: 'Remove the unnecessary back-import or extract shared logic/models into a third dependency-free module so the import graph stays one-directional (acyclic).',
+          explanation: 'Correct! Keeping module dependencies acyclic eliminates partially initialized module errors cleanly.',
+        },
+        {
+          label: 'Place an empty `__init__.py` in the directory because Python packages automatically allow top-level circular imports.',
+          explanation: 'Packages still execute module imports top-to-bottom and fail with the same `ImportError` when two modules depend on each other at import time.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'A circular import occurs when `orders` starts loading, pauses to import `customers`, and `customers` tries to import `format_order_label` from `orders` before `orders` has finished defining it. The clean structural fix is removing unused mutual imports or moving shared types/helpers into a separate lower-level module so dependencies flow in one direction.',
+    },
+    {
+      id: 'QP-06',
+      prompt: 'Scenario (Module 09): In a packaged Python project (for future implementation phases), what real-world bug does the `src/` layout (`src/my_package/...`) prevent compared to placing `my_package/` directly in the repository root?',
+      options: [
+        {
+          label: 'It makes `pyproject.toml` unnecessary because `uv` infers all dependencies from the `src/` folder.',
+          explanation: '`pyproject.toml` is still mandatory to define project metadata, dependencies, and build settings.',
+        },
+        {
+          label: 'It prevents `pytest` from accidentally importing the unbuilt copy in the project root instead of the installed package in `.venv`, catching packaging and missing-file bugs early.',
+          explanation: 'Correct! Because `src/` is not automatically imported as a top-level package, tests always run against the installed package.',
+        },
+        {
+          label: 'It automatically encrypts all `.py` files inside `src/` so users cannot read your source code.',
+          explanation: 'The `src/` layout is purely a directory convention for clean packaging and testing; it provides no encryption.',
+        },
+        {
+          label: 'It prevents Python from creating `__pycache__/` folders anywhere in the project.',
+          explanation: 'CPython still caches `.pyc` bytecode in `__pycache__/` regardless of whether a project uses `src/` layout or flat layout.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'When a package sits directly in the project root, Python places the current working directory on `sys.path`, so tests can accidentally import the local folder even if your packaging configuration is broken. Using a `src/` layout forces tests (run via `uv run pytest`) to import the actually installed package, surfacing packaging mistakes before release.',
+    },
+    {
+      id: 'QP-07',
+      prompt: 'Code-Reading (Module 10): Suppose a learner writes the snippet below and runs it directly with `python` (without running `pyright` first). What happens at runtime, and what does this demonstrate about static typing vs. runtime validation?',
+      code: `def format_age(age: int) -> str:
+    return f"Age is {age}"
+
+
+output = format_age(age="25")
+print(output)`,
+      options: [
+        {
+          label: 'Python immediately raises a TypeError at the function call because `age` is annotated as `int`.',
+          explanation: 'The Python interpreter does not enforce function type annotations at runtime.',
+        },
+        {
+          label: 'Python automatically converts `"25"` into the integer `25` because of the `age: int` annotation.',
+          explanation: 'Type annotations never perform implicit type coercion; converting `"25"` requires explicit code like `int(...)`.',
+        },
+        {
+          label: 'Python raises a SyntaxError because passing a `str` to an `int`-annotated parameter fails parsing.',
+          explanation: 'Passing `"25"` is completely valid Python syntax; static type mismatches are not syntax errors.',
+        },
+        {
+          label: 'Python prints "Age is 25" without error, because type annotations are checked statically by tools like Pyright and are not enforced at runtime unless you add explicit runtime validation.',
+          explanation: 'Correct! Static type checkers catch this bug before execution, while runtime validation must be written explicitly for untrusted external inputs.',
+        },
+      ],
+      correctIndex: 3,
+      explanation: 'Python ignores type annotations during normal execution, so `format_age(age="25")` evaluates `f"Age is 25"` and prints `Age is 25`. Static type checkers like Pyright catch the `str`-vs-`int` mismatch ahead of time, while runtime validation (such as checking `isinstance` or validating external JSON/CLI inputs) protects the program when untrusted data arrives at runtime.',
+    },
+    {
+      id: 'QP-08',
+      prompt: 'Scenario (Module 11): Why is using `pytest`\'s built-in `tmp_path` fixture better in this test than hardcoding `Path("note.txt")` in the project directory?',
+      code: `from pathlib import Path
+
+
+def write_note(target: Path, text: str) -> None:
+    target.write_text(text, encoding="utf-8")
+
+
+def test_write_note(tmp_path: Path) -> None:
+    note_file = tmp_path / "note.txt"
+    write_note(target=note_file, text="hello")
+    assert note_file.read_text(encoding="utf-8") == "hello"`,
+      options: [
+        {
+          label: '`tmp_path` gives each test its own unique, isolated temporary directory, keeping the workspace clean and preventing tests from colliding with each other.',
+          explanation: 'Correct! Isolated temporary directories eliminate leftover files and make tests deterministic and parallel-safe.',
+        },
+        {
+          label: '`tmp_path` stores files only in CPU cache and disables UTF-8 decoding in `read_text()`.',
+          explanation: '`tmp_path` creates a real temporary directory on disk managed by `pytest`, and `read_text(encoding="utf-8")` works normally.',
+        },
+        {
+          label: '`pytest` blocks any test from touching the filesystem unless `tmp_path` is passed as an argument.',
+          explanation: '`pytest` does not block file I/O without `tmp_path`, but writing directly into the workspace pollutes Git status and causes flaky tests.',
+        },
+        {
+          label: '`tmp_path` automatically commits generated files to Git so you can inspect test artifacts in your commit history.',
+          explanation: '`tmp_path` lives outside the repository in the OS temp folder and never interacts with Git.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'A `pytest` fixture supplies clean, repeatable setup for tests. The built-in `tmp_path` fixture injects a fresh `pathlib.Path` temporary directory per test invocation so file-processing tests never pollute your repository or leak state between tests.',
+    },
+    {
+      id: 'QP-09',
+      prompt: 'Code-Reading (Module 11): Under what exact condition does `test_empty_values_raises` PASS in `pytest`?',
+      code: `import pytest
+
+
+def calculate_mean(values: list[float]) -> float:
+    if not values:
+        raise ValueError("values must not be empty")
+    return sum(values) / len(values)
+
+
+def test_empty_values_raises() -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        calculate_mean(values=[])`,
+      options: [
+        {
+          label: 'When `calculate_mean(values=[])` returns `0.0` without raising any exception.',
+          explanation: 'If no exception is raised inside `with pytest.raises(...)`, `pytest` FAILS the test with `DID NOT RAISE ValueError`.',
+        },
+        {
+          label: 'When `calculate_mean(values=[])` raises a `ValueError` whose message matches `"must not be empty"`.',
+          explanation: 'Correct! `pytest.raises` verifies both the exception type and the optional regex pattern in `match`.',
+        },
+        {
+          label: 'When `calculate_mean(values=[])` raises `ZeroDivisionError` instead of `ValueError`.',
+          explanation: '`ZeroDivisionError` is not a subclass of `ValueError`, so the test fails if `ZeroDivisionError` is raised.',
+        },
+        {
+          label: 'It always passes no matter what `calculate_mean` does, because `pytest.raises` suppresses all errors and non-errors.',
+          explanation: '`pytest.raises` is a strict assertion: it fails both when no exception occurs and when the wrong exception or message occurs.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: '`with pytest.raises(ValueError, match="must not be empty"):` passes if and only if the code inside the block raises a `ValueError` (or subclass) whose string message matches the regex `"must not be empty"`. If the function returns normally or raises a different exception type, the test fails.',
+    },
+    {
+      id: 'QP-10',
+      prompt: 'Scenario (Module 12): On branch `feat/score-parser`, you edit `parser.py`, run `git add parser.py`, make one more edit to `parser.py`, and then run `git commit -m "Add score parser"`. Later, merging `main` into your branch reports a merge conflict in `parser.py`. Which statement accurately describes BOTH what was committed earlier and how to resolve the merge conflict?',
+      options: [
+        {
+          label: '`git commit` automatically included the post-`git add` edit; to resolve the merge conflict, run `git push --force` to overwrite `main`.',
+          explanation: '`git commit` commits only what was staged in the index, and `git push --force` does not resolve a local merge conflict—it risks destroying shared history.',
+        },
+        {
+          label: '`git commit` permanently deleted your unstaged edit; to resolve the merge conflict, delete `.git/` and re-run `git init`.',
+          explanation: 'Unstaged edits remain safely in your working tree, and deleting `.git/` destroys your entire commit history and branches.',
+        },
+        {
+          label: '`git commit` recorded only the snapshot staged by `git add` (leaving the later edit unstaged in the working tree); to resolve the merge conflict, edit `parser.py` to remove the conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) with the desired code, stage it with `git add parser.py`, and run `git commit`.',
+          explanation: 'Correct! Git commits strictly from the staging area, and merge conflicts are resolved by editing the file cleanly, staging it, and completing the merge commit.',
+        },
+        {
+          label: '`git add` already created a commit automatically; to resolve the merge conflict, run `git status` and Git will pick the newer lines automatically.',
+          explanation: '`git add` only stages changes into the index without committing, and `git status` is read-only—it never modifies files to resolve conflicts.',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Git separates the working directory from the staging area (index): `git commit` snapshots only what was staged via `git add`, leaving subsequent edits unstaged in your working directory. When a merge conflict occurs, inspect the file, choose or combine the right code while removing all `<<<<<<<`, `=======`, and `>>>>>>>` markers, run `git add parser.py` to mark it resolved, and run `git commit` to finish the merge.',
+    },
+  ]}
+/>
