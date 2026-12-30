@@ -1,0 +1,239 @@
+---
+title: Proyek 01 — Dataset Profiler CLI
+description: Spesifikasi cetak biru untuk membangun aplikasi CLI Python khusus standard library yang menganalisis file CSV dan menampilkan ringkasan statistik yang rapi.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="note" title="Cetak Biru Saja — Bangun di Repositori uv Mandirimu" lang="id">
+  Halaman ini adalah **spesifikasi proyek**, bukan implementasi jadi. **Jangan** membuat file kode sumber Python di dalam folder `src/` repositori kurikulum ini. Buatlah repositori `uv` mandiri terpisah di komputermu (misalnya `~/python-practice/dataset-profiler`) dan bangun solusimu di sana tahap demi tahap.
+</Callout>
+
+## 1. Pernyataan Masalah
+
+Setiap kali engineer atau analis data menerima file CSV yang belum dikenal, hal pertama yang dibutuhkan adalah pemeriksaan cepat: *Ada berapa baris dan kolom? Apa saja nama kolomnya? Kolom mana yang memiliki nilai kosong? Kolom mana yang numerik, dan berapa rentang nilainya?*
+
+Pada proyek ini, kamu akan merancang dan membangun **Dataset Profiler CLI**—aplikasi baris perintah ringan yang ditulis murni menggunakan **standard library Python 3.12+** yang menerima path ke file CSV, memvalidasi input secara aman, memprofilkan setiap kolom, dan menampilkan laporan ringkasan yang bersih serta mudah dibaca di terminal.
+
+<Callout variant="mistake" title="Batasan Ketat Proyek" lang="id">
+  Aplikasi runtime-mu **wajib hanya memakai standard library Python** (seperti `argparse`, `csv`, `pathlib`, `statistics`, `sys`, dan `dataclasses`).
+  - **Tanpa Pandas**
+  - **Tanpa NumPy**
+  - **Tanpa database**
+  - **Tanpa web framework**
+
+  Alat pengembangan (`pytest`, `ruff`, `pyright`) diperbolehkan dan dianjurkan pada grup `[dependency-groups] dev` melalui `uv add --dev`.
+</Callout>
+
+## 2. Tujuan Pembelajaran
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="5–8 jam dalam 5 milestone"
+  prerequisites={[
+    'Menyelesaikan Modul 01–07 (uv, sintaks, struktur data, fungsi, penanganan error, pemrosesan file CSV)',
+    'Disarankan: Modul 10 (Type Safety) dan Modul 11 (pytest) untuk verifikasi otomatis',
+  ]}
+  items={[
+    'Mem-parsing argumen baris perintah dan memvalidasi path file secara defensif menggunakan argparse serta pathlib.',
+    'Membaca dan memvalidasi file CSV nyata memakai pustaka standar Python tanpa Pandas atau NumPy.',
+    'Merancang fungsi murni yang bersih dengan list, dict, dan set untuk menghitung nilai kosong, nilai unik, inferensi tipe, dan ringkasan numerik.',
+    'Mendeteksi input CSV yang rusak (malformed) serta melaporkan pesan error yang jelas dengan exit code non-nol.',
+    'Memverifikasi logika inti dan kasus batas secara sistematis dengan unit test dan integration test pytest.',
+  ]}
+/>
+
+## 3. Kebutuhan Fungsional
+
+Aplikasi CLI yang kamu bangun **harus** mendukung seluruh kemampuan berikut:
+
+1. **Menerima path file CSV**: Menerima path file target sebagai argumen posisional CLI (misalnya `uv run python -m dataset_profiler data/orders.csv`).
+2. **Memvalidasi keberadaan dan aksesibilitas file**: Memastikan path yang diberikan benar-benar ada, berupa file reguler (bukan direktori), dan dapat dibaca sebagai teks UTF-8.
+3. **Membaca isi CSV secara aman**: Membaca file memakai modul bawaan `csv`, dengan baris pertama diperlakukan sebagai header kolom.
+4. **Menghitung jumlah baris dan kolom**: Melaporkan total baris data (tidak termasuk baris header) serta total kolom.
+5. **Menampilkan nama kolom**: Menampilkan seluruh nama kolom sesuai urutan aslinya pada header CSV.
+6. **Mengidentifikasi karakteristik tipe data dasar kolom**: Menyimpulkan tipe dasar tiap kolom berdasarkan nilai yang tidak kosong (misalnya `integer`, `float`, `text`, `mixed`, atau `empty`).
+7. **Menghitung nilai kosong (*missing values*)**: Menghitung jumlah baris yang bernilai kosong (string kosong atau hanya spasi) pada masing-masing kolom.
+8. **Menghitung nilai unik (*unique values*)**: Menghitung jumlah nilai non-kosong yang berbeda pada setiap kolom.
+9. **Menghitung statistik numerik sederhana**: Untuk kolom yang terklasifikasi numerik (`integer` atau `float`), hitung dan tampilkan nilai **minimum**, **maksimum**, **rata-rata (*mean*)**, dan **median** memakai modul `statistics` (mengabaikan sel kosong).
+10. **Menampilkan ringkasan yang mudah dibaca**: Mencetak laporan terminal yang rapi dan sejajar berisi ringkasan dataset serta tabel detail per kolom.
+11. **Menangani input CSV rusak (*malformed*)**: Mendeteksi file kosong, header tidak valid, jumlah kolom antar baris tidak konsisten (*ragged rows*), encoding UTF-8 tidak valid, serta kegagalan parsing `csv.Error` tanpa memunculkan traceback mentah.
+12. **Melaporkan error yang bermakna**: Menulis pesan diagnostik yang informatif ke `stderr` dan mengembalikan exit code non-nol saat terjadi kegagalan validasi atau parsing.
+
+## 4. Kebutuhan Non-Fungsional
+
+- **Batasan runtime**: Hanya Python `>= 3.12` standard library. Tidak boleh ada dependensi runtime pihak ketiga di `pyproject.toml`.
+- **Kejelasan kode & typing**: Setiap fungsi buatan pengguna wajib memakai anotasi tipe eksplisit dan lulus `uv run pyright` tanpa error. Gunakan argumen kata kunci eksplisit saat memanggil fungsi buatanmu sendiri.
+- **Format & linting**: Kode harus bersih dari peringatan `uv run ruff check .` dan `uv run ruff format --check .`.
+- **Pemisahan tanggung jawab**: Pemuatan file, perhitungan profil statistik, pemformatan laporan, dan penanganan CLI harus dipisah ke fungsi/modul terpisah agar logika inti mudah diuji tanpa mencetak ke stdout.
+- **Output deterministik**: Menjalankan profiler dua kali pada file yang sama harus selalu menghasilkan output yang identik.
+- **Penggunaan memori wajar**: Hindari duplikasi salinan file penuh yang tidak perlu; tangani file CSV kecil hingga menengah (ribuan baris) dengan lancar dalam waktu di bawah satu detik.
+- **Exit code konsisten**: Keluar dengan kode `0` saat sukses dan kode non-nol (misalnya `1` untuk error data/I/O, `2` untuk error penggunaan argumen CLI) saat gagal.
+
+## 5. Contoh Input / Output
+
+### Contoh Input (`orders.csv`)
+
+```csv
+order_id,customer,category,quantity,unit_price
+1001,Alya,Books,2,15.50
+1002,Budi,Electronics,1,120.00
+1003,Citra,Books,,15.50
+1004,Dika,Stationery,5,4.00
+1005,Alya,Books,3,20.00
+1006,Eka,,4,10.00
+```
+
+### Contoh Perintah CLI
+
+```bash
+uv run python -m dataset_profiler orders.csv
+```
+
+### Contoh Output Ringkasan di Terminal
+
+```text
+=== Dataset Profile Summary ===
+File    : orders.csv
+Rows    : 6
+Columns : 5
+Headers : order_id, customer, category, quantity, unit_price
+
+--- Column Overview ---
+Column       Type      Missing  Unique  Min      Max      Mean     Median
+-----------  --------  -------  ------  -------  -------  -------  -------
+order_id     integer         0       6  1001     1006     1003.50  1003.50
+customer     text            0       5  -        -        -        -
+category     text            1       3  -        -        -        -
+quantity     integer         1       5  1        5        3.00     3.00
+unit_price   float           0       5  4.00     120.00   30.83    15.50
+```
+
+*(Gaya garis pemisah dan spasi dapat disesuaikan dengan desain formatter-mu, selama seluruh metrik wajib tercantum jelas, sejajar, dan akurat secara matematis.)*
+
+## 6. Perilaku yang Diharapkan
+
+Rancang aplikasimu agar perilaku runtime mengikuti aturan eksplisit berikut:
+
+1. **Inisialisasi CLI**: Parse argumen melalui `argparse`. Dukung `-h` / `--help` secara otomatis dengan deskripsi penggunaan yang ringkas.
+2. **Validasi path**: Proses path input menggunakan `pathlib.Path`. Periksa keberadaan file dan pastikan objek tersebut adalah file biasa sebelum dibuka.
+3. **Definisi nilai kosong**: Pangkas spasi di awal/akhir saat memeriksa kekosongan sel. Sel yang setelah dipangkas menjadi `""` dihitung sebagai **missing** dan tidak diikutsertakan dalam hitungan nilai unik, inferensi tipe, maupun statistik numerik.
+4. **Aturan inferensi tipe kolom** (dievaluasi pada seluruh nilai non-kosong di kolom tersebut):
+   - Jika tidak ada nilai non-kosong sama sekali → klasifikasikan sebagai `empty`.
+   - Jika semua nilai non-kosong dapat diparse sebagai bilangan bulat (mis. `"42"`, `"-7"`) → klasifikasikan sebagai `integer`.
+   - Jika tidak, namun semua nilai non-kosong dapat diparse sebagai bilangan pecahan terhingga (menolak `NaN` / `inf` kecuali ditangani eksplisit) → klasifikasikan sebagai `float`.
+   - Jika sebagian nilai non-kosong berupa angka dan sebagian lain bukan → klasifikasikan sebagai `mixed` (atau `text`, dokumentasikan secara jelas di README).
+   - Selain itu → klasifikasikan sebagai `text`.
+5. **File CSV berisi header saja**: Jika file CSV memiliki baris header yang valid dan `0` baris data, program tetap sukses dengan exit code `0`, melaporkan `Rows: 0`, dan mengklasifikasikan semua kolom sebagai `empty` dengan `0` missing dan `0` unique.
+6. **Pemformatan angka**: Tampilkan angka desimal dengan presisi konsisten (mis. 2 angka di belakang koma) dan gunakan penanda jelas seperti `-` atau `N/A` untuk kolom non-numerik atau kosong.
+7. **Pelaporan error**: Tangkap exception domain dan I/O pada batas lapisan CLI, cetak pesan ringkas berawalan `Error:` ke `sys.stderr`, lalu kembalikan status keluar non-nol.
+
+## 7. Skenario Error
+
+Implementasimu harus menangani setiap skenario berikut secara rapi tanpa menampilkan traceback Python mentah kepada pengguna:
+
+| Skenario | Contoh Pemicu | Perilaku & Pola Pesan yang Diharapkan | Exit Code |
+| --- | --- | --- | --- |
+| Argumen CLI tidak diberikan | Menjalankan profiler tanpa path file | Cetak petunjuk penggunaan dari `argparse` ke `stderr` | `2` |
+| File tidak ditemukan | `missing.csv` tidak ada di disk | `Error: File not found: missing.csv` di `stderr` | `1` |
+| Path berupa direktori | Mengirim `./data/` alih-alih file | `Error: Expected a CSV file, but got a directory: ./data` | `1` |
+| Izin baca ditolak | File tidak bisa dibaca (`PermissionError`) | `Error: Cannot read file (permission denied): secret.csv` | `1` |
+| File benar-benar kosong | File 0-byte atau hanya berisi spasi | `Error: CSV file is empty (no header row found).` | `1` |
+| Encoding teks tidak valid | File biner atau byte non-UTF-8 (`UnicodeDecodeError`) | `Error: File is not valid UTF-8 text: raw.bin` | `1` |
+| Sintaks CSV rusak | Tanda kutip tidak tertutup atau `csv.Error` | `Error: Malformed CSV content near line N: ...` | `1` |
+| Jumlah kolom tidak konsisten | Header punya 5 kolom, baris 4 punya 3 atau 7 sel | `Error: Row 4 has 3 columns, expected 5.` | `1` |
+| Nama header kosong/duplikat | Baris header `id,,amount` atau `id,id` | `Error: Invalid CSV header (blank or duplicate column name).` | `1` |
+
+## 8. Saran Tanggung Jawab Modul
+
+Hindari menumpuk seluruh logika ke dalam satu file. Pisahkan paket mandirimu secara rapi agar setiap modul memegang satu tanggung jawab yang jelas:
+
+```mermaid
+flowchart LR
+    CLI["cli.py (Parsing Argumen & Exit Code)"] --> LOADER["loader.py (Validasi Path & Pembacaan CSV)"]
+    LOADER --> PROFILER["profiler.py (Inferensi Tipe & Metrik Kolom)"]
+    PROFILER --> FORMATTER["formatter.py (Laporan Terminal Rapi)"]
+    FORMATTER --> OUT["Terminal stdout"]
+    CLI -.-> ERR["errors.py (Custom Exception Domain)"]
+    LOADER -.-> ERR
+    PROFILER -.-> MODELS["models.py (Kontrak Data Profil)"]
+    FORMATTER -.-> MODELS
+```
+
+| Modul | Tanggung Jawab | Yang TIDAK Dilakukan |
+| --- | --- | --- |
+| `errors.py` | Mendefinisikan custom exception (mis. `DatasetError`, `DatasetNotFoundError`, `MalformedCSVError`). | Mencetak ke terminal atau memanggil `sys.exit()`. |
+| `models.py` | Mendefinisikan struktur data bertipe ringan (`NumericStats`, `ColumnProfile`, `DatasetProfile`). | Membaca file atau memformat teks terminal. |
+| `loader.py` | Memvalidasi `Path`, membuka file UTF-8, membaca header & baris lewat `csv.reader`, memverifikasi kesesuaian jumlah kolom. | Menghitung rata-rata/median atau mencetak laporan. |
+| `profiler.py` | Menjalankan penghitungan nilai kosong, nilai unik, inferensi tipe, dan statistik numerik pada data yang sudah dimuat. | Mengakses sistem file atau mem-parsing flag CLI. |
+| `formatter.py` | Mengubah `DatasetProfile` menjadi string multi-baris yang sejajar dan mudah dibaca. | Melakukan perhitungan statistik atau membaca file. |
+| `cli.py` / `__main__.py` | Mem-parsing argumen CLI, merangkai `loader -> profiler -> formatter`, mencetak output/error, mengembalikan exit code. | Mengimplementasikan parsing CSV atau hitungan matematika langsung. |
+
+## 9. Struktur Data yang Direkomendasikan
+
+Pilih struktur data Python yang sederhana dan ekspresif tanpa membuat arsitektur berlebihan:
+
+| Kebutuhan Data | Struktur Python yang Disarankan | Alasan Pemilihan |
+| --- | --- | --- |
+| Lokasi file | `pathlib.Path` | Validasi path lintas sistem operasi (`exists()`, `is_file()`) dan pembacaan file yang bersih. |
+| Nama kolom header | `list[str]` | Menjaga urutan kolom persis seperti pada header CSV. |
+| Nilai mentah per kolom | `dict[str, list[str]]` | Mengelompokkan setiap sel di bawah nama kolomnya agar tiap kolom dapat diprofilkan secara independen. |
+| Nilai unik non-kosong | `set[str]` | Memberikan pengecekan keanggotaan rata-rata `O(1)` dan jumlah unik langsung via `len(...)`. |
+| Nilai numerik hasil parsing | `list[float]` (atau `list[int]`) | Siap dikirim langsung ke `min()`, `max()`, `statistics.mean()`, dan `statistics.median()`. |
+| Objek hasil profil | `@dataclass(frozen=True)` (`NumericStats`, `ColumnProfile`, `DatasetProfile`) | Terdokumentasi mandiri, diperiksa statis oleh Pyright, dan sangat bersih saat diuji dengan `pytest`. |
+
+## 10. Tonggak Implementasi (*Milestones*)
+
+Bangun aplikasimu secara bertahap di repositori latihan pribadimu, lalu buat commit Git di setiap akhir milestone:
+
+- **Milestone 1 — Proyek `uv` Mandiri & Kerangka CLI**: Buat repo baru di luar folder kurikulum (`uv init`, `uv add --dev pytest ruff pyright`), atur struktur paket, dan buat entry point `argparse` yang menerima path file serta memvalidasi keberadaan/tipe file.
+- **Milestone 2 — Loader CSV Aman & Deteksi Input Rusak**: Implementasikan `loader.py` memakai `csv.reader`, memvalidasi file kosong, header kosong/duplikat, error dekoding UTF-8, serta panjang baris yang tidak seragam dengan custom exception.
+- **Milestone 3 — Pemrofilan Kolom & Statistik Numerik**: Implementasikan fungsi murni di `profiler.py` untuk jumlah nilai kosong, jumlah nilai unik, inferensi tipe (`integer`, `float`, `text`, `mixed`, `empty`), serta `min` / `max` / `mean` / `median`.
+- **Milestone 4 — Formatter Laporan & Penyambungan CLI**: Bangun `formatter.py` untuk merender ringkasan dataset dan tabel kolom sejajar, sambungkan seluruh alur di `cli.py`, serta verifikasi seluruh exit code dan pesan `stderr`.
+- **Milestone 5 — Suite Pengujian Lengkap & Pemeriksaan Kualitas**: Tulis unit test dan integration test di `tests/`, jalankan `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, serta `uv run pyright`, lalu rapikan `README.md` proyekmu.
+
+## 11. Strategi Pengujian
+
+Gunakan `pytest` untuk memverifikasi logika pemrofilan murni maupun kasus batas pembacaan file nyata:
+
+### Unit Test (Fungsi Murni, Tanpa Sistem File)
+- **Inferensi tipe**: Uji `integer`, `float`, `text`, `mixed` (mis. `["10", "N/A"]`), angka negatif, dan `empty` (semua kosong).
+- **Penghitungan nilai kosong & unik**: Pastikan sel berisi spasi saja (`"   "`) terhitung sebagai missing dan tidak menambah jumlah nilai unik.
+- **Statistik numerik**: Verifikasi `min`, `max`, `mean`, dan `median` untuk daftar berjumlah ganjil, genap, satu elemen, serta kolom yang mengandung nilai kosong.
+- **Pemformatan**: Pastikan `formatter.py` menampilkan header, angka, dan penanda `-` yang sesuai untuk kolom non-numerik.
+
+### Integration Test (Memakai Fixture `tmp_path` di `pytest`)
+- **CSV valid ujung-ke-ujung**: Tulis contoh `orders.csv` ke dalam `tmp_path`, jalankan loader + profiler (serta fungsi entry CLI), lalu pastikan jumlah baris/kolom dan statistiknya persis benar.
+- **CSV header-saja**: Pastikan exit code bernilai `0` dengan `0` baris data.
+- **Matriks error**: Buat file sementara untuk path tidak ditemukan, path direktori, file 0-byte, CSV berkolom tidak konsisten, header duplikat, dan byte UTF-8 rusak (`write_bytes(b"\xff\xfe")`), lalu pastikan exception khusus atau exit code non-nol beserta pesan `stderr` muncul sesuai spesifikasi.
+
+## 12. Kriteria Penerimaan
+
+Gunakan daftar periksa ini untuk memverifikasi implementasimu di repositori latihan pribadimu:
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Kriteria Penerimaan Proyek 01"
+  items={[
+    'Proyek dibangun di repositori uv mandiri milik saya sendiri (bukan di folder src/ repositori kurikulum).',
+    'Runtime hanya memakai standard library Python 3.12+ (tanpa Pandas, NumPy, database, atau web framework).',
+    'CLI menerima path CSV, memvalidasi keberadaan/keterbacaan file, dan mencetak jumlah baris, jumlah kolom, serta urutan nama kolom.',
+    'Laporan per kolom secara akurat menampilkan tipe hasil inferensi, jumlah nilai kosong, jumlah nilai unik, serta min/max/mean/median numerik.',
+    'File kosong, file tidak ditemukan, direktori, baris tidak konsisten, UTF-8 rusak, dan CSV malformed menghasilkan pesan stderr yang jelas dan exit code non-nol.',
+    'Logika dipisahkan secara bersih ke fungsi/modul terpisah dengan anotasi tipe eksplisit dan argumen kata kunci.',
+    'uv run pytest, uv run ruff check ., dan uv run pyright semuanya lulus tanpa error.',
+  ]}
+/>
+
+## 13. Saran Pengembangan Lanjutan
+
+Setelah semua kriteria penerimaan terpenuhi, kamu dapat mencoba satu atau beberapa fitur tambahan pada branch Git baru:
+
+- **Flag pemisah khusus (*delimiter*)**: Dukung `--delimiter ";"` atau `--delimiter "\t"` untuk file CSV bertitik koma atau TSV.
+- **Mode output JSON**: Tambahkan `--format json` untuk mengeluarkan `DatasetProfile` dalam format JSON yang mudah dibaca mesin selain tabel terminal standar.
+- **Persentase nilai kosong & simpangan baku**: Tampilkan `% missing` tiap kolom dan tambahkan simpangan baku sampel (`statistics.stdev`) bila tersedia minimal 2 nilai numerik.
+- **Nilai paling sering muncul**: Untuk kolom `text`, tampilkan nilai tersering beserta frekuensinya menggunakan `collections.Counter`.
+- **Filter subset kolom**: Tambahkan `--columns order_id,unit_price` agar pengguna bisa memprofilkan kolom tertentu saja pada dataset lebar.
