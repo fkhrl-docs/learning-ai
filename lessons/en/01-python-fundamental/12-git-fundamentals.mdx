@@ -1,0 +1,561 @@
+---
+title: 12 — Git Fundamentals
+description: Master version control fundamentals with Git—working tree, staging area, atomic commits, branches, merging, .gitignore, remotes, and safe merge conflict resolution.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Git-logo.svg"
+  alt="Official Git version control system logo"
+  caption="Git is the industry-standard distributed version control system for tracking code changes safely across solo and team projects."
+  sourceLabel="Jason Long / Wikimedia Commons (CC BY 3.0)"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Git-logo.svg"
+  lightSurface={true}
+  maxWidth="140px"
+/>
+
+<LearningObjectives
+  estimatedTime="60–75 minutes"
+  prerequisites={[
+    'Basic terminal navigation (cd, mkdir, ls)',
+    'Module 01 (uv project files: pyproject.toml, uv.lock, .venv/)',
+    'Module 11 (running tests via uv run pytest)',
+  ]}
+  items={[
+    'Explain what version control is and why Git is essential for every software and AI project.',
+    'Trace how changes move across the working tree, staging area, local repository, and remote repository.',
+    'Create clean, atomic commits with Conventional Commits messages and protect secrets/caches with .gitignore.',
+    'Work safely on feature branches, merge changes cleanly, and distinguish fast-forward from 3-way merges.',
+    'Understand why merge conflicts occur and resolve them step by step without losing work.',
+    'Follow a reliable daily Git workflow integrated with Ruff, Pyright, and pytest.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Almost everyone has saved files named `project.py`, `project_v2.py`, `project_final.py`, and `project_final_REALLY_FINAL.py`. The moment you break something, you cannot tell which exact lines changed, why you changed them, or how to merge a teammate's edits with yours.
+
+**Git** replaces fragile manual backups with a structured time machine for your codebase. In software engineering and AI work, Git lets you experiment freely on isolated branches, verify every change with tests, and collaborate cleanly without overwriting each other's work.
+
+<Callout variant="note" title="Practice in a Fresh Personal Folder Only">
+  Run all Git commands in this module inside a brand-new practice folder (for example, `~/python-practice/git-sandbox`). Never run practice commits, branch deletions, or config changes inside this curriculum repository or alter your existing GPG/Git configuration.
+</Callout>
+
+## 1. What Version Control Is & Why Git Matters
+
+A **Version Control System (VCS)** records snapshots of a project's files over time so you can inspect history, compare differences, undo mistakes, and collaborate simultaneously.
+
+**Git** is a **Distributed Version Control System (DVCS)**:
+- Every collaborator's computer holds a **full copy** of the project's history—not just the latest files.
+- Most operations (`git status`, `git diff`, `git commit`, `git switch`, `git log`) happen **locally and instantaneously**, even offline.
+- Lightweight branches make experimenting with a new feature or bug fix completely safe without risking the main working version.
+
+## 2. Core Repository Concepts & The Three Local Areas
+
+A **Git repository** (or *repo*) is a project folder containing a hidden `.git/` directory where Git stores its entire object database, commit history, and branch pointers.
+
+- **`git init`**: Turns a normal folder into a brand-new local Git repository (creates `.git/`).
+- **`git clone <url>`**: Downloads an existing remote repository—including its complete history—into a new local folder.
+
+Inside your local machine, Git organizes your work into **three distinct areas**, plus an optional **remote repository** hosted online:
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/d/d8/Git_operations.svg"
+  alt="Diagram showing Git data flow between Working Directory, Staging Area (Index), Local Repository, and Remote Repository"
+  caption="Every core Git command moves or compares changes across four zones: Working Directory, Staging Area (Index), Local Repository, and Remote Repository."
+  sourceLabel="Wikimedia Commons (File:Git_operations.svg)"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Git_operations.svg"
+  lightSurface={true}
+/>
+
+### 2.1. Working Tree (Working Directory)
+
+The **working tree** consists of the actual files and folders currently checked out on your disk—the files you edit in your code editor. Files in your working tree are either:
+- **Untracked**: New files Git has never recorded yet.
+- **Modified**: Tracked files whose disk contents differ from the latest commit.
+
+Safe inspection commands (read-only—they never change files):
+
+```bash
+# Show current branch, staged changes, modified files, and untracked files
+git status
+
+# Show line-by-line unstaged edits in your working tree
+git diff
+```
+
+### 2.2. Staging Area (Index)
+
+The **staging area** (also called the **index**) is a preparation zone where you choose *exactly* which file edits belong in your next commit. Think of it as placing selected items into a shipping box before taping it shut.
+
+```bash
+# Stage a specific file for the next commit
+git add calculator.py
+
+# Review the exact staged diff that will go into the next commit
+git diff --staged
+
+# Safely unstage a file without deleting your edits on disk
+git restore --staged calculator.py
+```
+
+### 2.3. Commits (Local Repository History)
+
+A **commit** is an immutable snapshot of everything currently in the staging area. Each commit records:
+1. A unique cryptographic hash ID (e.g., `a1b2c3d`).
+2. A pointer to its parent commit(s).
+3. The author name, email, and timestamp.
+4. A human-readable commit message explaining the change.
+
+```bash
+# Record the staged snapshot with a clear message
+git commit -m "feat(calculator): add safe division helper"
+
+# View compact one-line commit history
+git log --oneline -n 5
+```
+
+## 3. `.gitignore` for Modern Python (`uv`) Projects
+
+Not every file in your workspace belongs in Git history. Generated caches, OS clutter, `.venv/` binaries, and secret API keys (`.env`) must be excluded using a **`.gitignore`** file at the root of your repository.
+
+<CodeExample
+  title=".gitignore — Recommended Phase 01 Python + uv Ignore Rules"
+  badge="Git · Python 3.12+"
+  expectedOutput={`$ git status
+On branch main
+Untracked files:
+  .gitignore
+  pyproject.toml
+  uv.lock
+  calculator.py
+(Notice: .venv/, __pycache__/, .pytest_cache/, and .env are cleanly hidden!)`}
+  explanation="Git ignores matching files automatically so .venv/ binaries and local secrets never leak into commits, while pyproject.toml and uv.lock stay tracked for reproducible environments."
+>
+```gitignore
+# Virtual environments (rebuild anytime with `uv sync`)
+.venv/
+
+# Python bytecode & tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local environment secrets & OS metadata
+.env
+.env.local
+.DS_Store
+```
+</CodeExample>
+
+<Callout variant="tip" title="Always Commit pyproject.toml and uv.lock">
+  `.venv/` belongs in `.gitignore`, whereas `pyproject.toml` and `uv.lock` **must** be committed so teammates can run `uv sync` and reproduce your exact environment.
+</Callout>
+
+## 4. Branches & Merging
+
+A **branch** in Git is not a heavy copy of your folder—it is simply a lightweight, movable label pointing to a specific commit. A special pointer called **`HEAD`** marks which branch you currently have checked out.
+
+### Safe modern branch commands
+
+```bash
+# List local branches (current branch is marked with *)
+git branch
+
+# Create a new feature branch and switch to it immediately
+git switch -c feat/discount-calculator
+
+# Switch back to the main branch
+git switch main
+
+# Visualize branch history cleanly in the terminal
+git log --oneline --graph --all
+```
+
+### Merging: Fast-Forward vs. 3-Way Merge
+
+Once your feature branch is tested and ready, switch to the target branch (`main`) and run `git merge`:
+
+```bash
+git switch main
+git merge feat/discount-calculator
+```
+
+Depending on whether `main` received new commits while you worked on your feature branch, Git performs one of two merge strategies:
+
+<ConceptComparison
+  title="Fast-Forward Merge vs. 3-Way Merge"
+  leftTitle="Fast-Forward Merge"
+  rightTitle="3-Way Merge"
+  rows={[
+    {
+      aspect: 'When it happens',
+      left: 'Target branch (main) has NO new commits since you branched off',
+      right: 'Both main and the feature branch have diverged with new commits',
+    },
+    {
+      aspect: 'What Git does',
+      left: 'Simply slides the main pointer forward to match the feature branch tip',
+      right: 'Compares common ancestor + both branch tips and creates a new merge commit',
+    },
+    {
+      aspect: 'Commit graph shape',
+      left: 'Straight linear line of commits',
+      right: 'Diamond-shaped history with a merge commit having two parents',
+    },
+    {
+      aspect: 'Risk of conflicts',
+      left: 'Zero (no competing edits exist)',
+      right: 'Possible only if both branches modified the exact same lines differently',
+    },
+  ]}
+/>
+
+```mermaid
+flowchart LR
+    C1["C1: init project"] --> C2["C2: add pricing.py"]
+    C2 --> C3["C3 (main): update tax rate"]
+    C2 --> F1["F1 (feat/discount): add discount helper"]
+    F1 --> F2["F2 (feat/discount): add pytest tests"]
+    C3 --> M["M: Merge feat/discount into main"]
+    F2 --> M
+    M --> Check{"Same lines edited?"}
+    Check -- "No" --> Clean["Clean 3-Way Merge Commit"]
+    Check -- "Yes" --> Conflict["Conflict Markers in Working Tree"]
+    Conflict --> Resolve["Edit File + Run uv run pytest"]
+    Resolve --> Finish["git add + git commit"]
+```
+
+## 5. Remote Repositories
+
+A **remote repository** is a copy of your Git repository hosted on a server (such as GitHub, GitLab, or Bitbucket). By convention, the primary remote is named **`origin`**.
+
+| Command | Exact Effect |
+| --- | --- |
+| `git remote -v` | Lists configured remote names and URLs (read-only). |
+| `git fetch origin` | Downloads new commits/branches from `origin` into remote-tracking refs **without** modifying your working tree. |
+| `git pull origin main` | Runs `git fetch` followed by merging upstream commits into your current local branch. |
+| `git push -u origin feat/discount` | Uploads your local branch commits to `origin` and links upstream tracking (`-u`) for future pushes. |
+
+<Callout variant="intuition" title="Fetch First When Unsure">
+  `git fetch` is 100% non-destructive: it updates Git's knowledge of what changed on the remote without touching any file you are currently editing. When you are ready to integrate those changes, run `git pull` or `git merge`.
+</Callout>
+
+## 6. Commit Messages (Conventional Commits) & Atomic Commits
+
+### Writing clear Conventional Commits messages
+
+Your commit log is a diary for your future self and teammates. The **Conventional Commits** format keeps history structured and scannable:
+
+```text
+<type>(<optional-scope>): <short imperative summary>
+```
+
+Common types:
+- `feat`: A new user-facing capability (`feat(pricing): add tiered student discount`).
+- `fix`: A bug fix (`fix(stats): handle empty score list with ValueError`).
+- `test`: Adding or updating automated tests (`test(pricing): add parametrized edge cases`).
+- `docs`: Documentation changes (`docs(readme): document uv sync workflow`).
+- `refactor`: Restructuring code without changing behavior (`refactor(io): inject Path into loader`).
+- `chore`: Maintenance or tooling config (`chore(git): add Python cache entries to .gitignore`).
+
+<CodeExample
+  title="Incorrect Example vs. Good Conventional Commits"
+  badge="Commit Hygiene"
+  expectedOutput={`Good git log --oneline output:
+f92c1a4 test(pricing): add parametrized boundary tests for apply_discount
+8b4e0d1 feat(pricing): add apply_discount with input validation
+3c1a7b2 chore(git): ignore .venv and Python cache directories`}
+  explanation="Vague messages like 'update' or 'fix stuff' force teammates to read every diff just to guess intent. Imperative Conventional Commits summarize both scope and purpose in one glance."
+>
+```text
+# Incorrect Example — vague, uninformative commit messages
+git commit -m "update"
+git commit -m "fix stuff"
+git commit -m "final changes working now"
+
+# Good Example — clear, scoped, imperative Conventional Commits
+git commit -m "chore(git): ignore .venv and Python cache directories"
+git commit -m "feat(pricing): add apply_discount with input validation"
+git commit -m "test(pricing): add parametrized boundary tests for apply_discount"
+```
+</CodeExample>
+
+### Atomic commits
+
+An **atomic commit** represents **one complete, self-contained logical change**:
+- Do **not** bundle an unrelated `.gitignore` update, a formatting sweep across 12 files, and a new feature into one giant commit.
+- If a single atomic commit introduces a bug, you can undo it cleanly with `git revert <commit-hash>` without losing unrelated improvements.
+- Every atomic commit should ideally leave your test suite (`uv run pytest`) passing.
+
+## 7. Merge Conflicts & Basic Conflict Resolution
+
+A **merge conflict** is not an error or data corruption—it is Git politely pausing to ask a human to decide because **two branches modified the exact same lines of a file in incompatible ways**.
+
+Suppose `main` changed a default discount cap to `40.0`, while your branch `feat/holiday-cap` changed the same line to `50.0`. Running `git merge feat/holiday-cap` pauses and writes conflict markers into the file:
+
+<CodeExample
+  title="pricing.py — Reading and Resolving Git Conflict Markers"
+  badge="Python 3.12+ · Conflict Resolution"
+  expectedOutput={`Final price with resolved cap: 150.00`}
+  explanation="Git marks the current branch (HEAD) between `<<<<<<< HEAD` and `=======`, and the incoming branch between `=======` and `>>>>>>> feat/holiday-cap`. After choosing or combining the right logic, remove all three marker lines, verify with pytest, then git add and git commit."
+>
+```python
+# --- BEFORE RESOLUTION (conflict markers inserted by Git) ---
+# <<<<<<< HEAD
+# MAX_DISCOUNT_PERCENT: float = 40.0
+# =======
+# MAX_DISCOUNT_PERCENT: float = 50.0
+# >>>>>>> feat/holiday-cap
+
+# --- AFTER RESOLUTION (clean Python 3.12+ code, all markers removed) ---
+MAX_DISCOUNT_PERCENT: float = 50.0
+
+
+def apply_capped_discount(price: float, requested_percent: float) -> float:
+    if price < 0 or requested_percent < 0:
+        raise ValueError("price and requested_percent must be non-negative")
+    effective_percent = min(requested_percent, MAX_DISCOUNT_PERCENT)
+    return price * (1.0 - effective_percent / 100.0)
+
+
+discounted = apply_capped_discount(price=300.0, requested_percent=65.0)
+print(f"Final price with resolved cap: {discounted:.2f}")
+```
+</CodeExample>
+
+### Step-by-step safe conflict resolution
+
+1. **Inspect**: Run `git status` to see the exact files listed under `both modified`.
+2. **Decide & Edit**: Open each conflicted file, compare both versions, keep the correct final code, and **delete every `<<<<<<<`, `=======`, and `>>>>>>>` marker line**.
+3. **Verify**: Run `uv run ruff check . && uv run pyright && uv run pytest` to confirm the resolved code is valid and all tests pass.
+4. **Stage**: Mark the file as resolved with `git add pricing.py`.
+5. **Complete the merge**: Run `git commit` (Git automatically pre-fills a merge commit message).
+
+<Callout variant="tip" title="Safe Escape Hatch: git merge --abort">
+  If you ever feel confused mid-conflict and want to return cleanly to the exact state before you started merging, run `git merge --abort`. No committed work is lost.
+</Callout>
+
+## 8. Typical Daily Git Workflow
+
+Putting everything together, here is the safe, repeatable feature-branch workflow professional Python developers follow every day:
+
+```bash
+# 1. Start from an up-to-date main branch (in your personal practice repo)
+git switch main
+git pull origin main
+
+# 2. Create a descriptive branch for one task
+git switch -c feat/expense-summary
+
+# 3. Edit code and write pytest tests, then verify quality locally
+uv run ruff check .
+uv run pyright
+uv run pytest -v
+
+# 4. Inspect your changes before staging
+git status
+git diff
+
+# 5. Stage specific files and review staged diff
+git add expenses.py tests/test_expenses.py
+git diff --staged
+
+# 6. Create a clean, atomic commit
+git commit -m "feat(expenses): add typed summary calculator and unit tests"
+
+# 7. Push your feature branch to the remote for review / Pull Request
+git push -u origin feat/expense-summary
+```
+
+## 9. Common Git Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Blindly Running git add . Without Checking git status">
+  Running `git add .` blindly often stages accidental debug scripts, huge temporary CSVs, or `.env` files containing secrets. Always inspect `git status` and `git diff` first, and prefer staging explicit file paths.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Leaving Conflict Markers Inside a Python File">
+  If you forget to delete `<<<<<<< HEAD` or `=======` before committing, Python will fail immediately with a `SyntaxError`. Always run `uv run ruff check .` and `uv run pytest` after resolving a conflict.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Working Directly on main or Using Destructive Force Commands">
+  Making experimental edits directly on `main` risks breaking the stable version. Even worse, commands like `git push --force` or `git reset --hard` can permanently destroy uncommitted work or rewrite shared team history—avoid them completely as a beginner.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Committing .venv/ or __pycache__/">
+  Committing `.venv/` bloats your repository with thousands of OS-specific files. Create `.gitignore` right after `git init` so generated files stay untracked from commit one.
+</Callout>
+
+## 10. Practical Exercises
+
+<ExerciseCard
+  id="M12-EX1"
+  title="Initialize a Local Python Repo with .gitignore and Atomic Commits"
+  difficulty="basic"
+  prerequisites={['Git installed locally', 'Personal practice folder outside this repository']}
+  objectives={[
+    'Initialize a local Git repository with git init and configure a Python .gitignore.',
+    'Practice the working tree → staging area → commit cycle using Conventional Commits.',
+  ]}
+  acceptanceCriteria={[
+    'A fresh practice directory (e.g., ~/python-practice/git-basics-lab) is initialized with git init.',
+    'First atomic commit adds .gitignore ignoring .venv/, __pycache__/, and .pytest_cache/.',
+    'Second atomic commit adds a typed Python module (e.g., greeter.py) with explicit keyword arguments.',
+    'Third atomic commit adds tests/test_greeter.py that passes uv run pytest.',
+    'git log --oneline displays 3 clean Conventional Commits and git status reports a clean working tree.',
+  ]}
+  hints={[
+    'Check git status after creating .venv/ via uv sync to confirm .venv/ does NOT appear under Untracked files.',
+    'Use git diff --staged before each git commit to verify only intended files are included.',
+  ]}
+>
+  In a brand-new folder outside this repository, initialize a Git repo and a `uv` project, add a proper Python `.gitignore`, then make three separate atomic commits: `.gitignore` + `pyproject.toml`/`uv.lock`, a small typed Python module, and its `pytest` test file.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M12-EX2"
+  title="Create, Trigger, and Safely Resolve a Controlled Merge Conflict"
+  difficulty="challenge"
+  prerequisites={['M12-EX1']}
+  objectives={[
+    'Practice branching with git switch -c and merging with git merge.',
+    'Intentionally create a harmless 1-line merge conflict on a local sandbox repo and resolve it cleanly.',
+  ]}
+  acceptanceCriteria={[
+    'Branch feat/tax-rate modifies a TAX_RATE constant in config.py and commits it.',
+    'Branch main independently modifies the exact same TAX_RATE line to a different value and commits it.',
+    'Running git merge feat/tax-rate triggers a conflict in config.py.',
+    'You inspect git status, resolve the conflict markers cleanly, verify uv run pytest passes, stage config.py, and complete the merge commit.',
+    'git log --oneline --graph --all shows the diamond 3-way merge history.',
+  ]}
+  hints={[
+    'If you want to retry the conflict resolution from scratch, run git merge --abort before committing.',
+    'Verify no `<<<<<<<`, `=======`, or `>>>>>>>` markers remain before staging.',
+  ]}
+>
+  Inside your personal `git-basics-lab` sandbox (never inside this curriculum repository), create a controlled 1-line conflict between `main` and a feature branch `feat/tax-rate`, resolve it cleanly while keeping tests green, and inspect the resulting graph with `git log --oneline --graph --all`.
+</ExerciseCard>
+
+## 11. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 12 Knowledge Check"
+  questions={[
+    {
+      id: 'M12-Q1',
+      prompt: 'What is the purpose of Git\'s staging area (index)?',
+      options: [
+        {
+          label: 'It automatically backs up every file to GitHub every time you save in your editor.',
+          explanation: 'The staging area is completely local and does not push anything to GitHub.',
+        },
+        {
+          label: 'It lets you select and review the exact subset of changes to include in your next atomic commit.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It permanently deletes files listed in .gitignore.',
+          explanation: 'The staging area never deletes files; .gitignore simply tells Git not to track them.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Staging lets you craft focused, atomic commits even when you have multiple edits across your working tree.',
+    },
+    {
+      id: 'M12-Q2',
+      prompt: 'What is the difference between git fetch origin and git pull origin main?',
+      options: [
+        {
+          label: 'git fetch downloads remote commits without changing your working tree, whereas git pull fetches and merges them into your current branch.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'git fetch uploads your local commits to GitHub, while git pull downloads them.',
+          explanation: 'Uploading local commits is done with git push, not git fetch.',
+        },
+        {
+          label: 'They are identical aliases with no behavioral difference.',
+          explanation: 'git pull runs fetch + merge (or rebase), which updates your active branch and working files.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'git fetch is safe and read-only for your working tree; git pull immediately integrates fetched changes.',
+    },
+    {
+      id: 'M12-Q3',
+      prompt: 'When does Git perform a fast-forward merge instead of creating a 3-way merge commit?',
+      options: [
+        {
+          label: 'Whenever the feature branch has fewer than 3 commits.',
+          explanation: 'Commit count does not matter; branch divergence does.',
+        },
+        {
+          label: 'When the target branch (e.g., main) has no new commits since the feature branch was created.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Whenever a merge conflict occurs.',
+          explanation: 'Merge conflicts only occur when branches diverge (3-way merge).',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'If main has not moved forward, Git simply advances the main pointer to the tip of the feature branch.',
+    },
+    {
+      id: 'M12-Q4',
+      prompt: 'During a merge, Git pauses and reports a conflict in pricing.py. What is the safest sequence to finish resolving it?',
+      options: [
+        {
+          label: 'Run git push --force immediately to overwrite the remote branch.',
+          explanation: 'Never force-push to bypass a merge conflict; that can destroy team history.',
+        },
+        {
+          label: 'Edit pricing.py to keep the right code and remove all conflict markers, run tests, stage with git add pricing.py, and finish with git commit.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Delete the .git/ directory and run git init again.',
+          explanation: 'Deleting .git/ wipes out the entire commit history of your project!',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Resolving conflicts is a calm 4-step loop: edit cleanly, verify with tests, stage with git add, and finalize with git commit (or cancel safely with git merge --abort).',
+    },
+  ]}
+/>
+
+## 12. Summary
+
+- **Git** tracks project snapshots locally across three zones: **working tree** → **staging area (`git add`)** → **local repository (`git commit`)**, synchronized with **remotes** (`fetch`, `pull`, `push`).
+- Protect every Python project from commit one with a clean **`.gitignore`** (ignoring `.venv/`, `__pycache__/`, caches, and `.env`, while committing `pyproject.toml` and `uv.lock`).
+- Isolate work on branches (`git switch -c ...`), write **atomic commits** with **Conventional Commits** messages, and verify every commit with Ruff, Pyright, and pytest.
+- Treat **merge conflicts** calmly: inspect `git status`, remove all conflict markers cleanly, verify tests, `git add`, and `git commit`—or use `git merge --abort` to back out safely.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can explain the difference between working tree, staging area, local repo, and remote repo.',
+    'I created a .gitignore for a Python uv project while keeping pyproject.toml and uv.lock tracked.',
+    'I practiced branching (git switch -c), merging, and writing atomic Conventional Commits in a personal sandbox.',
+    'I resolved a controlled merge conflict step by step and know how git merge --abort works.',
+    'I can follow a complete feature-branch workflow integrated with Ruff, Pyright, and pytest.',
+  ]}
+/>
+
+## 13. Further Reading & Official References
+
+- [Pro Git Book (2nd Edition, Official Free Online Book)](https://git-scm.com/book/en/v2)
+- [Official Git Reference Manual](https://git-scm.com/docs)
+- [Conventional Commits Specification v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
+- [GitHub Official Python .gitignore Template](https://github.com/github/gitignore/blob/main/Python.gitignore)

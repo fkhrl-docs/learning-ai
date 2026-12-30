@@ -1,0 +1,93 @@
+---
+title: Referensi Resmi & Atribusi Media
+description: Kumpulan dokumentasi resmi terkurasi untuk Python 3.12+, PEP, uv, Ruff, Pyright, pytest, Git, serta atribusi media Wikimedia Commons yang digunakan di seluruh Fase 01.
+---
+
+import { Callout } from '@components/Callout';
+
+Halaman ini menghimpun **dokumentasi primer resmi** yang menjadi acuan setiap topik pada Fase 01 — Fundamental Python, beserta daftar atribusi transparan untuk seluruh aset visual Wikimedia Commons yang disematkan di kurikulum ini.
+
+<Callout variant="tip" title="Cara Memanfaatkan Dokumentasi Resmi Secara Efektif" lang="id">
+  Saat menemui fungsi baru, pesan error yang asing, atau opsi perintah CLI, biasakan memeriksa dokumentasi resmi terlebih dahulu alih-alih hanya mengandalkan artikel blog lama. Dokumentasi resmi selalu selaras dengan standar Python 3.12+, `uv`, `pytest`, dan Git modern.
+</Callout>
+
+## 1. Dokumentasi Resmi Python 3.12+
+
+| Sumber | Kegunaan Utama | Tautan |
+| --- | --- | --- |
+| **Indeks Dokumentasi Python 3** | Pusat utama seluruh panduan dan dokumentasi pustaka standar Python 3.12+ | [docs.python.org/3/](https://docs.python.org/3/) |
+| **Tutorial Resmi Python** | Pengantar bertahap resmi mengenai sintaks, struktur data, modul, dan kelas | [docs.python.org/3/tutorial/](https://docs.python.org/3/tutorial/) |
+| **What's New in Python 3.12** | Ringkasan fitur typing modern, pesan error yang diperbaiki, dan pembaruan bahasa | [docs.python.org/3/whatsnew/3.12.html](https://docs.python.org/3/whatsnew/3.12.html) |
+| **Glosarium Resmi Python** | Definisi otoritatif istilah Python (*iterable*, *hashable*, *duck typing*, dll.) | [docs.python.org/3/glossary.html](https://docs.python.org/3/glossary.html) |
+| **Referensi Bahasa Python** | Semantik eksak data model, ekspresi, model eksekusi, dan sistem impor | [docs.python.org/3/reference/](https://docs.python.org/3/reference/) |
+| **Fungsi & Tipe Bawaan** | Referensi `len()`, `enumerate()`, `zip()`, `sorted()`, `list`, `dict`, `set`, `str` | [docs.python.org/3/library/stdtypes.html](https://docs.python.org/3/library/stdtypes.html) |
+| **Built-in Exceptions** | Hierarki lengkap exception bawaan (`ValueError`, `TypeError`, `KeyError`, `OSError`) | [docs.python.org/3/library/exceptions.html](https://docs.python.org/3/library/exceptions.html) |
+| **`pathlib` — Path Sistem File Berorientasi Objek** | Pengelolaan path file dan direktori lintas OS yang modern dan aman | [docs.python.org/3/library/pathlib.html](https://docs.python.org/3/library/pathlib.html) |
+| **Modul `csv` & `json`** | Membaca dan menulis file data terstruktur tabular dan bersarang | [csv](https://docs.python.org/3/library/csv.html) · [json](https://docs.python.org/3/library/json.html) |
+| **Modul `collections` & `dataclasses`** | `deque`, `Counter`, `defaultdict`, dan pemodelan `@dataclass` | [collections](https://docs.python.org/3/library/collections.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) |
+| **Modul `typing` — Dukungan Type Hints** | `Protocol`, `TypedDict`, `Literal`, `TypeVar`, dan utilitas static typing | [docs.python.org/3/library/typing.html](https://docs.python.org/3/library/typing.html) |
+
+## 2. Python Enhancement Proposals (PEP) Utama
+
+PEP adalah dokumen rancangan resmi yang menetapkan gaya penulisan kode, sistem tipe, dan fitur bahasa Python modern.
+
+| PEP | Judul | Perannya di Fase 01 | Tautan |
+| --- | --- | --- | --- |
+| **PEP 8** | Style Guide for Python Code | Konvensi penamaan (`snake_case`, `PascalCase`, `UPPER_CASE`), indentasi, impor, dan keterbacaan | [peps.python.org/pep-0008/](https://peps.python.org/pep-0008/) |
+| **PEP 257** | Docstring Conventions | Standar penulisan docstring singkat dan multi-baris untuk modul, kelas, dan fungsi | [peps.python.org/pep-0257/](https://peps.python.org/pep-0257/) |
+| **PEP 484** | Type Hints | Spesifikasi fondasi anotasi tipe statis di Python | [peps.python.org/pep-0484/](https://peps.python.org/pep-0484/) |
+| **PEP 557** | Data Classes | Pemodelan objek data bertipe yang ringkas dengan `@dataclass` | [peps.python.org/pep-0557/](https://peps.python.org/pep-0557/) |
+| **PEP 585** | Type Hinting Generics in Standard Collections | Memakai generik bawaan `list[float]`, `dict[str, int]`, `tuple[int, str]` alih-alih `typing.List` lama | [peps.python.org/pep-0585/](https://peps.python.org/pep-0585/) |
+| **PEP 604** | Allow Writing Union Types as `X \| Y` | Sintaks union dan optional modern (`str \| None` alih-alih `Optional[str]`) | [peps.python.org/pep-0604/](https://peps.python.org/pep-0604/) |
+| **PEP 621** | Storing Project Metadata in `pyproject.toml` | Skema tabel `[project]` standar yang digunakan oleh `uv` dan build backend modern | [peps.python.org/pep-0621/](https://peps.python.org/pep-0621/) |
+
+## 3. Lingkungan, Pengemasan & `uv`
+
+- [Dokumentasi Resmi `uv` — Astral](https://docs.astral.sh/uv/) — Panduan lengkap instalasi dan penggunaan `uv`.
+- [Panduan `uv`: Working on Projects](https://docs.astral.sh/uv/guides/projects/) — `uv init`, `uv add`, `uv add --dev`, `uv sync`, `uv run`, dan `uv.lock`.
+- [Panduan `uv`: Installing and Managing Python Versions](https://docs.astral.sh/uv/guides/install-python/) — Mengelola interpreter Python 3.12+ secara bersih.
+- [Python Packaging User Guide — Spesifikasi `pyproject.toml`](https://packaging.python.org/en/latest/specifications/pyproject-toml/) — Standar resmi pengemasan PyPA.
+- [Python Packaging User Guide — `src` Layout vs. Flat Layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) — Alasan proyek modern memilih tata letak `src/`.
+
+## 4. Kualitas Kode & Pemeriksaan Tipe Statis (Ruff & Pyright)
+
+- [Dokumentasi Resmi Ruff — Astral](https://docs.astral.sh/ruff/) — Linter dan formatter Python super cepat yang digunakan di Fase 01.
+- [Referensi Aturan Linter Ruff](https://docs.astral.sh/ruff/rules/) — Penjelasan dan contoh perbaikan untuk setiap kode aturan lint.
+- [Panduan Formatter Ruff](https://docs.astral.sh/ruff/formatter/) — Pemformatan PEP 8 otomatis lewat `uv run ruff format .`.
+- [Dokumentasi Resmi Pyright — Microsoft](https://microsoft.github.io/pyright/) — Pemeriksa tipe statis cepat beserta konfigurasi (`pyrightconfig.json` / `pyproject.toml`).
+- [Spesifikasi Typing Python (`typing.python.org`)](https://typing.python.org/en/latest/spec/) — Spesifikasi typing resmi yang dikelola Python Typing Council.
+
+## 5. Pengujian Otomatis (`pytest`)
+
+- [Dokumentasi Resmi pytest — Get Started](https://docs.pytest.org/en/stable/getting-started.html) — Menulis dan menjalankan tes pertamamu.
+- [Panduan pytest: Assertions & `pytest.raises`](https://docs.pytest.org/en/stable/how-to/assert.html) — Introspeksi assertion dan pengujian exception.
+- [Panduan pytest: Fixtures & `conftest.py`](https://docs.pytest.org/en/stable/how-to/fixtures.html) — Persiapan data reusable, dependency injection, dan cakupan fixture.
+- [Panduan pytest: Direktori & File Sementara (`tmp_path`)](https://docs.pytest.org/en/stable/how-to/tmp_path.html) — Pengujian sistem file terisolasi memakai `pathlib.Path`.
+- [Panduan pytest: Parametrisasi Fungsi Tes](https://docs.pytest.org/en/stable/how-to/parametrize.html) — Pengujian banyak kasus batas dengan `@pytest.mark.parametrize`.
+- [pytest Good Integration Practices](https://docs.pytest.org/en/stable/explanation/goodpractices.html) — Praktik terbaik menyusun folder `tests/` bersama `src/` layout.
+
+## 6. Version Control & Git
+
+- [Buku Pro Git (Edisi ke-2 — Buku Online Resmi Gratis)](https://git-scm.com/book/en/v2) — Karya Scott Chacon & Ben Straub; buku rujukan standar emas untuk mendalami Git dari dasar hingga branching dan remote.
+- [Manual Referensi Resmi Git](https://git-scm.com/docs) — Dokumentasi perintah resmi untuk `git status`, `git switch`, `git merge`, `git restore`, dan `git log`.
+- [Spesifikasi Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) — Konvensi pesan commit terstruktur (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`).
+- [Templat `.gitignore` Python Resmi GitHub](https://github.com/github/gitignore/blob/main/Python.gitignore) — Pola ignore komunitas untuk proyek Python.
+
+## 7. Atribusi Media & Visual di Seluruh Fase 01
+
+Fase 01 memadukan visual edukatif berlisensi terbuka dari **Wikimedia Commons**, diagram SVG kustom kurikulum, dan diagram alur Mermaid inline. Seluruh aset media pihak ketiga dicantumkan berikut tautan ke halaman berkas asli dan lisensinya di Wikimedia Commons:
+
+| Aset Visual | Digunakan Pada | Atribusi & Sumber |
+| --- | --- | --- |
+| `Python-logo-notext.svg` | Ikhtisar Fase 01 (`index.mdx`) | Python Software Foundation — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Python-logo-notext.svg) |
+| `Python_3._The_standard_type_hierarchy-en.svg` | Modul 02 (`02-python-syntax.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Python_3._The_standard_type_hierarchy-en.svg) |
+| `Hash_table_3_1_1_0_1_0_0_SP.svg` | Modul 03 (`03-data-structures.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hash_table_3_1_1_0_1_0_0_SP.svg) |
+| `Lifo_stack.svg` | Modul 03 (`03-data-structures.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lifo_stack.svg) |
+| `Data_Queue.svg` | Modul 03 (`03-data-structures.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Data_Queue.svg) |
+| `Big-O-notation.png` | Modul 03 (`03-data-structures.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Big-O-notation.png) |
+| `Git-logo.svg` | Modul 12 (`12-git-fundamentals.mdx`) | Jason Long (CC BY 3.0) — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Git-logo.svg) |
+| `Git_operations.svg` | Modul 12 (`12-git-fundamentals.mdx`) | Kontributor Wikimedia Commons — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Git_operations.svg) |
+
+<Callout variant="note" title="Diagram Asli Kurikulum" lang="id">
+  Diagram lokal di bawah `/learning-ai/media/lessons/` (`uv-environment-isolation.svg`, `python-memory-references.svg`, `python-error-context-flow.svg`) serta seluruh diagram alur Mermaid di Modul 01–12 merupakan ilustrasi edukatif asli yang dibuat khusus untuk kurikulum Learning AI.
+</Callout>

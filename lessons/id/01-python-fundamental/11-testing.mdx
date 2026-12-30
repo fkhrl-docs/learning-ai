@@ -1,0 +1,729 @@
+---
+title: 11 — Fundamental Pengujian (Testing)
+description: Pelajari mengapa pengujian otomatis penting, cara menulis unit test dan integration test dengan pytest serta uv, dan cara merancang kode Python 3.12+ yang mudah diuji.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="60–75 menit"
+  prerequisites={[
+    'Modul 04 (Fungsi) dan Modul 06 (Penanganan Error)',
+    'Modul 07 (Pemrosesan File dengan pathlib) dan Modul 10 (Type Safety)',
+    'Folder latihan uv pribadi dari Modul 01',
+  ]}
+  items={[
+    'Menjelaskan mengapa pengujian otomatis mencegah regresi dan memberi rasa aman saat refactoring kode.',
+    'Membedakan unit test dan integration test, serta menyusun pengujian dengan pola Arrange–Act–Assert.',
+    'Memasang dan menjalankan pytest melalui uv, serta mengikuti aturan test discovery pytest.',
+    'Menggunakan assertion, fixture (termasuk tmp_path), parametrisasi, dan pytest.raises secara efektif.',
+    'Mengorganisasi folder tests/, memahami konsep code coverage secara tepat, dan menulis regression test.',
+    'Merancang fungsi Python yang mudah diuji dengan pure function dan dependency injection.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Setiap pemula biasanya menguji kode secara manual: jalankan skrip, lihat hasil `print()`, lalu berharap bagian lain tidak rusak. Cara ini masih terasa cukup untuk file berisi 20 baris, tetapi langsung kewalahan saat program berkembang menjadi 10 fungsi atau 5 modul. Ketika kamu memperbaiki satu bug hari Selasa, bagaimana kamu yakin tidak secara diam-diam merusak tiga fitur yang sudah benar hari Senin?
+
+**Pengujian otomatis (*automated testing*)** mengubah pengecekan manual menjadi fungsi Python yang bisa dijalankan ulang dalam hitungan milidetik. Sebelum kamu masuk ke pipeline data atau sistem AI—di mana bug kecil pada perhitungan atau parsing file bisa merusak eksperimen berjam-jam—pengujian memberimu jaring pengaman yang objektif.
+
+<Callout variant="intuition" title="Analogi Daftar Periksa Pilot" lang="id">
+  Pilot tidak mengandalkan ingatan untuk memeriksa setiap tombol pesawat sebelum lepas landas—mereka menjalankan daftar periksa tertulis setiap kali terbang. *Test suite* otomatis adalah daftar periksa pra-terbang milik kodemu: cepat, konsisten, dan tidak pernah lupa memeriksa kasus batas saat kamu sedang lelah.
+</Callout>
+
+## 1. Mengapa Pengujian Itu Penting
+
+Pengujian otomatis memberikan empat manfaat rekayasa yang nyata:
+
+1. **Deteksi bug lebih awal**: Menangkap kesalahan logika beberapa detik setelah menulis fungsi, bukan beberapa hari kemudian.
+2. **Refactoring yang aman**: Memperbaiki keterbacaan atau struktur kode dengan bukti objektif bahwa perilakunya tetap sama.
+3. **Spesifikasi yang bisa dieksekusi**: Nama tes yang jelas mendokumentasikan bagaimana fungsi menangani input normal, nilai batas (*edge case*), dan input tidak valid.
+4. **Perlindungan terhadap regresi**: Begitu suatu bug diperbaiki dan diberi tes, bug itu tidak bisa muncul kembali diam-diam di masa depan.
+
+## 2. Unit Testing vs. Integration Testing
+
+Tidak semua tes otomatis memeriksa cakupan yang sama. Engineer sering menggambarkan proporsi pengujian sebagai **Piramida Pengujian (*Test Pyramid*)**: banyak *unit test* yang cepat di dasar, ditopang oleh *integration test* yang lebih sedikit untuk memverifikasi kerja sama antar komponen.
+
+```mermaid
+flowchart TD
+    subgraph Pyramid["Cakupan Pengujian (Test Pyramid)"]
+        E2E["End-to-End Tests (Paling Sedikit, Paling Lambat — CLI atau App Utuh)"]
+        INT["Integration Tests (Menengah — Gabungan Modul & File)"]
+        UNIT["Unit Tests (Terbanyak, Tercepat — Satu Fungsi atau Kelas)"]
+        E2E --> INT --> UNIT
+    end
+
+    subgraph AAA["Anatomi Setiap Tes (Arrange–Act–Assert)"]
+        A["1. Arrange (Siapkan input & fixture)"] --> B["2. Act (Panggil fungsi target)"]
+        B --> C["3. Assert (Verifikasi hasil atau exception)"]
+    end
+```
+
+- **Unit testing** menguji satu unit perilaku kecil secara terisolasi—biasanya satu fungsi atau method—dengan input terkontrol tanpa ketergantungan eksternal yang tidak perlu.
+- **Integration testing** menguji apakah beberapa komponen bekerja sama dengan benar—misalnya membaca file CSV dari disk lewat `pathlib`, mem-parsing setiap baris menjadi data bertipe, lalu menulis ringkasan JSON.
+
+<ConceptComparison
+  lang="id"
+  title="Unit Testing vs. Integration Testing"
+  leftTitle="Unit Testing"
+  rightTitle="Integration Testing"
+  rows={[
+    {
+      aspect: 'Cakupan',
+      left: 'Satu fungsi, method, atau kelas kecil secara terisolasi',
+      right: 'Beberapa modul/lapisan bekerja bersama (mis. file I/O + parser + formatter)',
+    },
+    {
+      aspect: 'Kecepatan',
+      left: 'Sangat cepat (hitungan milidetik per tes)',
+      right: 'Sedikit lebih lambat karena menyentuh file, serialisasi, atau beberapa komponen',
+    },
+    {
+      aspect: 'Diagnosis kegagalan',
+      left: 'Langsung menunjuk fungsi spesifik yang rusak',
+      right: 'Mengungkap ketidakcocokan kontrak atau integrasi antar komponen',
+    },
+    {
+      aspect: 'Proporsi disarankan',
+      left: 'Mayoritas isi test suite (umpan balik harian sangat cepat)',
+      right: 'Fokus pada alur kerja inti lintas komponen',
+    },
+  ]}
+/>
+
+## 3. Assertion di Python & `pytest`
+
+**Assertion** adalah pernyataan yang menegaskan bahwa suatu kondisi wajib bernilai `True`. Jika kondisi bernilai `False`, Python langsung melempar `AssertionError`.
+
+```python
+assert 2 + 2 == 4        # Lolos tanpa pesan error
+assert 2 + 2 == 5        # Melempar AssertionError
+```
+
+Keunggulan utama **`pytest`** adalah **introspeksi assertion (*assertion introspection*)**: kamu tidak perlu menghafal banyak method seperti `assertEqual()` atau `assertGreater()`. Cukup tulis pernyataan `assert` biasa milik Python—ketika gagal, `pytest` otomatis membedah ekspresinya dan menampilkan nilai aktual vs. nilai ekspektasi secara berdampingan.
+
+### Membandingkan bilangan floating-point dengan aman
+
+Ingat dari Modul 02 bahwa aritmetika biner floating-point bisa menghasilkan selisih pembulatan kecil (`0.1 + 0.2 == 0.30000000000000004`). Gunakan `pytest.approx()` saat memverifikasi hasil desimal:
+
+```python
+import pytest
+
+total = 0.1 + 0.2
+assert total == pytest.approx(0.3)
+```
+
+<Callout variant="note" title="Assertion untuk Pengujian, Bukan Validasi Input Produksi" lang="id">
+  Python dapat menghapus seluruh pernyataan `assert` ketika dijalankan dengan flag optimasi (`python -O`). Gunakan `assert` di file tes; sedangkan di dalam fungsi aplikasi, validasi input dari pengguna secara eksplisit memakai `if` dan `raise ValueError(...)`.
+</Callout>
+
+## 4. Pengenalan `pytest` dengan `uv`
+
+Di Fase 01, `pytest` dipasang sebagai **dependensi development** di folder latihan pribadimu (bukan di folder `src/` milik repositori kurikulum ini):
+
+```bash
+# Di dalam folder latihan pribadimu (mis. ~/python-practice/testing-lab)
+uv add --dev pytest
+
+# Jalankan seluruh test suite
+uv run pytest
+
+# Tampilkan detail nama setiap tes yang dijalankan
+uv run pytest -v
+
+# Jalankan hanya tes yang namanya mengandung "discount"
+uv run pytest -k "discount"
+
+# Tampilkan traceback kegagalan secara lebih ringkas
+uv run pytest --tb=short
+```
+
+## 5. Test Discovery (Penemuan Tes Otomatis)
+
+Kamu tidak perlu mendaftarkan setiap fungsi tes secara manual. Saat menjalankan `uv run pytest`, `pytest` otomatis memindai proyekmu (**test discovery**) berdasarkan konvensi penamaan berikut:
+
+| Aturan | Konvensi | Contoh |
+| --- | --- | --- |
+| **File tes** | Diawali `test_` atau diakhiri `_test.py` | `test_pricing.py`, `pricing_test.py` |
+| **Fungsi tes** | Diawali `test_` | `def test_apply_discount_valid() -> None:` |
+| **Kelas tes** | Diawali `Test` (dan TIDAK memiliki `__init__`) | `class TestPricingCalculator:` |
+
+Jika kamu menamai file `pricing_checks.py` atau fungsi `def check_discount() -> None:`, `pytest` akan melewatinya secara diam-diam!
+
+## 6. Menulis Fungsi Tes (Arrange–Act–Assert)
+
+Fungsi tes yang bersih mengikuti pola **Arrange–Act–Assert (AAA)** dan hanya memverifikasi **satu perilaku yang jelas** per fungsi:
+
+1. **Arrange**: Siapkan data input dan nilai yang diharapkan.
+2. **Act**: Panggil fungsi target (gunakan *explicit keyword arguments* untuk fungsi buatan sendiri).
+3. **Assert**: Pastikan nilai kembalian atau kondisi hasil sesuai ekspektasi.
+
+Perhatikan bahwa di Fase 01, **setiap fungsi tes juga menyertakan anotasi tipe kembalian `-> None`** agar konsisten dengan standar *type safety* kita.
+
+<CodeExample
+  lang="id"
+  title="pricing.py & test_pricing.py — Unit Test Pertama dengan Pola AAA"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_pricing.py::test_apply_discount_standard PASSED               [ 50%]
+tests/test_pricing.py::test_apply_discount_zero_percent PASSED           [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Setiap fungsi tes memakai struktur Arrange–Act–Assert, anotasi -> None, pemanggilan apply_discount() dengan keyword argument eksplisit, serta pytest.approx() untuk perbandingan float."
+>
+```python
+# pricing.py
+def apply_discount(price: float, discount_percent: float) -> float:
+    if price < 0:
+        raise ValueError("price must be non-negative")
+    if not 0.0 <= discount_percent <= 100.0:
+        raise ValueError("discount_percent must be between 0 and 100")
+    return price * (1.0 - discount_percent / 100.0)
+
+
+# tests/test_pricing.py
+import pytest
+
+
+def test_apply_discount_standard() -> None:
+    # Arrange
+    original_price = 200.0
+    discount = 15.0
+
+    # Act
+    final_price = apply_discount(
+        price=original_price,
+        discount_percent=discount,
+    )
+
+    # Assert
+    assert final_price == pytest.approx(170.0)
+
+
+def test_apply_discount_zero_percent() -> None:
+    # Arrange
+    original_price = 99.5
+
+    # Act
+    final_price = apply_discount(
+        price=original_price,
+        discount_percent=0.0,
+    )
+
+    # Assert
+    assert final_price == pytest.approx(99.5)
+```
+</CodeExample>
+
+## 7. Fixtures (`@pytest.fixture` dan `tmp_path`)
+
+Saat beberapa tes memerlukan data awal yang sama—atau membutuhkan folder sementara di disk—menyalin kode persiapan ke setiap tes membuat kode berantakan. **Fixture** adalah fungsi persiapan yang dapat digunakan ulang dengan dekorator `@pytest.fixture`. Kamu cukup mencantumkan nama fixture tersebut sebagai parameter fungsi tes; `pytest` akan menyuntikkan hasilnya secara otomatis.
+
+### Fixture kustom & `conftest.py`
+
+- Letakkan fixture yang hanya dipakai di satu file tes langsung di dalam file tersebut.
+- Letakkan fixture yang dipakai bersama lintas file tes di dalam `tests/conftest.py` (`pytest` memuatnya otomatis tanpa perlu `import`).
+
+### Fixture bawaan `tmp_path` untuk pengujian file yang aman
+
+Jangan pernah menulis tes yang mengubah file nyata di folder proyek atau folder home milikmu. `pytest` menyediakan fixture bawaan **`tmp_path: Path`** yang membuat folder sementara `pathlib.Path` yang unik dan bersih untuk setiap tes, lalu membersihkannya otomatis setelah selesai. Fitur ini membuat **integration test** berbasis file cepat dan sepenuhnya terisolasi.
+
+<CodeExample
+  lang="id"
+  title="test_scores_io.py — Fixture Kustom + Integration Test dengan tmp_path"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_scores_io.py::test_calculate_average_with_fixture PASSED      [ 50%]
+tests/test_scores_io.py::test_save_and_load_scores_roundtrip PASSED      [100%]
+
+============================== 2 passed in 0.03s ===============================`}
+  explanation="sample_scores menyediakan list baru untuk setiap tes yang memintanya sehingga mencegah kebocoran mutasi antar tes. tmp_path memberikan direktori Path sementara agar save_scores() dan load_scores() dapat diuji integrasinya dengan aman."
+>
+```python
+from pathlib import Path
+import pytest
+
+
+def calculate_average(numbers: list[float]) -> float:
+    if not numbers:
+        raise ValueError("numbers must not be empty")
+    return sum(numbers) / len(numbers)
+
+
+def save_scores(file_path: Path, scores: list[float]) -> None:
+    lines = [f"{score:.2f}" for score in scores]
+    file_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def load_scores(file_path: Path) -> list[float]:
+    raw_lines = file_path.read_text(encoding="utf-8").splitlines()
+    return [float(line.strip()) for line in raw_lines if line.strip()]
+
+
+@pytest.fixture
+def sample_scores() -> list[float]:
+    return [80.0, 90.0, 85.0]
+
+
+def test_calculate_average_with_fixture(sample_scores: list[float]) -> None:
+    average = calculate_average(numbers=sample_scores)
+    assert average == pytest.approx(85.0)
+
+
+def test_save_and_load_scores_roundtrip(
+    tmp_path: Path,
+    sample_scores: list[float],
+) -> None:
+    target_file = tmp_path / "scores.txt"
+
+    save_scores(file_path=target_file, scores=sample_scores)
+    loaded = load_scores(file_path=target_file)
+
+    assert loaded == pytest.approx(sample_scores)
+```
+</CodeExample>
+
+## 8. Parametrisasi (`@pytest.mark.parametrize`)
+
+Ketika kamu ingin menguji logika yang sama terhadap banyak nilai batas (nol, nilai minimum, batas transisi nilai huruf), menyalin fungsi tes berulang kali tidak efisien. **`@pytest.mark.parametrize`** menjalankan satu fungsi tes sekali untuk setiap pasangan input-output, dan melaporkan status masing-masing kasus secara terpisah.
+
+<CodeExample
+  lang="id"
+  title="test_grades.py — Menguji Banyak Nilai Batas dengan @pytest.mark.parametrize"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 5 items
+
+tests/test_grades.py::test_classify_score[95.0-A] PASSED                 [ 20%]
+tests/test_grades.py::test_classify_score[90.0-A] PASSED                 [ 40%]
+tests/test_grades.py::test_classify_score[89.9-B] PASSED                 [ 60%]
+tests/test_grades.py::test_classify_score[70.0-C] PASSED                 [ 80%]
+tests/test_grades.py::test_classify_score[59.5-F] PASSED                 [100%]
+
+============================== 5 passed in 0.02s ===============================`}
+  explanation="Satu fungsi berparametrisasi mengeksekusi 5 kasus uji independen. Jika batas 89.9 gagal, pytest langsung menampilkan pasangan parameter [89.9-B] yang bermasalah."
+>
+```python
+import pytest
+
+
+def classify_score(score: float) -> str:
+    if not 0.0 <= score <= 100.0:
+        raise ValueError("score must be between 0 and 100")
+    if score >= 90.0:
+        return "A"
+    if score >= 80.0:
+        return "B"
+    if score >= 70.0:
+        return "C"
+    return "F"
+
+
+@pytest.mark.parametrize(
+    ("score", "expected_grade"),
+    [
+        (95.0, "A"),
+        (90.0, "A"),
+        (89.9, "B"),
+        (70.0, "C"),
+        (59.5, "F"),
+    ],
+)
+def test_classify_score(score: float, expected_grade: str) -> None:
+    actual_grade = classify_score(score=score)
+    assert actual_grade == expected_grade
+```
+</CodeExample>
+
+## 9. Pengujian Exception (`pytest.raises`)
+
+Menguji jalur sukses (*happy path*) saja baru memverifikasi setengah kontrak fungsimu. Fungsi yang andal juga harus gagal dengan tipe exception yang tepat ketika menerima data tidak valid. Gunakan **`pytest.raises()`** sebagai *context manager* untuk memastikan exception tertentu benar-benar dilempar—dan sertakan `match="..."` bila ingin memverifikasi isi pesan error-nya.
+
+<CodeExample
+  lang="id"
+  title="test_exceptions.py — Memverifikasi Kontrak Error dengan pytest.raises"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_exceptions.py::test_apply_discount_rejects_negative_price PASSED [ 50%]
+tests/test_exceptions.py::test_apply_discount_rejects_out_of_range_percent PASSED [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Setiap tes HANYA lolos jika ValueError dilempar dengan pesan yang cocok. Jika apply_discount() malah mengembalikan angka yang keliru tanpa melempar error, tes langsung gagal."
+>
+```python
+import pytest
+
+
+def apply_discount(price: float, discount_percent: float) -> float:
+    if price < 0:
+        raise ValueError("price must be non-negative")
+    if not 0.0 <= discount_percent <= 100.0:
+        raise ValueError("discount_percent must be between 0 and 100")
+    return price * (1.0 - discount_percent / 100.0)
+
+
+def test_apply_discount_rejects_negative_price() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        apply_discount(price=-10.0, discount_percent=10.0)
+
+
+def test_apply_discount_rejects_out_of_range_percent() -> None:
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        apply_discount(price=100.0, discount_percent=120.0)
+```
+</CodeExample>
+
+## 10. Organisasi Tes (`tests/` Mencerminkan Struktur Modul)
+
+Pada proyek Python nyata (secara konseptual mengikuti `src/` layout dari Modul 09), letakkan file tes di folder `tests/` tingkat atas dengan nama file yang mencerminkan modul yang diuji:
+
+```text
+gradebook-cli/                # Contoh proyek latihan mandiri (BUKAN di src/ repo ini)
+├── pyproject.toml
+├── uv.lock
+├── src/
+│   └── gradebook/
+│       ├── __init__.py
+│       ├── pricing.py
+│       ├── scoring.py
+│       └── storage.py
+└── tests/
+    ├── conftest.py           # Fixture bersama (mis. data contoh siswa & CSV)
+    ├── test_pricing.py       # Mencerminkan src/gradebook/pricing.py
+    ├── test_scoring.py       # Mencerminkan src/gradebook/scoring.py
+    └── test_storage.py       # Integration test untuk src/gradebook/storage.py
+```
+
+<Callout variant="tip" title="Keuntungan Struktur Cermin" lang="id">
+  Ketika `scoring.py` diubah, siapa pun langsung tahu harus memeriksa `tests/test_scoring.py`. Struktur yang konsisten menghindarkanmu dari mencari-cari di satu file raksasa `test_semua.py` berisi ribuan baris.
+</Callout>
+
+## 11. Konsep Code Coverage
+
+**Code coverage** mengukur bagian mana dari kode sumbermu yang benar-benar dieksekusi selama *test suite* berjalan:
+
+- **Line coverage**: Persentase baris kode yang tereksekusi minimal satu kali.
+- **Branch coverage**: Persentase cabang `True` dan `False` pada setiap percabangan `if`/`else` yang sempat dilalui.
+
+Alat seperti `pytest-cov` dapat mengukur coverage (`uv run pytest --cov=gradebook --cov-report=term-missing`). Namun, pahami batasannya secara kritis:
+
+- **Coverage rendah** adalah sinyal bahaya yang akurat: baris yang belum pernah dieksekusi sama sekali tidak memiliki perlindungan otomatis.
+- **Coverage 100% TIDAK menjamin kode bebas bug**: sebuah tes bisa saja mengeksekusi setiap baris fungsi namun lupa memeriksa kasus batas (`>` vs `>=`) atau tidak melakukan assertion terhadap hasil yang benar.
+
+Gunakan laporan coverage sebagai **senter untuk menemukan titik buta**, bukan sekadar mengejar angka 100% semu.
+
+## 12. Regression Testing (Pengujian Regresi)
+
+**Regresi** terjadi ketika fitur yang sebelumnya sudah berjalan benar mendadak rusak setelah ada perubahan kode. Alur **regression testing** yang disiplin mengubah setiap temuan bug menjadi perlindungan permanen:
+
+1. **Reproduksi lebih dulu**: Tulis tes baru yang gagal karena memicu bug persis seperti laporan.
+2. **Konfirmasi kegagalan**: Jalankan `uv run pytest` dan pastikan tes baru gagal dengan alasan yang tepat.
+3. **Perbaiki bug**: Ubah kode produksi seperlunya hingga tes baru dan seluruh tes lama lolos.
+4. **Simpan tes selamanya**: Commit regression test bersama perbaikannya agar bug serupa tidak pernah kembali tanpa ketahuan.
+
+<CodeExample
+  lang="id"
+  title="Contoh Regression Test — Menangani Username Berisi Spasi Saja"
+  badge="Python 3.12+ · pytest"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_users.py::test_normalize_username_trims_and_lowercases PASSED [ 50%]
+tests/test_users.py::test_normalize_username_rejects_whitespace_only PASSED [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="Misalkan versi lama memeriksa `if not raw_name:` sebelum `.strip()`, sehingga string `'   '` lolos. Tes test_normalize_username_rejects_whitespace_only mereproduksi bug itu lalu mengunci perbaikannya secara permanen."
+>
+```python
+import pytest
+
+
+def normalize_username(raw_name: str) -> str:
+    cleaned = raw_name.strip().lower()
+    if not cleaned:
+        raise ValueError("username must not be blank")
+    return cleaned
+
+
+def test_normalize_username_trims_and_lowercases() -> None:
+    result = normalize_username(raw_name="  Alya_Dev  ")
+    assert result == "alya_dev"
+
+
+def test_normalize_username_rejects_whitespace_only() -> None:
+    """Regression test: string berisi spasi saja wajib melempar ValueError."""
+    with pytest.raises(ValueError, match="blank"):
+        normalize_username(raw_name="    ")
+```
+</CodeExample>
+
+## 13. Desain Kode yang Mudah Diuji (Pure Function & Dependency Injection)
+
+Jika sebuah fungsi terasa sangat sulit diuji, biasanya masalahnya bukan pada `pytest`—melainkan pada desain fungsinya. Dua kebiasaan sederhana membuat kode Python hampir selalu mudah diuji:
+
+1. **Utamakan *pure function***: Untuk argumen yang sama, *pure function* selalu mengembalikan output yang sama tanpa efek samping tersembunyi (tanpa variabel global, tanpa `print()`/`input()` di dalam logika inti, dan tanpa membaca jam sistem secara langsung).
+2. **Gunakan *dependency injection***: Alih-alih menanamkan path file, jam sistem, atau prompt input secara permanen di dalam logika bisnis, kirimkan ketergantungan tersebut lewat parameter fungsi.
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah — Fungsi Sulit Diuji karena Terikat ke input(), print(), dan Path Hardcoded"
+  badge="Anti-Pattern"
+  expectedOutput={`(Menunggu ketikan keyboard manual dan menulis langsung ke file bonus.txt tetap di disk)`}
+  explanation="calculate_and_save_bonus() tidak bisa diuji secara bersih dengan pytest karena berhenti menunggu input() interaktif, memakai path permanen 'bonus.txt', dan hanya mencetak ke layar tanpa mengembalikan nilai."
+>
+```python
+# Contoh Salah: mencampur I/O interaktif, path hardcoded, dan perhitungan bisnis
+def calculate_and_save_bonus() -> None:
+    raw_salary = input("Enter salary: ")
+    salary = float(raw_salary)
+    bonus = salary * 0.10
+    with open("bonus.txt", mode="w", encoding="utf-8") as handle:
+        handle.write(f"{bonus:.2f}\n")
+    print(f"Saved bonus: {bonus:.2f}")
+```
+</CodeExample>
+
+Bandingkan dengan hasil refactor yang memisahkan **logika murni** dari **I/O file yang disuntikkan lewat parameter**:
+
+<CodeExample
+  lang="id"
+  title="Refactor Bersih — Pure Function + Dependency Injection"
+  badge="Python 3.12+ · Praktik Terbaik"
+  expectedOutput={`============================= test session starts ==============================
+collected 2 items
+
+tests/test_bonus.py::test_calculate_bonus_pure PASSED                    [ 50%]
+tests/test_bonus.py::test_write_bonus_report_uses_injected_path PASSED   [100%]
+
+============================== 2 passed in 0.02s ===============================`}
+  explanation="calculate_bonus() adalah pure function yang sangat mudah diuji. write_bonus_report() menerima output_path sebagai parameter Path sehingga tes bisa menyuntikkan tmp_path tanpa menyentuh file nyata di disk."
+>
+```python
+from pathlib import Path
+import pytest
+
+
+def calculate_bonus(salary: float, rate: float) -> float:
+    if salary < 0 or rate < 0:
+        raise ValueError("salary and rate must be non-negative")
+    return salary * rate
+
+
+def write_bonus_report(output_path: Path, bonus: float) -> None:
+    output_path.write_text(f"{bonus:.2f}\n", encoding="utf-8")
+
+
+def test_calculate_bonus_pure() -> None:
+    bonus = calculate_bonus(salary=5000.0, rate=0.10)
+    assert bonus == pytest.approx(500.0)
+
+
+def test_write_bonus_report_uses_injected_path(tmp_path: Path) -> None:
+    report_file = tmp_path / "bonus.txt"
+    write_bonus_report(output_path=report_file, bonus=500.0)
+    assert report_file.read_text(encoding="utf-8") == "500.00\n"
+```
+</CodeExample>
+
+## 14. Kesalahan Umum dalam Pengujian
+
+<Callout variant="mistake" title="Kesalahan 1: Tes Bergantung pada Urutan Eksekusi atau State Global" lang="id">
+  Jika `test_a` menambahkan elemen ke list global lalu `test_b` mengharapkan elemen tersebut sudah ada, menjalankan `test_b` sendirian akan gagal. Setiap tes harus berdiri sendiri dan menyiapkan datanya sendiri (atau memakai fixture yang mengembalikan objek baru).
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Memakai Sama Dengan Eksak (==) untuk Hasil Float" lang="id">
+  Menulis `assert 0.1 + 0.2 == 0.3` akan gagal karena pembulatan biner IEEE 754. Gunakan `pytest.approx()` setiap kali membandingkan hasil perhitungan bilangan desimal.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Lupa Awalan test_" lang="id">
+  Menamai file `math_tests.py` atau fungsi `def verify_addition() -> None:` membuat `pytest` melaporkan `0 items collected` tanpa peringatan bahwa fungsimu dilewati. Selalu awali file tes dan fungsi tes dengan `test_`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Hanya Menguji Jalur Sukses (Happy Path)" lang="id">
+  Jika kamu tidak pernah menguji list kosong, angka nol, nilai batas, atau input tidak valid dengan `pytest.raises`, bug yang paling sering menjatuhkan programmu tetap luput dari deteksi.
+</Callout>
+
+## 15. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M11-EX1"
+  title="Bangun Unit Test Berparametrisasi untuk Konverter Suhu"
+  difficulty="basic"
+  prerequisites={['Folder latihan uv pribadi dengan pytest terpasang']}
+  objectives={[
+    'Menerapkan aturan test discovery pytest dan pola Arrange–Act–Assert.',
+    'Menggabungkan @pytest.mark.parametrize, pytest.approx, dan pytest.raises.',
+  ]}
+  acceptanceCriteria={[
+    'celsius_to_fahrenheit(celsius: float) -> float menolak suhu di bawah nol mutlak (-273.15) dengan ValueError.',
+    'Minimal 4 titik uji valid (mis. -40.0, 0.0, 37.0, 100.0) diverifikasi memakai @pytest.mark.parametrize dan pytest.approx.',
+    'Ada tes khusus yang memverifikasi ValueError untuk -300.0 menggunakan pytest.raises.',
+    'Setiap fungsi tes memakai anotasi -> None dan memanggil fungsi target dengan keyword argument eksplisit.',
+    'uv run pytest -v lolos seluruhnya.',
+  ]}
+  hints={[
+    'Rumus: fahrenheit = celsius * 9.0 / 5.0 + 32.0.',
+    'Ingat bahwa -40.0 C sama persis dengan -40.0 F—titik uji yang sangat bagus!',
+  ]}
+>
+  Di folder latihan pribadimu, buat `temperature.py` berisi `celsius_to_fahrenheit(celsius: float) -> float` dan `tests/test_temperature.py`. Uji nilai normal, titik beku/didih air, `-40.0`, serta suhu tidak valid di bawah `-273.15` C.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M11-EX2"
+  title="Refactor Kode I/O Terikat dan Buat Integration Test dengan tmp_path"
+  difficulty="challenge"
+  prerequisites={['M11-EX1', 'Modul 07 (CSV/JSON dengan pathlib)']}
+  objectives={[
+    'Memisahkan logika perhitungan murni dari I/O file menggunakan dependency injection.',
+    'Menggabungkan @pytest.fixture kustom dengan tmp_path untuk integration test terisolasi.',
+    'Mempraktikkan regression testing untuk data baris yang tidak valid.',
+  ]}
+  acceptanceCriteria={[
+    'Pure function summarize_expenses(amounts: list[float]) -> dict[str, float] menghitung count, total, dan average (melempar ValueError bila list kosong).',
+    'Fungsi I/O load_expenses(csv_path: Path) -> list[float] membaca file CSV dari parameter Path yang disuntikkan.',
+    'Unit test memverifikasi summarize_expenses untuk list valid dan error list kosong.',
+    'Integration test menulis file CSV contoh ke tmp_path, memuatnya via load_expenses, lalu memverifikasi hasil ringkasan lengkapnya.',
+    'Terdapat minimal satu regression test yang memastikan nominal pengeluaran negatif melempar ValueError.',
+  ]}
+  hints={[
+    'Buat fixture yang mengembalikan isi teks CSV contoh, tulis ke tmp_path / "expenses.csv", lalu kirim Path tersebut ke load_expenses(csv_path=...).',
+    'Jalankan uv run ruff check . && uv run pyright && uv run pytest -v untuk memeriksa gaya kode, tipe, dan tes sekaligus.',
+  ]}
+>
+  Rancang modul ringkasan pengeluaran sederhana di folder latihan pribadimu dengan *pure function* serta parameter `Path` yang disuntikkan. Tulis unit test dan integration test memakai `tmp_path`, lalu sengaja buat bug (misalnya meloloskan angka negatif) untuk melihat regression test menangkapnya sebelum kamu memperbaikinya kembali.
+</ExerciseCard>
+
+## 16. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 11"
+  questions={[
+    {
+      id: 'M11-ID-Q1',
+      prompt: 'Kamu membuat file checks_pricing.py berisi fungsi def verify_total() -> None: lalu menjalankan uv run pytest, tetapi hasilnya "collected 0 items". Mengapa?',
+      options: [
+        {
+          label: 'pytest hanya menjalankan tes yang ditulis di dalam kelas turunan unittest.TestCase.',
+          explanation: 'pytest mendukung fungsi biasa secara langsung tanpa perlu pewarisan kelas.',
+        },
+        {
+          label: 'Baik nama file maupun nama fungsi tidak mengikuti konvensi test discovery pytest (test_*.py dan def test_*).',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'uv run pytest wajib diberi flag --discover secara manual.',
+          explanation: 'pytest menjalankan test discovery secara otomatis tanpa flag tambahan.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Secara default, pytest hanya menemukan file dengan pola test_*.py (atau *_test.py) dan fungsi yang diawali test_.',
+    },
+    {
+      id: 'M11-ID-Q2',
+      prompt: 'Mengapa tes pemrosesan file sebaiknya memakai fixture bawaan tmp_path alih-alih menulis ke "output.json" di direktori kerja saat ini?',
+      options: [
+        {
+          label: 'Karena tmp_path menyediakan direktori Path sementara yang unik dan terisolasi per tes agar tes tidak saling bertabrakan atau mengotori proyek.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena pathlib.Path tidak dapat menulis file di luar /tmp.',
+          explanation: 'pathlib.Path bisa menulis ke mana saja sesuai izin sistem; tmp_path digunakan demi isolasi tes.',
+        },
+        {
+          label: 'Karena tmp_path menonaktifkan penulisan file ke disk dan menyimpannya di database.',
+          explanation: 'tmp_path membuat folder sementara nyata di disk yang dibersihkan otomatis oleh pytest.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'tmp_path menjamin setiap tes dimulai dari folder sementara kosong dan menjaga repositorimu tetap bersih.',
+    },
+    {
+      id: 'M11-ID-Q3',
+      prompt: 'Seorang rekan mengatakan modulnya memiliki 100% line coverage. Kesimpulan mana yang paling akurat?',
+      options: [
+        {
+          label: 'Modul tersebut dijamin 100% bebas bug secara matematis.',
+          explanation: 'Coverage hanya mencatat baris yang tereksekusi, bukan apakah seluruh edge case dan assertion sudah benar.',
+        },
+        {
+          label: 'Setiap baris kode sempat dieksekusi selama tes, tetapi kesalahan logika, kasus batas terlewat, atau assertion lemah masih mungkin ada.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Integration test tidak lagi diperlukan.',
+          explanation: 'Unit test bisa mencapai 100% coverage sementara komponen tetap gagal saat digabungkan bersama.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Coverage tinggi menunjukkan baris mana yang tereksekusi, bukan jaminan ketiadaan bug atau kelengkapan assertion.',
+    },
+    {
+      id: 'M11-ID-Q4',
+      prompt: 'Refactor mana yang membuat fungsi yang awalnya memanggil input() dan membuka file hardcoded "data.csv" menjadi paling mudah diuji?',
+      options: [
+        {
+          label: 'Bungkus seluruh fungsi dengan try/except Exception: pass.',
+          explanation: 'Menelan exception hanya menyembunyikan bug, bukan membuat kode mudah diuji.',
+        },
+        {
+          label: 'Pisahkan logika perhitungan murni ke fungsi tersendiri dan suntikkan Path file melalui parameter.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Pindahkan nama file ke variabel global modul lalu ubah nilainya di setiap tes.',
+          explanation: 'Mengubah variabel global membuat tes rapuh dan bergantung pada urutan eksekusi.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Pure function + dependency injection menghilangkan ketergantungan I/O tersembunyi sehingga unit test dan integration test dengan tmp_path berjalan bersih.',
+    },
+  ]}
+/>
+
+## 17. Ringkasan
+
+- Pengujian otomatis menggantikan pengecekan `print()` manual yang rapuh dengan verifikasi cepat dan berulang.
+- Padukan **unit test** (fungsi terisolasi yang cepat) dengan **integration test** yang terarah (kerja sama modul & file).
+- Patuhi aturan discovery `pytest` (`test_*.py`, `def test_*() -> None:`) serta struktur **Arrange–Act–Assert**.
+- Manfaatkan **`@pytest.fixture`** dan **`tmp_path`** untuk isolasi persiapan, **`@pytest.mark.parametrize`** untuk kasus batas, dan **`pytest.raises`** untuk kontrak error.
+- Cerminkan struktur modul di folder `tests/`, gunakan coverage untuk menemukan titik buta, tulis **regression test** untuk setiap perbaikan bug, dan rancang **pure function dengan dependency injection**.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya dapat membedakan unit test, integration test, dan regression test.',
+    'Saya sudah memasang pytest dengan uv add --dev pytest dan menjalankannya lewat uv run pytest.',
+    'Saya sudah menulis fungsi tes bertipe memakai Arrange–Act–Assert, @pytest.fixture, tmp_path, @pytest.mark.parametrize, dan pytest.raises.',
+    'Saya memahami mengapa 100% coverage tidak menjamin kode bebas bug.',
+    'Saya dapat me-refactor fungsi I/O yang terikat erat menjadi pure function dengan dependency injection.',
+  ]}
+/>
+
+## 18. Bacaan Lanjutan & Referensi Resmi
+
+- [Dokumentasi Resmi pytest — Get Started](https://docs.pytest.org/en/stable/getting-started.html)
+- [Panduan pytest — Fixtures & conftest.py](https://docs.pytest.org/en/stable/how-to/fixtures.html)
+- [Panduan pytest — Direktori dan File Sementara (`tmp_path`)](https://docs.pytest.org/en/stable/how-to/tmp_path.html)
+- [Panduan pytest — Parametrisasi Fungsi Tes](https://docs.pytest.org/en/stable/how-to/parametrize.html)
+- [pytest Good Integration Practices (Tata Letak Tes)](https://docs.pytest.org/en/stable/explanation/goodpractices.html)

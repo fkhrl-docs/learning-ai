@@ -1,0 +1,649 @@
+---
+title: 10 — Type Safety and Modern Python
+description: Write safer, self-documenting Python 3.12+ code using modern type annotations, Literal, TypedDict, Protocol, generics, type narrowing, Pyright, and Ruff.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="70–90 minutes"
+  prerequisites={[
+    'Module 03 — Data Structures (list, dict, tuple, set)',
+    'Module 04 — Functions (parameters, return values, keyword arguments)',
+    'Module 05 — Object-Oriented Programming (classes and dataclasses)',
+    'Module 09 — Project Structure (pyproject.toml and uv run)',
+  ]}
+  items={[
+    'Annotate variables, functions, built-in generics (list, dict, tuple, set), optional values (T | None), and unions (int | float).',
+    'Model precise contracts with Literal, TypedDict, Protocol, dataclasses, TypeVar, and Python 3.12 generic functions.',
+    'Use type narrowing (is not None and isinstance) so static type checkers verify safe operations.',
+    'Run Pyright (uv run pyright) and Ruff (uv run ruff check . and uv run ruff format .) as part of a modern quality workflow.',
+    'Explain why Python type annotations are NOT enforced at runtime and distinguish static type checking from runtime validation.',
+    'Recognize useful type annotations versus misleading annotations such as abusing Any or cast().',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Python is **dynamically typed**: variables do not lock in a fixed type at compile time, which makes prototyping fast and expressive. The downside appears as soon as a project grows beyond a single file—a function expects a `list[float]` but receives `None`, or a typo passes `"jso"` instead of `"json"`, and the bug only explodes hours later at runtime in production.
+
+Modern Python (3.12+) gives you the best of both worlds: **type annotations** plus fast static analysis tools (**Pyright** and **Ruff**). Together, they catch whole categories of bugs *before you ever execute a single line of code*, while turning every function signature into reliable documentation.
+
+## 1. Conceptual Introduction: Python's Type Hierarchy & Static vs. Runtime
+
+Every object in Python belongs to a concrete type inside Python's standard type hierarchy—numbers, sequences, mappings, sets, callables, and user-defined classes.
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/c/c4/Python_3._The_standard_type_hierarchy-en.svg"
+  alt="Diagram of Python 3 standard type hierarchy showing None, Numbers, Sequences, Sets, Mappings, Callables, and Modules"
+  caption="Python's standard type hierarchy organizes built-in objects into structured families (Source: Wikimedia Commons, CC BY-SA)."
+  lightSurface={true}
+/>
+
+<Callout variant="intuition" title="Blueprints Checked Before Construction">
+  Think of **static type checking** (Pyright) as an architect reviewing your building blueprint *before* pouring concrete, and **runtime validation** (`if` checks raising `ValueError`) as the security guard checking visitors *after* the building opens. You need both: the architect catches design mismatches early; the guard protects against untrusted external input at runtime.
+</Callout>
+
+```mermaid
+flowchart LR
+    CODE["Typed Python Source (.py)"] --> RUFF["Ruff (Lint + Format)"]
+    RUFF --> PYRIGHT["Pyright (Static Type Check — Before Running)"]
+    PYRIGHT -->|"No static type errors"| RUN["Python Interpreter (Runtime Execution)"]
+    INPUT["External Input (CLI / JSON / Env)"] --> VALID["Runtime Validation (isinstance / ValueError)"]
+    VALID --> RUN
+```
+
+## 2. Type Annotations & Built-In Generic Types
+
+Type annotations declare the expected types of parameters, return values, and variables. In Python 3.12+, always use **built-in generic types** (`list[str]`, `dict[str, float]`, `tuple[int, str]`, `set[str]`) directly—you no longer need legacy `from typing import List, Dict, Tuple, Set`.
+
+### Annotating `list`, `dict`, `tuple`, and `set`
+
+| Collection | Modern 3.12+ Syntax | Exact Meaning |
+| --- | --- | --- |
+| List | `list[float]` | Mutable sequence where every item is a `float`. |
+| Set | `set[str]` | Mutable unordered collection of unique `str` elements. |
+| Dict | `dict[str, int]` | Mapping with `str` keys and `int` values. |
+| Fixed-length tuple | `tuple[str, int, bool]` | Exactly 3 items in fixed positions with distinct types. |
+| Variable-length tuple | `tuple[float, ...]` | Immutable sequence of zero or more `float` items. |
+
+<CodeExample
+  title="Built-In Generic Collection Annotations"
+  badge="Python 3.12+"
+  expectedOutput={`Top student: ('Alya', 92.5)\nUnique tags: 2`}
+  explanation="Each collection states both its container type and element type(s). Note how tuple[str, float] describes a fixed 2-item record, whereas tuple[str, ...] accepts any number of strings."
+>
+```python
+def find_top_student(score_map: dict[str, list[float]]) -> tuple[str, float]:
+    best_name: str = ""
+    best_avg: float = -1.0
+    for name, scores in score_map.items():
+        avg: float = sum(scores) / len(scores)
+        if avg > best_avg:
+            best_avg = avg
+            best_name = name
+    return (best_name, best_avg)
+
+
+def count_unique_tags(tags: tuple[str, ...]) -> int:
+    unique_tags: set[str] = set(tags)
+    return len(unique_tags)
+
+
+class_scores: dict[str, list[float]] = {
+    "Alya": [90.0, 95.0],
+    "Budi": [80.0, 84.0],
+}
+top = find_top_student(score_map=class_scores)
+tag_count = count_unique_tags(tags=("python", "typing", "python"))
+
+print(f"Top student: {top}")
+print(f"Unique tags: {tag_count}")
+```
+</CodeExample>
+
+## 3. Optional Values (`T | None`) & Union Types (`int | float`)
+
+Python 3.10+ introduced the clean `|` union operator (PEP 604), replacing verbose `Union[int, float]` and `Optional[str]`:
+
+- **Optional value (`str | None`)**: Means a value is either a `str` or `None`. Returning `str | None` warns callers that a lookup might miss and forces them to check `is not None`.
+- **Union type (`int | float`)**: Means a parameter accepts more than one concrete type (for instance, `int | float` for numeric input, or `str | Path` for paths).
+
+<CodeExample
+  title="Optional Values, Unions, and Type Narrowing"
+  badge="Python 3.12+"
+  expectedOutput={`Found email: alya@example.com\nMissing user result: Unknown user\nDiscounted price: 85.00`}
+  explanation="Checking 'if email is not None:' narrows 'str | None' down to 'str' inside that branch. Checking 'isinstance(discount, int)' lets Pyright narrow 'int | float' cleanly."
+>
+```python
+def lookup_email(directory: dict[str, str], user_id: str) -> str | None:
+    return directory.get(user_id)
+
+
+def format_contact(email: str | None) -> str:
+    if email is not None:
+        # Type narrowed from `str | None` -> `str`
+        return f"Found email: {email.lower()}"
+    return "Missing user result: Unknown user"
+
+
+def apply_discount(price: float, discount: int | float) -> float:
+    if isinstance(discount, int):
+        # Treat integer as percentage (e.g., 15 -> 15%)
+        return price * (1.0 - discount / 100.0)
+    # Narrowed to float: treat as fractional rate (e.g., 0.15)
+    return price * (1.0 - discount)
+
+
+users: dict[str, str] = {"u1": "Alya@Example.com"}
+print(format_contact(email=lookup_email(directory=users, user_id="u1")))
+print(format_contact(email=lookup_email(directory=users, user_id="u9")))
+final_price = apply_discount(price=100.0, discount=15)
+print(f"Discounted price: {final_price:.2f}")
+```
+</CodeExample>
+
+## 4. `Literal`, `TypedDict`, and Dataclass Typing
+
+When basic primitives like `str` or `dict[str, object]` are too broad, Python's `typing` and `dataclasses` modules let you express exact domain shapes.
+
+### `Literal` for Closed Sets of Allowed Values
+
+If a function only accepts `"csv"`, `"json"`, or `"markdown"`, annotating `fmt: str` lets typos like `"jsn"` slip right past Pyright. Using `Literal["csv", "json", "markdown"]` catches typos statically!
+
+### `TypedDict` for Structured Dictionaries (e.g., JSON Payloads)
+
+When working with JSON objects whose keys are fixed strings with different value types per key, `TypedDict` documents and checks every key name and value type.
+
+### Dataclass Typing for Domain Objects
+
+For internal application models, **`@dataclass(frozen=True, slots=True)`** is even stronger than `TypedDict`: it gives you dot-attribute access, immutability safeguards, methods, and crystal-clear Pyright checking.
+
+<CodeExample
+  title="Literal, TypedDict, and Typed Dataclasses Together"
+  badge="Python 3.12+"
+  expectedOutput={`[CSV] S-01,Alya,91.0\n[JSON] {"id": "S-01", "name": "Alya", "score": 91.0}`}
+  explanation="TypedDict describes the incoming raw dictionary shape; StudentRecord models the clean internal object; Literal restricts export formats to exact allowed strings."
+>
+```python
+from dataclasses import dataclass, field
+import json
+from typing import Literal, TypedDict
+
+ExportFormat = Literal["csv", "json"]
+
+
+class RawStudentPayload(TypedDict):
+    id: str
+    name: str
+    scores: list[float]
+
+
+@dataclass(frozen=True, slots=True)
+class StudentRecord:
+    student_id: str
+    full_name: str
+    scores: list[float] = field(default_factory=list)
+
+    def average_score(self) -> float:
+        if not self.scores:
+            return 0.0
+        return sum(self.scores) / len(self.scores)
+
+
+def parse_student(payload: RawStudentPayload) -> StudentRecord:
+    return StudentRecord(
+        student_id=payload["id"],
+        full_name=payload["name"],
+        scores=list(payload["scores"]),
+    )
+
+
+def export_record(record: StudentRecord, fmt: ExportFormat) -> str:
+    avg: float = record.average_score()
+    if fmt == "csv":
+        return f"[CSV] {record.student_id},{record.full_name},{avg:.1f}"
+    body = json.dumps({"id": record.student_id, "name": record.full_name, "score": avg})
+    return f"[JSON] {body}"
+
+
+raw_item: RawStudentPayload = {"id": "S-01", "name": "Alya", "scores": [88.0, 94.0]}
+student = parse_student(payload=raw_item)
+print(export_record(record=student, fmt="csv"))
+print(export_record(record=student, fmt="json"))
+```
+</CodeExample>
+
+## 5. `Protocol`: Structural Subtyping ("Static Duck Typing")
+
+In OOP, inheritance forces unrelated classes to share a parent base class. **`Protocol`** lets you define *what methods or attributes an object must provide*, without forcing inheritance. Any class that implements the required method matches the `Protocol` automatically!
+
+<CodeExample
+  title="Protocol — Accepting Any Object with a summarize() Method"
+  badge="Python 3.12+"
+  expectedOutput={`* Student Alya (avg 91.0)\n* Course PY101 (42 enrolled)`}
+  explanation="Neither StudentItem nor CourseItem inherits from Summarizable, yet both satisfy the Protocol structurally because each defines summarize() -> str."
+>
+```python
+from dataclasses import dataclass
+from typing import Protocol
+
+
+class Summarizable(Protocol):
+    def summarize(self) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class StudentItem:
+    name: str
+    average: float
+
+    def summarize(self) -> str:
+        return f"Student {self.name} (avg {self.average:.1f})"
+
+
+@dataclass(frozen=True, slots=True)
+class CourseItem:
+    code: str
+    enrolled: int
+
+    def summarize(self) -> str:
+        return f"Course {self.code} ({self.enrolled} enrolled)"
+
+
+def format_bullet(item: Summarizable) -> str:
+    return f"* {item.summarize()}"
+
+
+s = StudentItem(name="Alya", average=91.0)
+c = CourseItem(code="PY101", enrolled=42)
+print(format_bullet(item=s))
+print(format_bullet(item=c))
+```
+</CodeExample>
+
+## 6. `TypeVar` & Generic Functions
+
+Suppose you write a helper `first_item(items)` that returns the first element of any list (or `None` if empty). If you annotate it as `items: list[object] -> object | None`, Pyright forgets whether the returned element is a `str`, an `int`, or a `StudentRecord`!
+
+**Generics** preserve the exact type relationship between inputs and outputs. Python supports two equivalent ways to write generic functions:
+1. **Classic `TypeVar`** (works on all Python 3.x versions, widely seen in existing codebases).
+2. **Modern Python 3.12 PEP 695 syntax (`def first_item[T](...)`)** — concise, built directly into the function header with no separate `TypeVar` boilerplate.
+
+<CodeExample
+  title="Generic Functions: Classic TypeVar and Modern Python 3.12 Syntax"
+  badge="Python 3.12+"
+  expectedOutput={`First name (PEP 695): ALYA\nLast score (TypeVar): 95.0`}
+  explanation="Because both functions are generic over T, passing list[str] tells Pyright the return type is str | None (allowing .upper() after narrowing), while passing list[float] returns float | None."
+>
+```python
+from collections.abc import Sequence
+from typing import TypeVar
+
+# 1. Modern Python 3.12 (PEP 695) generic function syntax
+def first_item[T](items: Sequence[T]) -> T | None:
+    if not items:
+        return None
+    return items[0]
+
+
+# 2. Classic TypeVar syntax (equivalent behavior, common in Python 3.11 and earlier)
+ItemT = TypeVar("ItemT")
+
+
+def last_item(items: Sequence[ItemT]) -> ItemT | None:
+    if not items:
+        return None
+    return items[-1]
+
+
+names: list[str] = ["alya", "budi"]
+scores: list[float] = [80.0, 95.0]
+
+first_name = first_item(items=names)
+if first_name is not None:
+    print(f"First name (PEP 695): {first_name.upper()}")
+
+final_score = last_item(items=scores)
+if final_score is not None:
+    print(f"Last score (TypeVar): {final_score:.1f}")
+```
+</CodeExample>
+
+Notice we also used `Sequence[T]` from `collections.abc`—this lets callers pass either a `list[str]` or a `tuple[str, ...]` without modifying the function!
+
+## 7. Static Type Checking with Pyright & Quality Checks with Ruff
+
+Annotations only catch bugs when a static checker actually inspects them. In Phase 01, we pair two ultra-fast tools via `uv`:
+
+### Pyright (`uv run pyright`)
+
+**Pyright** is a fast static type checker for Python. It reads your annotations, tracks type narrowing across `if`/`else` branches, and flags mismatches *without running your code*:
+
+```bash
+uv run pyright
+```
+
+Typical Pyright settings in `pyproject.toml`:
+
+```toml
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+```
+
+### Ruff (`uv run ruff check .` and `uv run ruff format .`)
+
+**Ruff** (by Astral) combines a **linter** (catching unused imports, shadowed variables, bug-prone idioms, unsorted imports) and an automatic **code formatter**:
+
+```bash
+# Check for lint issues and code smells
+uv run ruff check .
+
+# Auto-format code consistently (PEP 8 style)
+uv run ruff format .
+
+# Verify formatting in CI without modifying files
+uv run ruff format --check .
+```
+
+## 8. Crucial Reality Check: Static Checking vs. Runtime Validation
+
+<Callout variant="mistake" title="Critical Fact: Python Does NOT Enforce Type Annotations at Runtime">
+  Type annotations are stored as metadata (`__annotations__`) and **ignored by the CPython interpreter during execution**. If a function is annotated `def double(value: int) -> int:`, Python will **not** automatically reject `double(value="hi")`—it will happily return `"hihi"`! Static checking protects your own code *before* running; **runtime validation** protects your program from untrusted external data *while* running.
+</Callout>
+
+<ConceptComparison
+  title="Static Type Checking (Pyright) vs. Runtime Validation"
+  leftTitle="Static Type Checking (Pyright)"
+  rightTitle="Runtime Validation (Python Code)"
+  rows={[
+    {
+      aspect: 'When it runs',
+      left: 'Before execution (in your editor, terminal, or CI).',
+      right: 'During execution while the program processes live inputs.',
+    },
+    {
+      aspect: 'What it protects against',
+      left: 'Internal developer bugs: wrong argument types, unhandled None, missing keys, typos in Literal values.',
+      right: 'Untrusted external data: malformed JSON/CSV, invalid CLI strings, negative ages, missing env vars.',
+    },
+    {
+      aspect: 'Performance cost at runtime',
+      left: 'Zero — Pyright runs completely outside production execution.',
+      right: 'Small, intentional checks at application boundaries.',
+    },
+    {
+      aspect: 'Failure mode',
+      left: 'Clear red diagnostic before you ever ship the code.',
+      right: 'Raises explicit exceptions (ValueError / TypeError) with actionable error messages.',
+    },
+  ]}
+/>
+
+<CodeExample
+  title="Combining Static Annotations with Explicit Runtime Validation"
+  badge="Python 3.12+"
+  expectedOutput={`Validated age: 21\nCaught invalid runtime input: age must be an integer between 0 and 150`}
+  explanation="The function accepts object (reflecting untrusted JSON input) and validates both type and range at runtime before returning a guaranteed int."
+>
+```python
+def parse_age(raw_value: object) -> int:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, int):
+        raise ValueError("age must be an integer between 0 and 150")
+    if raw_value < 0 or raw_value > 150:
+        raise ValueError("age must be an integer between 0 and 150")
+    return raw_value
+
+
+print(f"Validated age: {parse_age(raw_value=21)}")
+
+try:
+    parse_age(raw_value="twenty-one")
+except ValueError as err:
+    print(f"Caught invalid runtime input: {err}")
+```
+</CodeExample>
+
+*(Why `isinstance(raw_value, bool)`? In Python, `bool` is a subclass of `int`, so `isinstance(True, int)` is `True`! Checking `bool` explicitly is a classic defensive-validation best practice.)*
+
+## 9. Useful vs. Misleading Type Annotations
+
+Bad type annotations are worse than none because they create a **false sense of safety**.
+
+### Incorrect Example: Misleading Annotations (Abusing `Any`, Lying with `cast`, Silencing Pyright)
+
+<CodeExample
+  title="Incorrect Example — Misleading Annotations That Hide Real Bugs"
+  badge="Incorrect Example"
+  expectedOutput={`(Pyright stays silent because Any and cast() disabled checking — crashes at runtime!)`}
+  explanation="Using Any turns off type checking completely; using cast() forces Pyright to believe a lie without converting anything at runtime; blanket # type: ignore hides genuine bugs."
+>
+```python
+from typing import Any, cast
+
+
+# Incorrect Example 1: Abusing `Any` disables static checking completely
+def summarize_anything(data: Any) -> Any:
+    return data.nonexistent_method()  # Pyright reports ZERO errors!
+
+
+# Incorrect Example 2: Lying with `cast()` does NOT convert types at runtime
+def broken_cast(raw_text: str) -> int:
+    # cast() is a no-op at runtime; this STILL returns a str!
+    return cast(int, raw_text)
+
+
+# Incorrect Example 3: Unjustified `# type: ignore` hides a real None crash
+def risky_length(label: str | None) -> int:
+    return len(label)  # type: ignore
+```
+</CodeExample>
+
+### Useful Annotations Instead
+
+- Use **`object`** (not `Any`) when a function accepts unknown values—`object` forces you to narrow with `isinstance()` before using methods!
+- Convert values explicitly (`int(raw_text)` inside `try`/`except ValueError`) instead of lying with `cast()`.
+- Narrow `str | None` with `if label is None:` instead of slapping `# type: ignore` onto the line.
+
+## 10. Common Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Assuming Type Annotations Protect Against Bad User Input">
+  Annotating `def register(age: int) -> None:` will never stop a user or JSON file from supplying `"25"` or `-5`. Always validate untrusted inputs explicitly at system boundaries.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Using Legacy typing.List, typing.Dict, or Optional[T] in Python 3.12+">
+  Modern Python 3.12 favors built-in generics (`list[str]`, `dict[str, float]`) and `T | None`. Running `uv run ruff check .` with rule `UP` (`pyupgrade`) flags outdated typing syntax automatically.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Forgetting to Narrow Optional Values Before Calling Methods">
+  Calling `email.strip()` directly on a variable of type `str | None` will crash with `AttributeError: 'NoneType' object has no attribute 'strip'` whenever `email` is `None`. Narrow with `if email is not None:` first.
+</Callout>
+
+## 11. Practical Exercises
+
+<ExerciseCard
+  id="M10-EX1"
+  title="Add Full Modern Type Annotations & Verify with Pyright and Ruff"
+  difficulty="basic"
+  prerequisites={['Module 09 — Project Structure', 'uv practice workspace with pyright & ruff']}
+  objectives={[
+    'Convert untyped Python functions into fully typed Python 3.12+ code using built-in generics and T | None.',
+    'Run uv run pyright and uv run ruff check . until both pass cleanly.',
+  ]}
+  acceptanceCriteria={[
+    'All functions use built-in generics (list[float], dict[str, str], tuple[str, float]) and T | None syntax.',
+    'Every user-defined function call uses explicit keyword arguments.',
+    'uv run pyright and uv run ruff check . report 0 errors and 0 warnings.',
+  ]}
+  hints={[
+    'Check every lookup function: if a key might be missing, return T | None and narrow before calling methods on the result.',
+  ]}
+>
+  In your personal practice project, write a small `inventory.py` module with functions to look up item prices (`dict[str, float] -> float | None`), compute a subtotal (`list[tuple[str, int]]`), and filter tags (`set[str]`). Annotate every parameter and return value, call all user-defined functions with explicit keyword arguments, and verify with `uv run pyright` and `uv run ruff check .`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M10-EX2"
+  title="Model a Typed JSON Pipeline with TypedDict, Literal, Protocol & Generics"
+  difficulty="intermediate"
+  prerequisites={['M10-EX1']}
+  objectives={[
+    'Combine TypedDict, Literal, @dataclass(frozen=True, slots=True), Protocol, and a PEP 695 generic helper.',
+    'Demonstrate that Pyright catches invalid Literal values and missing TypedDict keys before execution.',
+  ]}
+  acceptanceCriteria={[
+    'Defines a TypedDict for raw task JSON, a frozen slotted Task dataclass, and a Literal["low", "medium", "high"] priority type.',
+    'Defines a Renderable Protocol implemented by at least two unrelated dataclasses.',
+    'Includes a generic function def pick_first[T](items: Sequence[T]) -> T | None tested with two different element types.',
+    'uv run pyright and uv run ruff format --check . succeed cleanly.',
+  ]}
+  hints={[
+    'Temporarily pass priority="urgent" and run uv run pyright to watch Pyright catch the invalid Literal before fixing it back.',
+  ]}
+>
+  Build a `tasks_typed.py` module in your practice folder that parses raw `TypedDict` task records into frozen `Task` dataclasses with `Literal` priorities, renders both `Task` and `ProjectNote` via a shared `Renderable` `Protocol`, and selects items via a generic function.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M10-EX3"
+  title="Bridge Static Type Safety and Runtime Validation Safely"
+  difficulty="challenge"
+  prerequisites={['M10-EX2']}
+  objectives={[
+    'Prove empirically that CPython ignores annotations at runtime.',
+    'Implement a strict boundary validator that turns untrusted object/JSON data into a verified dataclass without using Any or cast().',
+  ]}
+  acceptanceCriteria={[
+    'Accepts raw_payload: object (zero Any and zero cast() calls).',
+    'Validates that raw_payload is a dict, verifies required keys, rejects booleans masquerading as ints, checks numeric ranges, and raises descriptive ValueError on bad input.',
+    'Returns a strongly typed StudentRecord dataclass that passes uv run pyright in strict mode.',
+  ]}
+  hints={[
+    'Start with if not isinstance(raw_payload, dict): raise ValueError(...).',
+    'Validate each field into a local variable of the target type before passing it to StudentRecord(...) with keyword arguments.',
+  ]}
+>
+  Write a `validate_student_payload(raw_payload: object) -> StudentRecord` boundary parser in your practice folder that rejects malformed JSON inputs (wrong types, missing keys, `True` passed as a score, out-of-range scores) with clear `ValueError` messages—while using **zero `Any`**, **zero `cast()`**, and **zero `# type: ignore`** under `uv run pyright`.
+</ExerciseCard>
+
+## 12. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 10 Knowledge Check"
+  questions={[
+    {
+      id: 'M10-Q1',
+      prompt: 'You write `def greet(name: str) -> str: return f"Hi {name}"` and call `greet(name=42)` in Python 3.12 without running Pyright. What happens at runtime?',
+      options: [
+        {
+          label: 'Python immediately raises a TypeError because 42 is not a str.',
+          explanation: 'CPython does not enforce function type annotations automatically at runtime.',
+        },
+        {
+          label: 'Python executes normally and returns "Hi 42", because type annotations are not enforced at runtime.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Python refuses to parse the file with a SyntaxError.',
+          explanation: 'The syntax is completely valid Python 3.12.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Python annotations are checked statically by tools like Pyright; CPython does not enforce them automatically at runtime.',
+    },
+    {
+      id: 'M10-Q2',
+      prompt: 'Why is `def first_item[T](items: Sequence[T]) -> T | None:` superior to `def first_item(items: list[Any]) -> Any:`?',
+      options: [
+        {
+          label: 'Generic T preserves the exact element type for callers, whereas Any turns off type checking for the returned value.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'TypeVar makes list indexing run 10x faster at runtime.',
+          explanation: 'Generics exist for static type checking and do not speed up runtime indexing.',
+        },
+        {
+          label: 'Any cannot be imported in Python 3.12.',
+          explanation: 'Any still exists in typing, though it should be avoided unless strictly justified.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Generics keep full type safety: passing Sequence[str] gives callers str | None instead of an unchecked Any.',
+    },
+    {
+      id: 'M10-Q3',
+      prompt: 'When should you choose `Protocol` instead of standard class inheritance?',
+      options: [
+        {
+          label: 'Whenever you want to check behavior (required methods/attributes) across unrelated classes without forcing a shared parent class.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Whenever you want Python to validate JSON keys at runtime.',
+          explanation: 'Protocol is a static structural typing construct, not a runtime JSON validator.',
+        },
+        {
+          label: 'Whenever you need to store fixed-length numeric tuples.',
+          explanation: 'Fixed-length tuples use tuple[int, int] syntax, not Protocol.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Protocol enables static duck typing so any class providing the required interface works cleanly without tight inheritance coupling.',
+    },
+    {
+      id: 'M10-Q4',
+      prompt: 'What does `cast(int, raw_text)` actually do when Python executes that line at runtime?',
+      options: [
+        {
+          label: 'It converts the string raw_text into an integer just like int(raw_text).',
+          explanation: 'cast() performs zero type conversion at runtime.',
+        },
+        {
+          label: 'It returns raw_text unchanged and only tells the static type checker to assume it is an int.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It raises a ValueError if raw_text is not an int.',
+          explanation: 'cast() performs no runtime check and never raises ValueError.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'typing.cast() is strictly a hint to the type checker and a runtime no-op—misusing it creates misleading annotations that hide runtime crashes.',
+    },
+  ]}
+/>
+
+## 13. Summary
+
+- Modern Python 3.12+ annotations use built-in generics (`list[T]`, `dict[K, V]`, `tuple[...]`, `set[T]`), `T | None`, and union types (`int | float`).
+- Use **`Literal`** for closed allowed values, **`TypedDict`** for structured dictionaries, **`@dataclass(frozen=True, slots=True)`** for domain models, **`Protocol`** for structural interfaces, and **`TypeVar` / PEP 695 `[T]`** for type-preserving generic functions.
+- Narrow unions safely with **`is not None`** and **`isinstance()`**; avoid disabling type safety with gratuitous `Any`, `cast()`, or `# type: ignore`.
+- Run **`uv run pyright`**, **`uv run ruff check .`**, and **`uv run ruff format .`** consistently—and always combine static checking with **explicit runtime validation** at external input boundaries because Python does not enforce annotations at runtime.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I annotate all user-defined functions with Python 3.12+ built-in generics, T | None, and union types.',
+    'I know when to apply Literal, TypedDict, Protocol, typed dataclasses, and generic functions (PEP 695 / TypeVar).',
+    'I run uv run pyright, uv run ruff check ., and uv run ruff format . in my practice projects.',
+    'I understand why Python does not enforce annotations at runtime and write explicit runtime validation for untrusted external data.',
+  ]}
+/>
+
+## 14. Further Reading & Official References
+
+- [Python Standard Library — typing (Support for type hints)](https://docs.python.org/3/library/typing.html)
+- [Python Typing Specification — Typing Council](https://typing.python.org/en/latest/spec/)
+- [PEP 695 — Type Parameter Syntax (Python 3.12)](https://peps.python.org/pep-0695/)
+- [Pyright Official Documentation](https://microsoft.github.io/pyright/)
+- [Ruff Official Documentation — Astral](https://docs.astral.sh/ruff/)

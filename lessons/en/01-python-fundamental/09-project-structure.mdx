@@ -1,0 +1,537 @@
+---
+title: 09 — Python Project Structure
+description: Design clean, maintainable, and reproducible Python 3.12+ projects using separation of concerns, src/ layouts, pyproject.toml, uv, and environment configuration.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="60–75 minutes"
+  prerequisites={[
+    'Module 01 — Python Environment and uv (pyproject.toml, uv.lock, uv run)',
+    'Module 07 — File Processing (pathlib.Path and JSON/CSV handling)',
+    'Module 08 — Modules and Packages (packages, __init__.py, python -m)',
+  ]}
+  items={[
+    'Explain why predictable project structure improves readability, testing, and long-term maintainability.',
+    'Decide when a single-file script is enough versus when a multi-file package is warranted.',
+    'Apply separation of concerns to isolate models, pure logic, I/O, configuration, and CLI entry points.',
+    'Configure runnable entry points with __main__.py and [project.scripts] in pyproject.toml.',
+    'Load external settings safely from configuration files (tomllib) and environment variables (os.getenv).',
+    'Explain why the conceptual src/ layout prevents accidental local-import bugs during testing.',
+    'Use .gitignore, pyproject.toml, uv, and uv.lock to guarantee reproducible environments across machines.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Writing code that runs today is only half of software engineering. The harder half is writing a project that **you can still understand, test, and safely change three months from now**—and that another developer can clone and run on a brand-new machine in under a minute.
+
+Without a clear project structure, files scatter across folders, configuration values get hardcoded inside math functions, secrets leak into Git history, and tests pass locally while failing everywhere else. A clean layout turns a tangle of scripts into a real engineering workspace.
+
+## 1. Single-File vs. Multi-File Projects
+
+Not every problem deserves ten folders on day one. Good engineers scale structure to match complexity:
+
+<ConceptComparison
+  title="When to Stay Single-File vs. Graduate to a Multi-File Project"
+  leftTitle="Single-File Script"
+  rightTitle="Multi-File Package Project"
+  rows={[
+    {
+      aspect: 'Typical size',
+      left: 'Roughly 20–150 lines doing one focused automation task.',
+      right: 'Hundreds of lines with multiple responsibilities (parsing, rules, reporting, CLI).',
+    },
+    {
+      aspect: 'Testing needs',
+      left: 'Manual spot checks or a handful of quick assertions.',
+      right: 'Dedicated tests/ suite verifying business rules independently of I/O.',
+    },
+    {
+      aspect: 'Configuration',
+      left: '1–2 command-line flags or constants at top of file.',
+      right: 'Config files, environment variables, and reproducible uv dependencies.',
+    },
+    {
+      aspect: 'Reusability',
+      left: 'One-off utility run by its author.',
+      right: 'Shared CLI tool, library, or foundation for future features.',
+    },
+  ]}
+/>
+
+## 2. Separation of Concerns
+
+**Separation of concerns** means giving each module *one clear job* so changes in one area do not ripple unpredictably into others.
+
+<Callout variant="intuition" title="The Restaurant Kitchen Analogy">
+  In a well-run restaurant, the cashier takes orders, the chef cooks, and the pantry stores ingredients. If the chef also had to run to the register and print receipts mid-recipe, every order would stall. In Python, keep **CLI prompts/printing** separate from **core calculations** and **file storage**.
+</Callout>
+
+Notice how cleanly responsibilities flow downward when you separate concerns:
+
+```mermaid
+flowchart TD
+    CLI["cli.py / __main__.py (Entry Point & Terminal I/O)"] --> CFG["config.py (Settings & Env Vars)"]
+    CLI --> SVC["analytics.py (Pure Business Logic)"]
+    CLI --> IO["storage.py (CSV / JSON File I/O)"]
+    SVC --> MOD["models.py (Typed Dataclasses)"]
+    IO --> MOD
+    CFG --> MOD
+```
+
+Why does this matter immediately? Because `analytics.py` takes typed Python objects (`list[StudentRecord]`) and returns typed results—without touching `print()`, `input()`, or disk files—so you can test it in milliseconds!
+
+## 3. Organizing Modules & Package Organization
+
+When grouping files inside your package, organize by **domain responsibility**, never by vague buckets:
+
+- **Good module names**: `models.py`, `calculator.py`, `csv_loader.py`, `config.py`, `cli.py`, `report_formatter.py`.
+- **Poor module names**: `utils.py`, `helpers.py`, `misc.py`, `stuff.py` (these inevitably grow into unmaintainable junk drawers).
+- **Mirror your tests**: If your package has `analytics.py` and `storage.py`, your `tests/` directory should have `test_analytics.py` and `test_storage.py`.
+
+## 4. Conceptual `src/` Layout
+
+Modern Python packaging recommends the **`src/` layout** for multi-file projects and installable tools.
+
+<Callout variant="note" title="Illustrative Example Only — Keep Curriculum src/ Untouched">
+  Every directory tree shown in this module is a **hypothetical illustrative example** for your own separate practice workspace (for example, `~/python-practice/grade-tracker`). Do **not** create Python files, packages, or `pyproject.toml` inside this learning repository's `src/` folder.
+</Callout>
+
+Here is what a clean `src/` layout looks like in a personal practice project:
+
+```text
+grade-tracker/                   # Project root (in your personal practice folder)
+├── .gitignore                   # Ignores .venv/, __pycache__/, .env, caches
+├── .python-version              # Pins Python version (e.g., 3.12)
+├── README.md                    # Setup and usage instructions
+├── pyproject.toml               # Project metadata, scripts, deps, tool configs
+├── uv.lock                      # Exact locked dependency versions & hashes
+├── config.example.toml          # Safe template for optional config files
+├── .env.example                 # Safe template documenting expected env vars
+├── src/
+│   └── grade_tracker/           # Actual import package
+│       ├── __init__.py
+│       ├── __main__.py          # Supports `uv run python -m grade_tracker`
+│       ├── cli.py               # Argument parsing & terminal output
+│       ├── config.py            # Reads TOML config & os.getenv()
+│       ├── models.py            # Typed dataclasses
+│       ├── analytics.py         # Pure calculation logic
+│       └── storage.py           # pathlib-based CSV/JSON file I/O
+└── tests/
+    ├── test_analytics.py
+    └── test_storage.py
+```
+
+### Why put the package inside `src/` instead of directly at the root?
+
+In a flat layout (`grade_tracker/` directly in the project root), Python automatically puts the current working directory at `sys.path[0]`. That means running `pytest` might silently import your raw source folder instead of the actually installed package—hiding packaging bugs like missing data files or broken `pyproject.toml` metadata until someone else installs your project!
+
+With the `src/` layout, the raw package is *not* directly on the root `sys.path`. You install the project cleanly in editable mode (which `uv sync` / `uv run` handles automatically when `[build-system]` is configured), guaranteeing your tests exercise the real installed package.
+
+## 5. Entry Points: `__main__.py` and `[project.scripts]`
+
+A well-structured project gives users a clear, official way to launch it instead of guessing which `.py` file to run.
+
+### Entry Point 1: Package `__main__.py`
+
+Placing a thin `__main__.py` inside your package lets users run the whole package with `-m`:
+
+```bash
+uv run python -m grade_tracker
+```
+
+<CodeExample
+  title="src/grade_tracker/__main__.py — Thin Package Entry Point"
+  badge="Python 3.12+"
+  expectedOutput={`Grade Tracker summary generated for 3 records.`}
+  explanation="__main__.py stays intentionally tiny: it simply delegates to cli.main() and passes the exit code to SystemExit."
+>
+```python
+def run_cli(record_count: int) -> int:
+    print(f"Grade Tracker summary generated for {record_count} records.")
+    return 0
+
+
+def main() -> None:
+    exit_code: int = run_cli(record_count=3)
+    if exit_code != 0:
+        raise SystemExit(exit_code)
+
+
+if __name__ == "__main__":
+    main()
+```
+</CodeExample>
+
+### Entry Point 2: Console Scripts in `pyproject.toml`
+
+By declaring `[project.scripts]` in `pyproject.toml`, `uv` automatically generates an executable command inside `.venv/bin/` pointing directly to your `main` function:
+
+```toml
+[project.scripts]
+grade-tracker = "grade_tracker.cli:main"
+```
+
+Users can then run the application with a clean command:
+
+```bash
+uv run grade-tracker
+```
+
+## 6. Configuration Files & Environment Variables (`os.getenv`)
+
+Never hardcode file paths, API endpoints, thresholds, or credentials inside your core Python logic. Instead, separate **code** from **configuration**:
+
+- **Configuration files** (`.toml` or `.json`): Best for structured, non-secret settings (default passing threshold, report format, input directory). Python 3.11+ includes `tomllib` right in the standard library!
+- **Environment variables** (`os.getenv`): Best for environment-specific overrides and sensitive values (API tokens, database URLs, debug flags) that must **never** be committed to Git.
+
+<CodeExample
+  title="config.py — Loading Typed Settings from TOML and Environment Variables"
+  badge="Python 3.12+"
+  expectedOutput={`AppConfig(app_name='Grade Tracker', passing_score=75.0, environment='development')`}
+  explanation="Default values come from a parsed TOML configuration, while os.getenv() lets the user override the runtime environment without editing source code."
+>
+```python
+from dataclasses import dataclass
+import os
+import tomllib
+
+
+@dataclass(frozen=True, slots=True)
+class AppConfig:
+    app_name: str
+    passing_score: float
+    environment: str
+
+
+def load_config_from_toml(toml_text: str) -> AppConfig:
+    raw_data = tomllib.loads(toml_text)
+    app_section = raw_data.get("app", {})
+    app_name: str = str(app_section.get("name", "Grade Tracker"))
+    passing_score: float = float(app_section.get("passing_score", 70.0))
+    environment: str = os.getenv("APP_ENV", "development")
+    return AppConfig(
+        app_name=app_name,
+        passing_score=passing_score,
+        environment=environment,
+    )
+
+
+sample_toml: str = """
+[app]
+name = "Grade Tracker"
+passing_score = 75.0
+"""
+
+config = load_config_from_toml(toml_text=sample_toml)
+print(config)
+```
+</CodeExample>
+
+<Callout variant="mistake" title="Never Commit Secrets or .env Files">
+  If you store local environment variables in a `.env` file, add `.env` to `.gitignore` immediately. Commit a safe `.env.example` containing placeholder values (`APP_ENV=development`, `API_KEY=replace-me`) so teammates know which variables are expected without exposing real secrets.
+</Callout>
+
+## 7. Essential `.gitignore` for Python Projects
+
+Every Python repository needs a clean `.gitignore` so temporary caches, virtual environments, and local secrets never pollute Git commits:
+
+```gitignore
+# Virtual environments
+.venv/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Packaging build artifacts
+dist/
+build/
+*.egg-info/
+
+# Local secrets & OS noise
+.env
+.DS_Store
+```
+
+## 8. `pyproject.toml`: The Single Control Center
+
+Modern Python unifies metadata, dependencies, build settings, and tool configurations inside one standard file: **`pyproject.toml`**.
+
+```toml
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "grade-tracker"
+version = "0.1.0"
+description = "Analyze student grade CSV files cleanly"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+grade-tracker = "grade_tracker.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grade_tracker"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+```
+
+Putting Ruff, Pyright, and pytest settings inside `pyproject.toml` guarantees every contributor runs the exact same rules automatically without remembering long CLI flags.
+
+## 9. Dependency Management, Lockfiles, Reproducibility & Maintainability
+
+Good project structure goes hand in hand with isolated, reproducible environments:
+
+<Figure
+  src="/learning-ai/media/lessons/uv-environment-isolation.svg"
+  alt="Diagram showing per-project .venv isolation, pyproject.toml, and uv.lock managed by uv"
+  caption="Each project keeps its own isolated .venv, declared pyproject.toml, and exact uv.lock so builds remain reproducible across every machine."
+  lightSurface={true}
+/>
+
+### How the pieces work together for reproducibility
+
+1. **Declare intent in `pyproject.toml`**: Use `uv add <pkg>` for runtime dependencies and `uv add --dev <pkg>` for developer tools.
+2. **Pin exact resolution in `uv.lock`**: `uv` locks every direct and transitive package version plus cryptographic hashes.
+3. **Pin the Python interpreter in `.python-version`**: Tells `uv` which Python minor version (`3.12`) the project expects.
+4. **Reproduce anywhere with `uv sync --frozen`**: On a collaborator's laptop or CI runner, `uv sync --frozen` recreates `.venv/` using the exact versions from `uv.lock` without silently upgrading packages.
+
+### Maintainability checklist for growing projects
+
+- Keep functions small, typed, and pure whenever possible.
+- Keep README setup instructions short enough to copy-paste (`uv sync` → `uv run pytest` → `uv run grade-tracker`).
+- Run `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and `uv run pytest` before every commit.
+
+## 10. Common Project-Structure Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Dumping Everything into utils.py or helpers.py">
+  A file named `utils.py` attracts unrelated functions until nobody knows where anything lives. Name modules after what they actually own (`date_parsing.py`, `score_stats.py`, `csv_writer.py`).
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Hardcoding Machine-Specific Absolute Paths">
+  Writing `Path("/home/alex/Desktop/data.csv")` breaks immediately on every other machine. Accept paths as function parameters, CLI arguments, config values, or environment variables, and manipulate them using `pathlib.Path`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Mixing input()/print() Inside Core Logic">
+  If `calculate_average()` calls `input()` to ask for grades and `print()` to display the answer, you cannot reuse it in a web app, batch script, or unit test. Keep I/O at the boundary (`cli.py`) and pass plain data into core functions.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 4: Missing uv.lock or Committing .venv/">
+  Omitting `uv.lock` invites subtle version drift across machines, while committing `.venv/` bloats Git with thousands of OS-specific files. Always commit `pyproject.toml` + `uv.lock` and ignore `.venv/`.
+</Callout>
+
+## 11. Practical Exercises
+
+<ExerciseCard
+  id="M09-EX1"
+  title="Scaffold a Clean src/-Layout Practice Project with uv"
+  difficulty="basic"
+  prerequisites={['Module 01 — uv', 'Module 08 — Modules and Packages']}
+  objectives={[
+    'Initialize a practice project outside this repository using the src/ layout.',
+    'Configure pyproject.toml with [project.scripts], Ruff, Pyright, and pytest.',
+  ]}
+  acceptanceCriteria={[
+    'Project lives in a personal practice directory outside this curriculum repository.',
+    'Contains pyproject.toml, uv.lock, .gitignore, src/budget_cli/__init__.py, src/budget_cli/__main__.py, and src/budget_cli/cli.py.',
+    'Both uv run python -m budget_cli and uv run budget-cli execute cleanly.',
+  ]}
+  hints={[
+    'Use uv init --package budget-cli in your personal practice folder to see how uv sets up a src/ layout automatically.',
+    'Add dev tools with uv add --dev pytest ruff pyright.',
+  ]}
+>
+  In your personal practice directory, create a `budget-cli` project using the `src/` layout, configure `[project.scripts]` and `__main__.py`, add `.gitignore`, and verify it runs both via `uv run python -m budget_cli` and via the console script name.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M09-EX2"
+  title="Refactor a Monolithic Script with Separation of Concerns"
+  difficulty="intermediate"
+  prerequisites={['M09-EX1']}
+  objectives={[
+    'Separate data models, pure calculation logic, configuration loading, and terminal I/O into focused modules.',
+    'Read settings from a TOML file via tomllib and support an environment variable override via os.getenv().',
+  ]}
+  acceptanceCriteria={[
+    'models.py defines frozen, slotted dataclasses.',
+    'analytics.py contains zero print(), input(), or file I/O calls.',
+    'config.py reads default settings from TOML and respects an environment variable override.',
+    'uv run ruff check . and uv run pyright pass with zero errors.',
+  ]}
+  hints={[
+    'Start by listing every responsibility in the script and assigning each responsibility to its own module.',
+    'Pass the loaded AppConfig object explicitly as a keyword argument rather than storing it in a global variable.',
+  ]}
+>
+  Extend your practice project by splitting it into `models.py`, `analytics.py`, `config.py`, and `cli.py`. Load a default warning threshold from a local `settings.toml` file and allow overriding the runtime mode via an environment variable (`APP_ENV`).
+</ExerciseCard>
+
+<ExerciseCard
+  id="M09-EX3"
+  title="Audit a Broken Project Blueprint for Reproducibility & Maintainability"
+  difficulty="challenge"
+  prerequisites={['M09-EX2']}
+  objectives={[
+    'Identify structural, security, and reproducibility flaws in an unstructured repository.',
+    'Design an improved src/-layout architecture with clear module boundaries.',
+  ]}
+  acceptanceCriteria={[
+    'You identify at least 5 distinct flaws (e.g., committed .venv, committed .env, stdlib shadowing, mixed I/O in logic, hardcoded paths).',
+    'You produce a clean target directory tree and pyproject.toml outline in your own notes.',
+    'You verify reproducibility in your practice project by deleting .venv and running uv sync --frozen.',
+  ]}
+  hints={[
+    'Check every item against the Common Project-Structure Mistakes and .gitignore sections.',
+  ]}
+>
+  Imagine a teammate hands you a folder containing `.venv/`, `.env` (with an API key), `csv.py`, `helpers.py` (600 lines mixing `input()`, CSV parsing, and math with hardcoded `/Users/dev/scores.csv`), and no `uv.lock`. Write a short refactoring plan fixing every structural, security, and reproducibility flaw, then test `rm -rf .venv && uv sync --frozen` in your own practice project to verify full reproducibility.
+</ExerciseCard>
+
+## 12. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 09 Knowledge Check"
+  questions={[
+    {
+      id: 'M09-Q1',
+      prompt: 'What is the main technical reason modern Python projects use a `src/` layout instead of placing the package folder directly in the project root?',
+      options: [
+        {
+          label: 'Python refuses to import packages unless they are inside a folder named src/.',
+          explanation: 'Python can import flat-layout packages too; src/ is a deliberate engineering safeguard, not a language requirement.',
+        },
+        {
+          label: 'It prevents Python from accidentally importing the raw root directory instead of the installed package during testing.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It makes Python execute bytecode twice as fast.',
+          explanation: 'Directory layout has no effect on bytecode execution speed.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Keeping the package under src/ forces tests to import the properly installed package, catching missing metadata or packaging bugs early.',
+    },
+    {
+      id: 'M09-Q2',
+      prompt: 'Why should core calculation functions in `analytics.py` avoid calling `input()` or `print()` directly?',
+      options: [
+        {
+          label: 'Because print() is deprecated in Python 3.12.',
+          explanation: 'print() is a standard built-in function and is not deprecated.',
+        },
+        {
+          label: 'Because coupling terminal I/O to business logic makes functions hard to reuse and difficult to test automatically.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because only __main__.py is allowed to call print().',
+          explanation: 'Any module can call print(), but keeping I/O in cli.py preserves separation of concerns.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Pure functions that take typed inputs and return typed outputs are trivial to unit-test and reuse across CLIs, APIs, or batch scripts.',
+    },
+    {
+      id: 'M09-Q3',
+      prompt: 'Where should a sensitive API key or machine-specific database URL be stored for local development?',
+      options: [
+        {
+          label: 'Hardcoded as a global string constant in config.py.',
+          explanation: 'Hardcoding secrets commits them to Git history permanently.',
+        },
+        {
+          label: 'Inside pyproject.toml under [project].',
+          explanation: 'pyproject.toml is committed to version control and must never hold secrets.',
+        },
+        {
+          label: 'In environment variables (read via os.getenv) or a gitignored .env file, documented via .env.example.',
+          explanation: 'Correct!',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Environment variables keep secrets out of version control while .env.example safely documents which variables are required.',
+    },
+    {
+      id: 'M09-Q4',
+      prompt: 'What does declaring `grade-tracker = "grade_tracker.cli:main"` under `[project.scripts]` in `pyproject.toml` accomplish?',
+      options: [
+        {
+          label: 'It registers an installable CLI command (runnable via `uv run grade-tracker`) that invokes main() inside grade_tracker.cli.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'It automatically runs grade_tracker every time you open a terminal.',
+          explanation: 'It only creates an executable entry-point command; it does not auto-run on shell startup.',
+        },
+        {
+          label: 'It downloads a third-party package named grade-tracker from PyPI.',
+          explanation: 'External packages are declared under dependencies, not [project.scripts].',
+        },
+      ],
+      correctIndex: 0,
+      explanation: '[project.scripts] tells the build backend and uv to expose a clean command-line entry point mapped to module:function.',
+    },
+  ]}
+/>
+
+## 13. Summary
+
+- Scale structure deliberately: stay single-file for tiny scripts, and adopt a multi-file **`src/` layout** as soon as a project has multiple concerns or automated tests.
+- Apply **separation of concerns**: isolate models, pure logic, file I/O, configuration, and CLI entry points (`__main__.py` and `[project.scripts]`).
+- Keep configuration outside code using **TOML/JSON files** (`tomllib`) and **environment variables** (`os.getenv`), and never commit `.env` or `.venv/` (use `.gitignore`).
+- Treat **`pyproject.toml`**, **`.python-version`**, and **`uv.lock`** as your reproducibility contract so `uv sync --frozen` recreates identical environments anywhere.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can explain separation of concerns and design clean module boundaries without a dumping-ground utils.py.',
+    'I understand why the conceptual src/ layout protects against accidental local-import bugs during testing.',
+    'I can configure __main__.py, [project.scripts], Ruff, Pyright, and pytest inside pyproject.toml.',
+    'I know how to load settings safely via tomllib and os.getenv() while protecting secrets with .gitignore.',
+  ]}
+/>
+
+## 14. Further Reading & Official References
+
+- [Python Packaging User Guide — src layout vs flat layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
+- [Python Packaging User Guide — Writing your pyproject.toml](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
+- [uv Official Documentation — Working on Projects & Packages](https://docs.astral.sh/uv/concepts/projects/layout/)
+- [Python Standard Library — tomllib (Parse TOML files)](https://docs.python.org/3/library/tomllib.html)
+- [Python Standard Library — os.getenv](https://docs.python.org/3/library/os.html#os.getenv)

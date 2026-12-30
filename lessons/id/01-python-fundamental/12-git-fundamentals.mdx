@@ -1,0 +1,570 @@
+---
+title: 12 — Fundamental Git
+description: Kuasai dasar version control dengan Git—working tree, staging area, atomic commit, branch, merge, .gitignore, remote repository, dan penyelesaian merge conflict secara aman.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<Figure
+  src="https://commons.wikimedia.org/wiki/Special:FilePath/Git-logo.svg"
+  alt="Logo resmi sistem version control Git"
+  caption="Git adalah sistem version control terdistribusi standar industri untuk melacak perubahan kode secara aman pada proyek pribadi maupun tim."
+  sourceLabel="Jason Long / Wikimedia Commons (CC BY 3.0)"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Git-logo.svg"
+  lightSurface={true}
+  maxWidth="140px"
+/>
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="60–75 menit"
+  prerequisites={[
+    'Navigasi terminal dasar (cd, mkdir, ls)',
+    'Modul 01 (file proyek uv: pyproject.toml, uv.lock, .venv/)',
+    'Modul 11 (menjalankan tes lewat uv run pytest)',
+  ]}
+  items={[
+    'Menjelaskan apa itu version control dan mengapa Git wajib dikuasai untuk setiap proyek software dan AI.',
+    'Melacak perpindahan perubahan antar working tree, staging area, local repository, dan remote repository.',
+    'Membuat atomic commit yang bersih dengan pesan Conventional Commits serta melindungi file sensitif lewat .gitignore.',
+    'Bekerja secara aman di feature branch, menggabungkan perubahan, serta membedakan fast-forward dan 3-way merge.',
+    'Memahami penyebab merge conflict dan menyelesaikannya langkah demi langkah tanpa kehilangan kode.',
+    'Menjalankan alur kerja Git harian yang terintegrasi dengan Ruff, Pyright, dan pytest.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Hampir semua orang pernah menyimpan file bernama `proyek.py`, `proyek_v2.py`, `proyek_final.py`, hingga `proyek_final_BENAR_FINAL.py`. Begitu ada bagian yang rusak, kamu tidak tahu baris mana yang berubah, mengapa diubah, atau bagaimana menggabungkan suntingan rekan timmu tanpa saling menimpa.
+
+**Git** menggantikan salinan manual yang rapuh dengan mesin waktu terstruktur untuk kodemu. Di dunia rekayasa perangkat lunak dan AI, Git memungkinkanmu bereksperimen bebas di branch terpisah, memverifikasi setiap perubahan dengan tes, dan berkolaborasi secara rapi.
+
+<Callout variant="note" title="Praktikkan Hanya di Folder Latihan Pribadi Baru" lang="id">
+  Jalankan seluruh perintah Git di modul ini di dalam folder latihan baru milikmu sendiri (misalnya `~/python-practice/git-sandbox`). Jangan pernah melakukan commit latihan, penghapusan branch, atau perubahan konfigurasi di dalam repositori kurikulum ini, dan jangan ubah konfigurasi Git/GPG globalmu.
+</Callout>
+
+## 1. Apa Itu Version Control & Mengapa Git Penting
+
+**Version Control System (VCS)** adalah sistem yang merekam rekam jejak (*snapshot*) file proyek dari waktu ke waktu sehingga kamu bisa meninjau riwayat, membandingkan perbedaan baris, membatalkan kesalahan, dan berkolaborasi secara bersamaan.
+
+**Git** adalah **Distributed Version Control System (DVCS)**:
+- Setiap komputer pengembang menyimpan **salinan lengkap** seluruh riwayat proyek—bukan hanya versi file terakhir.
+- Hampir semua operasi (`git status`, `git diff`, `git commit`, `git switch`, `git log`) berjalan **secara lokal dan instan**, bahkan saat offline.
+- Branch yang sangat ringan membuat eksperimen fitur atau perbaikan bug terasa aman tanpa mengganggu versi utama yang stabil.
+
+## 2. Konsep Repositori & Tiga Area Lokal Git
+
+**Repositori Git** (*repo*) adalah folder proyek yang memuat folder tersembunyi `.git/` tempat Git menyimpan seluruh database objek, riwayat commit, dan penunjuk branch.
+
+- **`git init`**: Mengubah folder biasa menjadi repositori Git lokal baru (membuat folder `.git/`).
+- **`git clone <url>`**: Mengunduh repositori remote yang sudah ada—beserta seluruh riwayatnya—ke folder lokal baru.
+
+Di komputermu sendiri, Git membagi pekerjaan ke dalam **tiga area lokal utama**, ditambah **remote repository** opsional di server:
+
+<Figure
+  src="https://upload.wikimedia.org/wikipedia/commons/d/d8/Git_operations.svg"
+  alt="Diagram alur operasi Git antara Working Directory, Staging Area (Index), Local Repository, dan Remote Repository"
+  caption="Setiap perintah inti Git memindahkan atau membandingkan perubahan di antara empat zona: Working Directory, Staging Area (Index), Local Repository, dan Remote Repository."
+  sourceLabel="Wikimedia Commons (File:Git_operations.svg)"
+  sourceUrl="https://commons.wikimedia.org/wiki/File:Git_operations.svg"
+  lightSurface={true}
+/>
+
+### 2.1. Working Tree (Direktori Kerja)
+
+**Working tree** adalah file dan folder nyata di disk yang sedang kamu buka dan edit di editor kode. Status file di working tree umumnya:
+- **Untracked**: File baru yang belum pernah dicatat oleh Git.
+- **Modified**: File terlacak yang isinya di disk sudah berbeda dari commit terakhir.
+
+Perintah inspeksi aman (hanya membaca, tidak pernah mengubah file):
+
+```bash
+# Melihat branch aktif, file staged, file termodifikasi, dan file untracked
+git status
+
+# Melihat perbedaan baris demi baris yang belum di-stage
+git diff
+```
+
+### 2.2. Staging Area (Index)
+
+**Staging area** (disebut juga **index**) adalah area persiapan tempat kamu memilih *secara persis* perubahan file mana saja yang akan dimasukkan ke commit berikutnya. Bayangkan seperti memilih barang tertentu untuk dimasukkan ke kotak paket sebelum kotak ditutup rapat.
+
+```bash
+# Memasukkan file tertentu ke staging area untuk commit berikutnya
+git add calculator.py
+
+# Meninjau diff eksak yang sudah di-stage sebelum melakukan commit
+git diff --staged
+
+# Mengeluarkan file dari staging area secara aman tanpa menghapus editan di disk
+git restore --staged calculator.py
+```
+
+### 2.3. Commits (Riwayat Repositori Lokal)
+
+**Commit** adalah *snapshot* permanen dan tidak berubah (*immutable*) dari seluruh isi staging area. Setiap commit menyimpan:
+1. ID hash kriptografis unik (mis. `a1b2c3d`).
+2. Penunjuk ke commit induk (*parent commit*).
+3. Nama penulis, email, dan waktu pembuatan.
+4. Pesan commit yang menjelaskan tujuan perubahan.
+
+```bash
+# Merekam snapshot dari staging area dengan pesan yang jelas
+git commit -m "feat(calculator): add safe division helper"
+
+# Melihat riwayat commit ringkas satu baris per commit
+git log --oneline -n 5
+```
+
+## 3. `.gitignore` untuk Proyek Python (`uv`) Modern
+
+Tidak semua file di folder proyek boleh masuk ke riwayat Git. Cache hasil eksekusi, sampah sistem operasi, binary `.venv/`, dan kunci rahasia (`.env`) wajib dikecualikan menggunakan file **`.gitignore`** di root repositori.
+
+<CodeExample
+  lang="id"
+  title=".gitignore — Aturan Standar Proyek Python + uv Fase 01"
+  badge="Git · Python 3.12+"
+  expectedOutput={`$ git status
+On branch main
+Untracked files:
+  .gitignore
+  pyproject.toml
+  uv.lock
+  calculator.py
+(Perhatikan: .venv/, __pycache__/, .pytest_cache/, dan .env otomatis disembunyikan!)`}
+  explanation="Git mengabaikan file yang cocok dengan pola di .gitignore sehingga binary .venv/ dan rahasia lokal tidak bocor ke commit, sementara pyproject.toml dan uv.lock tetap terlacak demi lingkungan yang reproducible."
+>
+```gitignore
+# Virtual environment (bisa dibangun ulang kapan saja dengan `uv sync`)
+.venv/
+
+# Bytecode Python & cache alat pengembangan
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Rahasia lingkungan lokal & metadata OS
+.env
+.env.local
+.DS_Store
+```
+</CodeExample>
+
+<Callout variant="tip" title="Selalu Commit pyproject.toml dan uv.lock" lang="id">
+  `.venv/` wajib masuk `.gitignore`, sedangkan `pyproject.toml` dan `uv.lock` **harus** di-commit agar rekan tim bisa menjalankan `uv sync` dan mereproduksi lingkungan yang persis sama.
+</Callout>
+
+## 4. Branches (Cabang) & Merging (Penggabungan)
+
+**Branch** di Git bukanlah salinan folder berukuran besar—melainkan sekadar label penunjuk yang sangat ringan ke sebuah commit tertentu. Penunjuk khusus bernama **`HEAD`** menandai branch mana yang sedang aktif kamu pakai.
+
+### Perintah branch modern yang aman
+
+```bash
+# Menampilkan daftar branch lokal (branch aktif ditandai tanda *)
+git branch
+
+# Membuat feature branch baru sekaligus langsung berpindah ke sana
+git switch -c feat/discount-calculator
+
+# Kembali ke branch main
+git switch main
+
+# Memvisualisasikan grafik riwayat branch di terminal
+git log --oneline --graph --all
+```
+
+### Merging: Fast-Forward vs. 3-Way Merge
+
+Setelah fitur di branch selesai dan lolos semua tes, pindah ke branch tujuan (`main`) lalu jalankan `git merge`:
+
+```bash
+git switch main
+git merge feat/discount-calculator
+```
+
+Bergantung pada apakah `main` menerima commit baru selama kamu mengerjakan feature branch, Git memakai salah satu dari dua strategi penggabungan:
+
+<ConceptComparison
+  lang="id"
+  title="Fast-Forward Merge vs. 3-Way Merge"
+  leftTitle="Fast-Forward Merge"
+  rightTitle="3-Way Merge"
+  rows={[
+    {
+      aspect: 'Kapan terjadi',
+      left: 'Branch tujuan (main) TIDAK punya commit baru sejak branch fitur dibuat',
+      right: 'Baik main maupun branch fitur sama-sama bergerak dengan commit baru',
+    },
+    {
+      aspect: 'Yang dilakukan Git',
+      left: 'Cukup menggeser pointer main maju ke ujung commit branch fitur',
+      right: 'Membandingkan leluhur bersama + kedua ujung branch lalu membuat merge commit baru',
+    },
+    {
+      aspect: 'Bentuk grafik commit',
+      left: 'Garis lurus linear tanpa percabangan',
+      right: 'Grafik berbentuk belah ketupat dengan merge commit berinduk dua',
+    },
+    {
+      aspect: 'Risiko konflik',
+      left: 'Nol (tidak ada perubahan yang saling bertabrakan)',
+      right: 'Mungkin terjadi hanya jika kedua branch mengubah baris persis sama secara berbeda',
+    },
+  ]}
+/>
+
+```mermaid
+flowchart LR
+    C1["C1: init proyek"] --> C2["C2: tambah pricing.py"]
+    C2 --> C3["C3 (main): ubah tarif pajak"]
+    C2 --> F1["F1 (feat/discount): tambah fungsi diskon"]
+    F1 --> F2["F2 (feat/discount): tambah tes pytest"]
+    C3 --> M["M: Merge feat/discount ke main"]
+    F2 --> M
+    M --> Check{"Baris sama diubah?"}
+    Check -- "Tidak" --> Clean["3-Way Merge Commit Bersih"]
+    Check -- "Ya" --> Conflict["Penanda Konflik di Working Tree"]
+    Conflict --> Resolve["Edit File + Jalankan uv run pytest"]
+    Resolve --> Finish["git add + git commit"]
+```
+
+## 5. Remote Repositories
+
+**Remote repository** adalah salinan repositori Git yang disimpan di server (seperti GitHub, GitLab, atau Bitbucket). Secara konvensi, remote utama dinamai **`origin`**.
+
+| Perintah | Efek Eksak |
+| --- | --- |
+| `git remote -v` | Menampilkan daftar nama remote dan URL-nya (hanya baca). |
+| `git fetch origin` | Mengunduh commit/branch terbaru dari `origin` ke referensi pelacak **tanpa** mengubah working tree. |
+| `git pull origin main` | Menjalankan `git fetch` lalu langsung menggabungkan commit terbaru ke branch lokal aktif. |
+| `git push -u origin feat/discount` | Mengunggah commit branch lokal ke `origin` dan menautkan pelacakan upstream (`-u`) untuk push berikutnya. |
+
+<Callout variant="intuition" title="Gunakan Fetch Dulu Saat Ragu" lang="id">
+  `git fetch` 100% aman dan tidak mengubah file kerjamu: perintah ini hanya memperbarui pengetahuan Git tentang perubahan di server. Saat kamu siap menggabungkannya, barulah jalankan `git pull` atau `git merge`.
+</Callout>
+
+## 6. Pesan Commit (Conventional Commits) & Atomic Commits
+
+### Menulis pesan Conventional Commits yang jelas
+
+Riwayat commit adalah buku harian proyek bagi dirimu di masa depan dan rekan tim. Format **Conventional Commits** menjaga riwayat tetap terstruktur dan mudah dipindai:
+
+```text
+<type>(<scope-opsional>): <ringkasan singkat bentuk imperatif>
+```
+
+Tipe yang paling sering dipakai:
+- `feat`: Fitur baru (`feat(pricing): add tiered student discount`).
+- `fix`: Perbaikan bug (`fix(stats): handle empty score list with ValueError`).
+- `test`: Penambahan/perbaikan tes (`test(pricing): add parametrized edge cases`).
+- `docs`: Perubahan dokumentasi (`docs(readme): document uv sync workflow`).
+- `refactor`: Perapian struktur kode tanpa mengubah perilaku (`refactor(io): inject Path into loader`).
+- `chore`: Konfigurasi alat atau pemeliharaan (`chore(git): add Python cache entries to .gitignore`).
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah vs. Pesan Conventional Commits yang Baik"
+  badge="Kebersihan Commit"
+  expectedOutput={`Output git log --oneline yang baik:
+f92c1a4 test(pricing): add parametrized boundary tests for apply_discount
+8b4e0d1 feat(pricing): add apply_discount with input validation
+3c1a7b2 chore(git): ignore .venv and Python cache directories`}
+  explanation="Pesan samar seperti 'update' atau 'fix stuff' memaksa rekan tim membaca seluruh diff hanya untuk menebak maksudmu. Conventional Commits yang imperatif langsung menjelaskan ruang lingkup dan tujuan dalam satu baris."
+>
+```text
+# Contoh Salah — pesan commit samar dan tidak informatif
+git commit -m "update"
+git commit -m "fix stuff"
+git commit -m "final changes working now"
+
+# Contoh Baik — jelas, terarah, dan memakai Conventional Commits
+git commit -m "chore(git): ignore .venv and Python cache directories"
+git commit -m "feat(pricing): add apply_discount with input validation"
+git commit -m "test(pricing): add parametrized boundary tests for apply_discount"
+```
+</CodeExample>
+
+### Atomic Commits
+
+**Atomic commit** adalah commit yang hanya memuat **satu perubahan logis yang utuh**:
+- Jangan mencampur pembaruan `.gitignore`, pemformatan 12 file, dan fitur baru ke dalam satu commit raksasa.
+- Jika satu atomic commit ternyata membawa bug, kamu bisa membatalkannya secara bersih memakai `git revert <hash-commit>` tanpa ikut menghapus perbaikan lain.
+- Idealnya, setiap atomic commit tetap membuat seluruh *test suite* (`uv run pytest`) lolos.
+
+## 7. Merge Conflicts & Penyelesaian Konflik Dasar
+
+**Merge conflict** bukanlah kerusakan data—melainkan Git berhenti sejenak dan meminta manusia memutuskan karena **dua branch mengubah baris yang persis sama secara berbeda**.
+
+Misalkan `main` mengubah batas maksimum diskon menjadi `40.0`, sementara branch `feat/holiday-cap` mengubah baris yang sama menjadi `50.0`. Saat `git merge feat/holiday-cap` dijalankan, Git menyisipkan penanda konflik ke file tersebut:
+
+<CodeExample
+  lang="id"
+  title="pricing.py — Membaca dan Menyelesaikan Penanda Konflik Git"
+  badge="Python 3.12+ · Resolusi Konflik"
+  expectedOutput={`Final price with resolved cap: 150.00`}
+  explanation="Git menandai versi branch aktif (HEAD) di antara `<<<<<<< HEAD` dan `=======`, serta versi branch masuk di antara `=======` dan `>>>>>>> feat/holiday-cap`. Setelah memilih atau menggabungkan logika yang benar, hapus ketiga baris penanda, pastikan tes lolos, lalu git add dan git commit."
+>
+```python
+# --- SEBELUM RESOLUSI (penanda konflik disisipkan Git) ---
+# <<<<<<< HEAD
+# MAX_DISCOUNT_PERCENT: float = 40.0
+# =======
+# MAX_DISCOUNT_PERCENT: float = 50.0
+# >>>>>>> feat/holiday-cap
+
+# --- SESUDAH RESOLUSI (kode Python 3.12+ bersih tanpa penanda konflik) ---
+MAX_DISCOUNT_PERCENT: float = 50.0
+
+
+def apply_capped_discount(price: float, requested_percent: float) -> float:
+    if price < 0 or requested_percent < 0:
+        raise ValueError("price and requested_percent must be non-negative")
+    effective_percent = min(requested_percent, MAX_DISCOUNT_PERCENT)
+    return price * (1.0 - effective_percent / 100.0)
+
+
+discounted = apply_capped_discount(price=300.0, requested_percent=65.0)
+print(f"Final price with resolved cap: {discounted:.2f}")
+```
+</CodeExample>
+
+### Langkah aman menyelesaikan merge conflict
+
+1. **Inspeksi**: Jalankan `git status` untuk melihat file mana saja yang berstatus `both modified`.
+2. **Putuskan & Edit**: Buka tiap file berkonflik, bandingkan kedua versi, pertahankan kode final yang benar, lalu **hapus seluruh baris `<<<<<<<`, `=======`, dan `>>>>>>>`**.
+3. **Verifikasi**: Jalankan `uv run ruff check . && uv run pyright && uv run pytest` untuk memastikan tidak ada `SyntaxError` dan seluruh tes lolos.
+4. **Stage**: Tandai file sudah terselesaikan dengan `git add pricing.py`.
+5. **Selesaikan merge**: Jalankan `git commit` (Git otomatis menyiapkan pesan merge commit bawaan).
+
+<Callout variant="tip" title="Tombol Batal Aman: git merge --abort" lang="id">
+  Jika sewaktu-waktu kamu bingung di tengah konflik dan ingin kembali persis ke kondisi sebelum merge dimulai, jalankan `git merge --abort`. Tidak ada riwayat commit yang hilang.
+</Callout>
+
+## 8. Alur Kerja Git Harian (Typical Git Workflow)
+
+Menggabungkan seluruh konsep di atas, berikut alur kerja *feature-branch* aman yang dipakai pengembang Python setiap hari:
+
+```bash
+# 1. Mulai dari branch main yang mutakhir (di repositori latihan pribadimu)
+git switch main
+git pull origin main
+
+# 2. Buat branch deskriptif khusus untuk satu tugas
+git switch -c feat/expense-summary
+
+# 3. Edit kode dan tulis tes pytest, lalu verifikasi kualitas secara lokal
+uv run ruff check .
+uv run pyright
+uv run pytest -v
+
+# 4. Periksa perubahan sebelum di-stage
+git status
+git diff
+
+# 5. Stage file spesifik dan tinjau staged diff
+git add expenses.py tests/test_expenses.py
+git diff --staged
+
+# 6. Buat atomic commit yang rapi
+git commit -m "feat(expenses): add typed summary calculator and unit tests"
+
+# 7. Push branch fitur ke remote untuk code review / Pull Request
+git push -u origin feat/expense-summary
+```
+
+## 9. Kesalahan Umum dalam Menggunakan Git
+
+<Callout variant="mistake" title="Kesalahan 1: Menjalankan git add . Tanpa Memeriksa git status" lang="id">
+  Mengetik `git add .` secara membabi buta sering tidak sengaja memasukkan skrip uji sementara, file CSV besar, atau file `.env` berisi rahasia. Selalu periksa `git status` dan `git diff` dulu, lalu biasakan menyebut nama file secara eksplisit.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Meninggalkan Penanda Konflik di Dalam File Python" lang="id">
+  Jika kamu lupa menghapus baris `<<<<<<< HEAD` atau `=======` sebelum commit, Python akan langsung gagal dengan `SyntaxError`. Selalu jalankan `uv run ruff check .` dan `uv run pytest` sesudah menyelesaikan konflik.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Bekerja Langsung di main atau Memakai Perintah Destruktif" lang="id">
+  Melakukan eksperimen langsung di `main` berisiko merusak versi stabil. Lebih berbahaya lagi, perintah seperti `git push --force` atau `git reset --hard` bisa menghapus kerja belum ter-commit atau menulis ulang riwayat tim—hindari sepenuhnya sebagai pemula.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Meng-commit .venv/ atau __pycache__/" lang="id">
+  Meng-commit `.venv/` memenuhi repositori dengan ribuan file spesifik sistem operasi. Buat `.gitignore` segera setelah `git init` agar file turunan tidak pernah terlacak sejak commit pertama.
+</Callout>
+
+## 10. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M12-EX1"
+  title="Inisialisasi Repo Python Lokal dengan .gitignore dan Atomic Commits"
+  difficulty="basic"
+  prerequisites={['Git terpasang di komputer', 'Folder latihan pribadi di luar repositori ini']}
+  objectives={[
+    'Menginisialisasi repositori Git lokal dengan git init dan menyiapkan .gitignore Python.',
+    'Mempraktikkan siklus working tree → staging area → commit dengan Conventional Commits.',
+  ]}
+  acceptanceCriteria={[
+    'Folder latihan baru (mis. ~/python-practice/git-basics-lab) diinisialisasi dengan git init.',
+    'Atomic commit pertama menambahkan .gitignore yang mengabaikan .venv/, __pycache__/, dan .pytest_cache/.',
+    'Atomic commit kedua menambahkan modul Python bertipe (mis. greeter.py) dengan explicit keyword arguments.',
+    'Atomic commit ketiga menambahkan tests/test_greeter.py yang lolos uv run pytest.',
+    'git log --oneline menampilkan 3 Conventional Commits rapi dan git status bersih.',
+  ]}
+  hints={[
+    'Cek git status setelah membuat .venv/ lewat uv sync untuk memastikan .venv/ TIDAK muncul di daftar Untracked files.',
+    'Gunakan git diff --staged sebelum tiap git commit agar hanya file yang tepat yang masuk.',
+  ]}
+>
+  Di folder baru di luar repositori kurikulum ini, inisialisasi repo Git dan proyek `uv`, buat `.gitignore` Python yang tepat, lalu lakukan tiga atomic commit terpisah: konfigurasi `.gitignore` + `pyproject.toml`/`uv.lock`, satu modul Python bertipe, dan file tes `pytest`-nya.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M12-EX2"
+  title="Buat, Picu, dan Selesaikan Merge Conflict Terkendali Secara Aman"
+  difficulty="challenge"
+  prerequisites={['M12-EX1']}
+  objectives={[
+    'Mempraktikkan pembuatan branch dengan git switch -c dan penggabungan dengan git merge.',
+    'Membuat konflik 1 baris yang aman di repo latihan lokal lalu menyelesaikannya sampai bersih.',
+  ]}
+  acceptanceCriteria={[
+    'Branch feat/tax-rate mengubah konstanta TAX_RATE di config.py dan meng-commit-nya.',
+    'Branch main secara terpisah mengubah baris TAX_RATE yang sama ke nilai berbeda dan meng-commit-nya.',
+    'Menjalankan git merge feat/tax-rate memicu merge conflict pada config.py.',
+    'Kamu memeriksa git status, menghapus penanda konflik secara bersih, memverifikasi uv run pytest lolos, men-stage config.py, lalu menyelesaikan merge commit.',
+    'git log --oneline --graph --all menampilkan riwayat 3-way merge berbentuk belah ketupat.',
+  ]}
+  hints={[
+    'Jika ingin mengulang latihan resolusi konflik dari awal, jalankan git merge --abort sebelum melakukan commit.',
+    'Pastikan tidak ada baris `<<<<<<<`, `=======`, atau `>>>>>>>` tersisa sebelum git add.',
+  ]}
+>
+  Di dalam sandbox latihan `git-basics-lab` pribadimu (jangan pernah di repositori kurikulum ini), buat konflik 1 baris terkendali antara `main` dan branch `feat/tax-rate`, selesaikan secara bersih dengan tes tetap hijau, lalu tinjau grafiknya lewat `git log --oneline --graph --all`.
+</ExerciseCard>
+
+## 11. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 12"
+  questions={[
+    {
+      id: 'M12-ID-Q1',
+      prompt: 'Apa fungsi utama staging area (index) di Git?',
+      options: [
+        {
+          label: 'Mencadangkan otomatis setiap file ke GitHub setiap kali kamu menekan Save di editor.',
+          explanation: 'Staging area bersifat lokal sepenuhnya dan tidak mengunggah apa pun ke GitHub.',
+        },
+        {
+          label: 'Memungkinkanmu memilih dan meninjau himpunan perubahan eksak yang akan masuk ke atomic commit berikutnya.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Menghapus permanen semua file yang tercatat di .gitignore.',
+          explanation: 'Staging area tidak menghapus file; .gitignore hanya membuat Git mengabaikan file tersebut.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Staging memungkinkan kamu menyusun atomic commit yang terfokus meski ada beberapa perubahan sekaligus di working tree.',
+    },
+    {
+      id: 'M12-ID-Q2',
+      prompt: 'Apa perbedaan antara git fetch origin dan git pull origin main?',
+      options: [
+        {
+          label: 'git fetch mengunduh commit remote tanpa mengubah working tree, sedangkan git pull mengunduh sekaligus menggabungkannya ke branch aktif.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'git fetch mengunggah commit lokal ke GitHub, sedangkan git pull mengunduhnya.',
+          explanation: 'Mengunggah commit lokal dilakukan dengan git push, bukan git fetch.',
+        },
+        {
+          label: 'Keduanya adalah alias identik tanpa perbedaan perilaku.',
+          explanation: 'git pull menjalankan fetch + merge (atau rebase) yang langsung memperbarui branch aktif dan file kerja.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'git fetch aman dan tidak menyentuh working tree; git pull langsung mengintegrasikan perubahan dari remote.',
+    },
+    {
+      id: 'M12-ID-Q3',
+      prompt: 'Kapan Git melakukan fast-forward merge alih-alih membuat 3-way merge commit?',
+      options: [
+        {
+          label: 'Setiap kali branch fitur memiliki kurang dari 3 commit.',
+          explanation: 'Jumlah commit tidak menentukan; yang menentukan adalah apakah kedua branch sempat bercabang.',
+        },
+        {
+          label: 'Ketika branch tujuan (mis. main) tidak memiliki commit baru sejak branch fitur dibuat.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Setiap kali terjadi merge conflict.',
+          explanation: 'Merge conflict hanya terjadi saat kedua branch bercabang (3-way merge).',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Bila main belum bergerak maju, Git cukup menggeser pointer main ke ujung branch fitur.',
+    },
+    {
+      id: 'M12-ID-Q4',
+      prompt: 'Saat proses merge, Git berhenti dan melaporkan konflik di pricing.py. Urutan mana yang paling aman untuk menyelesaikannya?',
+      options: [
+        {
+          label: 'Langsung jalankan git push --force untuk menimpa branch remote.',
+          explanation: 'Jangan pernah memakai force-push untuk menghindari konflik; itu berisiko menghapus riwayat tim.',
+        },
+        {
+          label: 'Edit pricing.py untuk memilih kode yang tepat dan menghapus seluruh penanda konflik, jalankan tes, stage dengan git add pricing.py, lalu akhiri dengan git commit.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Hapus folder .git/ lalu jalankan git init dari awal.',
+          explanation: 'Menghapus .git/ akan melenyapkan seluruh riwayat commit proyekmu!',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Resolusi konflik mengikuti 4 langkah tenang: edit bersih, verifikasi lewat tes, stage dengan git add, lalu commit (atau batalkan aman dengan git merge --abort).',
+    },
+  ]}
+/>
+
+## 12. Ringkasan
+
+- **Git** melacak snapshot proyek secara lokal di tiga zona: **working tree** → **staging area (`git add`)** → **local repository (`git commit`)**, lalu disinkronkan ke **remote** (`fetch`, `pull`, `push`).
+- Lindungi setiap proyek Python sejak commit pertama dengan **`.gitignore`** yang bersih (mengabaikan `.venv/`, `__pycache__/`, cache, dan `.env`, sambil tetap melacak `pyproject.toml` dan `uv.lock`).
+- Pisahkan pekerjaan di branch (`git switch -c ...`), buat **atomic commits** dengan pesan **Conventional Commits**, dan selalu verifikasi dengan Ruff, Pyright, serta pytest.
+- Hadapi **merge conflict** dengan tenang: periksa `git status`, hapus semua penanda konflik, verifikasi tes, `git add`, lalu `git commit`—atau gunakan `git merge --abort` untuk membatalkan dengan aman.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya dapat membedakan working tree, staging area, local repo, dan remote repo.',
+    'Saya sudah membuat .gitignore untuk proyek Python uv sambil tetap melacak pyproject.toml dan uv.lock.',
+    'Saya sudah mempraktikkan branching (git switch -c), merging, dan atomic Conventional Commits di sandbox pribadi.',
+    'Saya sudah menyelesaikan merge conflict terkendali langkah demi langkah dan memahami fungsi git merge --abort.',
+    'Saya mampu mengikuti alur kerja feature-branch lengkap bersama Ruff, Pyright, dan pytest.',
+  ]}
+/>
+
+## 13. Bacaan Lanjutan & Referensi Resmi
+
+- [Buku Pro Git (Edisi ke-2, Buku Online Resmi Gratis)](https://git-scm.com/book/en/v2)
+- [Manual Referensi Resmi Git](https://git-scm.com/docs)
+- [Spesifikasi Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
+- [Templat .gitignore Python Resmi GitHub](https://github.com/github/gitignore/blob/main/Python.gitignore)

@@ -1,0 +1,546 @@
+---
+title: 09 — Struktur Proyek Python (Project Structure)
+description: Rancang proyek Python 3.12+ yang bersih, mudah dirawat, dan reproducible memakai separation of concerns, layout src/, pyproject.toml, uv, serta konfigurasi lingkungan.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="60–75 menit"
+  prerequisites={[
+    'Modul 01 — Lingkungan Python dan uv (pyproject.toml, uv.lock, uv run)',
+    'Modul 07 — Pemrosesan File (pathlib.Path dan pengolahan JSON/CSV)',
+    'Modul 08 — Modul dan Paket (package, __init__.py, python -m)',
+  ]}
+  items={[
+    'Menjelaskan mengapa struktur proyek yang terprediksi meningkatkan keterbacaan, pengujian, dan maintainability.',
+    'Menentukan kapan skrip satu file sudah cukup dan kapan proyek multi-file diperlukan.',
+    'Menerapkan separation of concerns untuk memisahkan model data, logika murni, I/O, konfigurasi, dan titik masuk CLI.',
+    'Mengonfigurasi entry point dengan __main__.py dan [project.scripts] di pyproject.toml.',
+    'Memuat pengaturan eksternal secara aman dari file konfigurasi (tomllib) dan environment variable (os.getenv).',
+    'Menjelaskan mengapa layout src/ konseptual mencegah bug import lokal saat pengujian.',
+    'Menggunakan .gitignore, pyproject.toml, uv, dan uv.lock untuk menjamin reproduksibilitas lintas komputer.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Menulis kode yang bisa berjalan hari ini barulah separuh dari rekayasa perangkat lunak. Separuh lainnya yang jauh lebih menantang adalah menyusun proyek yang **masih mudah kamu pahami, uji, dan ubah dengan aman tiga bulan lagi**—serta bisa langsung dijalankan rekan tim di komputer baru dalam hitungan detik.
+
+Tanpa struktur proyek yang jelas, file tercecer, konfigurasi ditanam keras (*hardcoded*) di dalam fungsi hitung, rahasia bocor ke riwayat Git, dan pengujian lolos di laptopmu namun gagal di tempat lain. Struktur yang rapi mengubah tumpukan skrip menjadi ruang kerja rekayasa yang sesungguhnya.
+
+## 1. Proyek Satu File vs. Multi-File
+
+Tidak semua tugas kecil butuh sepuluh folder sejak hari pertama. Insinyur yang baik menyesuaikan struktur dengan skala masalah:
+
+<ConceptComparison
+  lang="id"
+  title="Kapan Cukup Satu File vs. Beralih ke Proyek Multi-File"
+  leftTitle="Skrip Satu File"
+  rightTitle="Proyek Paket Multi-File"
+  rows={[
+    {
+      aspect: 'Ukuran umum',
+      left: 'Sekitar 20–150 baris untuk satu tugas otomasi singkat.',
+      right: 'Ratusan baris dengan beberapa tanggung jawab (parsing, aturan bisnis, laporan, CLI).',
+    },
+    {
+      aspect: 'Kebutuhan pengujian',
+      left: 'Cek manual cepat atau beberapa assertion sederhana.',
+      right: 'Folder tests/ khusus untuk memverifikasi logika inti secara terpisah dari I/O.',
+    },
+    {
+      aspect: 'Konfigurasi',
+      left: '1–2 konstanta atau argumen sederhana di atas file.',
+      right: 'File konfigurasi, environment variable, dan dependensi uv yang reproducible.',
+    },
+    {
+      aspect: 'Penggunaan ulang',
+      left: 'Utilitas sekali pakai oleh pembuatnya sendiri.',
+      right: 'Alat CLI bersama, pustaka, atau fondasi fitur masa depan.',
+    },
+  ]}
+/>
+
+## 2. Separation of Concerns (Pemisahan Tanggung Jawab)
+
+**Separation of concerns** berarti memberi setiap modul *satu peran yang jelas* sehingga perubahan di satu bagian tidak merusak bagian lain secara tak terduga.
+
+<Callout variant="intuition" title="Analogi Dapur Restoran" lang="id">
+  Di restoran yang tertata, kasir menerima pesanan, koki memasak, dan gudang menyimpan bahan. Jika koki harus bolak-balik ke mesin kasir mencetak struk di tengah memasak, seluruh dapur akan macet. Di Python, pisahkan **interaksi terminal (`input`/`print`)** dari **logika perhitungan inti** dan **penyimpanan file**.
+</Callout>
+
+Perhatikan bagaimana alur tanggung jawab mengalir rapi ke satu arah ketika kita memisahkan peran setiap modul:
+
+```mermaid
+flowchart TD
+    CLI["cli.py / __main__.py (Entry Point & Terminal I/O)"] --> CFG["config.py (Konfigurasi & Env Var)"]
+    CLI --> SVC["analytics.py (Logika Bisnis Murni)"]
+    CLI --> IO["storage.py (I/O File CSV / JSON)"]
+    SVC --> MOD["models.py (Dataclass Bertipe)"]
+    IO --> MOD
+    CFG --> MOD
+```
+
+Mengapa pemisahan ini langsung terasa manfaatnya? Karena `analytics.py` hanya menerima objek Python bertipe (`list[StudentRecord]`) dan mengembalikan hasil bertipe—tanpa menyentuh `print()`, `input()`, atau file disk—sehingga bisa diuji otomatis dalam hitungan milidetik!
+
+## 3. Menata Modul & Organisasi Paket
+
+Saat mengelompokkan file di dalam paket, kelompokkan berdasarkan **tanggung jawab domain**, bukan tempat sampah umum:
+
+- **Nama modul yang baik**: `models.py`, `calculator.py`, `csv_loader.py`, `config.py`, `cli.py`, `report_formatter.py`.
+- **Nama modul yang buruk**: `utils.py`, `helpers.py`, `misc.py`, `stuff.py` (hampir selalu berakhir menjadi laci campur aduk yang sulit dirawat).
+- **Cerminkan struktur di `tests/`**: Jika paketmu memiliki `analytics.py` dan `storage.py`, maka folder `tests/` sebaiknya memiliki `test_analytics.py` dan `test_storage.py`.
+
+## 4. Layout `src/` Secara Konseptual
+
+Standar pengemasan Python modern menganjurkan **layout `src/`** untuk proyek multi-file maupun aplikasi CLI.
+
+<Callout variant="note" title="Contoh Ilustrasi Saja — Jangan Isi Folder src/ Repositori Ini" lang="id">
+  Seluruh pohon direktori di modul ini hanyalah **contoh ilustrasi hipotetis** untuk kamu praktikkan di folder latihan terpisah milikmu sendiri (misalnya `~/python-practice/grade-tracker`). **Jangan** membuat file Python, paket, atau `pyproject.toml` di dalam folder `src/` milik repositori kurikulum ini.
+</Callout>
+
+Berikut gambaran struktur `src/` yang rapi pada proyek latihan pribadi:
+
+```text
+grade-tracker/                   # Akar proyek (di folder latihan pribadimu)
+├── .gitignore                   # Mengabaikan .venv/, __pycache__/, .env, cache
+├── .python-version              # Mengunci versi Python (mis. 3.12)
+├── README.md                    # Panduan instalasi dan pemakaian
+├── pyproject.toml               # Metadata proyek, scripts, dependensi, konfigurasi tool
+├── uv.lock                      # Versi dependensi eksak & hash kriptografis
+├── config.example.toml          # Templat aman untuk file konfigurasi opsional
+├── .env.example                 # Templat aman daftar environment variable
+├── src/
+│   └── grade_tracker/           # Import package yang sesungguhnya
+│       ├── __init__.py
+│       ├── __main__.py          # Mendukung `uv run python -m grade_tracker`
+│       ├── cli.py               # Parsing argumen & tampilan terminal
+│       ├── config.py            # Membaca konfigurasi TOML & os.getenv()
+│       ├── models.py            # Dataclass bertipe
+│       ├── analytics.py         # Logika perhitungan murni
+│       └── storage.py           # Operasi file CSV/JSON berbasis pathlib
+└── tests/
+    ├── test_analytics.py
+    └── test_storage.py
+```
+
+### Mengapa menaruh paket di dalam `src/` bukan langsung di akar proyek?
+
+Pada layout datar (*flat layout*, menaruh `grade_tracker/` langsung di akar proyek), Python otomatis memasukkan direktori kerja saat ini ke `sys.path[0]`. Akibatnya, `pytest` bisa diam-diam mengimpor folder mentah di akar alih-alih paket yang benar-benar terpasang—menyembunyikan kesalahan konfigurasi `pyproject.toml` hingga proyek dipasang di komputer lain!
+
+Dengan layout `src/`, paket mentah tidak berada langsung di akar `sys.path`. Proyek dipasang bersih ke `.venv` (yang ditangani otomatis oleh `uv sync` / `uv run` saat `[build-system]` dikonfigurasi), memastikan seluruh pengujian benar-benar menguji paket yang terpasang.
+
+## 5. Entry Points: `__main__.py` dan `[project.scripts]`
+
+Proyek yang tertata memberi pengguna pintu masuk resmi yang jelas alih-alih menebak-nebak file `.py` mana yang harus dijalankan.
+
+### Entry Point 1: `__main__.py` Paket
+
+Menambahkan file `__main__.py` tipis di dalam paket memungkinkan proyek dijalankan lewat `-m`:
+
+```bash
+uv run python -m grade_tracker
+```
+
+<CodeExample
+  lang="id"
+  title="src/grade_tracker/__main__.py — Titik Masuk Paket yang Ringkas"
+  badge="Python 3.12+"
+  expectedOutput={`Grade Tracker summary generated for 3 records.`}
+  explanation="__main__.py sengaja dibuat sangat ringkas: hanya mendelegasikan eksekusi ke fungsi CLI dan meneruskan exit code bila gagal."
+>
+```python
+def run_cli(record_count: int) -> int:
+    print(f"Grade Tracker summary generated for {record_count} records.")
+    return 0
+
+
+def main() -> None:
+    exit_code: int = run_cli(record_count=3)
+    if exit_code != 0:
+        raise SystemExit(exit_code)
+
+
+if __name__ == "__main__":
+    main()
+```
+</CodeExample>
+
+### Entry Point 2: Perintah Konsol di `pyproject.toml`
+
+Dengan mendeklarasikan `[project.scripts]` di `pyproject.toml`, `uv` otomatis membuat perintah terminal di `.venv/bin/` yang menunjuk langsung ke fungsi `main`:
+
+```toml
+[project.scripts]
+grade-tracker = "grade_tracker.cli:main"
+```
+
+Pengguna cukup menjalankan aplikasi lewat satu perintah bersih:
+
+```bash
+uv run grade-tracker
+```
+
+## 6. File Konfigurasi & Environment Variable (`os.getenv`)
+
+Jangan pernah menanam keras (*hardcode*) path file, ambang nilai, alamat server, atau kredensial di dalam logika inti Python. Pisahkan **kode** dari **konfigurasi**:
+
+- **File konfigurasi** (`.toml` atau `.json`): Ideal untuk pengaturan terstruktur yang bukan rahasia (batas nilai lulus, format laporan, folder input). Python 3.11+ sudah menyertakan `tomllib` langsung di standard library!
+- **Environment variable** (`os.getenv`): Ideal untuk pengaturan khusus lingkungan dan nilai sensitif (API key, URL database, mode debug) yang **tidak boleh** masuk ke Git.
+
+<CodeExample
+  lang="id"
+  title="config.py — Memuat Pengaturan Bertipe dari TOML dan Environment Variable"
+  badge="Python 3.12+"
+  expectedOutput={`AppConfig(app_name='Grade Tracker', passing_score=75.0, environment='development')`}
+  explanation="Nilai default dibaca dari konfigurasi TOML, sedangkan os.getenv() memungkinkan pengguna mengganti mode lingkungan tanpa menyentuh kode sumber."
+>
+```python
+from dataclasses import dataclass
+import os
+import tomllib
+
+
+@dataclass(frozen=True, slots=True)
+class AppConfig:
+    app_name: str
+    passing_score: float
+    environment: str
+
+
+def load_config_from_toml(toml_text: str) -> AppConfig:
+    raw_data = tomllib.loads(toml_text)
+    app_section = raw_data.get("app", {})
+    app_name: str = str(app_section.get("name", "Grade Tracker"))
+    passing_score: float = float(app_section.get("passing_score", 70.0))
+    environment: str = os.getenv("APP_ENV", "development")
+    return AppConfig(
+        app_name=app_name,
+        passing_score=passing_score,
+        environment=environment,
+    )
+
+
+sample_toml: str = """
+[app]
+name = "Grade Tracker"
+passing_score = 75.0
+"""
+
+config = load_config_from_toml(toml_text=sample_toml)
+print(config)
+```
+</CodeExample>
+
+<Callout variant="mistake" title="Jangan Pernah Meng-commit Rahasia atau File .env" lang="id">
+  Jika kamu menyimpan environment variable lokal di file `.env`, segera masukkan `.env` ke dalam `.gitignore`. Commit file `.env.example` berisi nilai contoh aman (`APP_ENV=development`, `API_KEY=ganti-dengan-milikmu`) agar rekan tim tahu variabel apa saja yang dibutuhkan tanpa membocorkan kunci asli.
+</Callout>
+
+## 7. `.gitignore` Wajib untuk Proyek Python
+
+Setiap repositori Python membutuhkan `.gitignore` bersih agar cache sementara, virtual environment, dan rahasia lokal tidak ikut ter-commit:
+
+```gitignore
+# Virtual environment
+.venv/
+
+# Bytecode & cache Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Artefak build paket
+dist/
+build/
+*.egg-info/
+
+# Rahasia lokal & file sampah OS
+.env
+.DS_Store
+```
+
+## 8. `pyproject.toml`: Pusat Kendali Tunggal Proyek
+
+Ekosistem Python modern menyatukan metadata, dependensi, sistem build, dan konfigurasi alat pengembangan dalam satu file standar: **`pyproject.toml`**.
+
+```toml
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "grade-tracker"
+version = "0.1.0"
+description = "Menganalisis file CSV nilai siswa secara bersih"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+grade-tracker = "grade_tracker.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grade_tracker"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+```
+
+Menyimpan pengaturan Ruff, Pyright, dan pytest di dalam `pyproject.toml` menjamin semua anggota tim memakai aturan yang persis sama tanpa perlu menghafal flag panjang di terminal.
+
+## 9. Manajemen Dependensi, Lockfile, Reproduksibilitas & Maintainability
+
+Struktur proyek yang rapi selalu berjalan beriringan dengan lingkungan terisolasi yang dapat direproduksi:
+
+<Figure
+  src="/learning-ai/media/lessons/uv-environment-isolation.svg"
+  alt="Diagram isolasi .venv per proyek beserta pyproject.toml dan uv.lock yang dikelola uv"
+  caption="Setiap proyek memiliki .venv terisolasi, pyproject.toml deklaratif, dan uv.lock presisi sehingga hasil build konsisten di setiap mesin."
+  lightSurface={true}
+/>
+
+### Bagaimana seluruh komponen menjamin reproduksibilitas
+
+1. **Nyatakan kebutuhan di `pyproject.toml`**: Gunakan `uv add <paket>` untuk dependensi runtime dan `uv add --dev <paket>` untuk tool development.
+2. **Kunci resolusi eksak di `uv.lock`**: `uv` mengunci setiap versi paket langsung maupun turunan beserta hash kriptografisnya.
+3. **Kunci versi Python di `.python-version`**: Memberi tahu `uv` versi Python (`3.12`) yang dipakai proyek.
+4. **Reproduksi di mana saja lewat `uv sync --frozen`**: Di laptop rekan tim atau server CI, `uv sync --frozen` membangun ulang `.venv/` persis mengikuti `uv.lock` tanpa diam-diam menaikkan versi paket.
+
+### Kebiasaan maintainability untuk proyek yang bertumbuh
+
+- Jaga fungsi tetap ringkas, bertipe eksplisit, dan sebisa mungkin murni (*pure*).
+- Tulis instruksi README yang langsung bisa disalin (`uv sync` → `uv run pytest` → `uv run grade-tracker`).
+- Jalankan `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, dan `uv run pytest` sebelum setiap commit.
+
+## 10. Kesalahan Struktur Proyek yang Sering Terjadi
+
+<Callout variant="mistake" title="Kesalahan 1: Menumpuk Segalanya ke utils.py atau helpers.py" lang="id">
+  File bernama `utils.py` akan cepat menjadi tempat pembuangan berbagai fungsi tidak berhubungan sehingga tak ada yang tahu di mana mencari kode. Beri nama modul sesuai tanggung jawab spesifiknya (`date_parsing.py`, `score_stats.py`, `csv_writer.py`).
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Menanam Hardcoded Path Spesifik Komputer Sendiri" lang="id">
+  Menulis `Path("/home/alex/Desktop/data.csv")` langsung rusak saat dibuka di komputer lain. Terima path melalui parameter fungsi, argumen CLI, file konfigurasi, atau environment variable, lalu olah dengan `pathlib.Path`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Mencampur input()/print() ke Logika Inti" lang="id">
+  Jika `calculate_average()` memanggil `input()` untuk meminta nilai dan `print()` untuk mencetak hasil, fungsi itu tidak bisa dipakai ulang di aplikasi web, skrip batch, maupun unit test. Taruh I/O di lapisan tepi (`cli.py`) dan kirim data biasa ke fungsi inti.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 4: Tidak Menyertakan uv.lock atau Meng-commit .venv/" lang="id">
+  Menghapus `uv.lock` membuka peluang perbedaan versi antar komputer, sedangkan meng-commit `.venv/` memenuhi Git dengan ribuan file spesifik OS. Selalu commit `pyproject.toml` + `uv.lock` dan abaikan `.venv/`.
+</Callout>
+
+## 11. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M09-EX1"
+  title="Bangun Kerangka Proyek Layout src/ dengan uv"
+  difficulty="basic"
+  prerequisites={['Modul 01 — uv', 'Modul 08 — Modul dan Paket']}
+  objectives={[
+    'Menginisialisasi proyek latihan di luar repositori ini memakai layout src/.',
+    'Mengonfigurasi pyproject.toml berisi [project.scripts], Ruff, Pyright, dan pytest.',
+  ]}
+  acceptanceCriteria={[
+    'Proyek berada di folder latihan pribadimu di luar repositori kurikulum ini.',
+    'Berisi pyproject.toml, uv.lock, .gitignore, src/budget_cli/__init__.py, src/budget_cli/__main__.py, dan src/budget_cli/cli.py.',
+    'Baik uv run python -m budget_cli maupun uv run budget-cli berjalan mulus.',
+  ]}
+  hints={[
+    'Coba jalankan uv init --package budget-cli di folder latihan pribadimu untuk melihat kerangka src/ yang dibuat uv secara otomatis.',
+    'Tambahkan tool dev dengan uv add --dev pytest ruff pyright.',
+  ]}
+>
+  Di folder latihan pribadimu, buat proyek `budget-cli` memakai layout `src/`, atur `[project.scripts]` serta `__main__.py`, tambahkan `.gitignore`, lalu pastikan proyek dapat dijalankan baik lewat `uv run python -m budget_cli` maupun perintah konsolnya.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M09-EX2"
+  title="Refaktor Skrip Monolitik dengan Separation of Concerns"
+  difficulty="intermediate"
+  prerequisites={['M09-EX1']}
+  objectives={[
+    'Memisahkan model data, logika murni, pembacaan konfigurasi, dan I/O terminal ke modul terfokus.',
+    'Membaca konfigurasi dari file TOML lewat tomllib dan mendukung override via os.getenv().',
+  ]}
+  acceptanceCriteria={[
+    'models.py berisi dataclass dengan frozen=True dan slots=True.',
+    'analytics.py bebas dari panggilan print(), input(), maupun I/O file.',
+    'config.py membaca nilai default dari TOML dan menghormati override environment variable.',
+    'uv run ruff check . dan uv run pyright lulus tanpa error.',
+  ]}
+  hints={[
+    'Daftar dulu seluruh tanggung jawab dalam skrip lalu petakan satu per satu ke modulnya.',
+    'Kirim objek AppConfig secara eksplisit via keyword argument, bukan disimpan sebagai variabel global.',
+  ]}
+>
+  Kembangkan proyek latihanmu dengan memisahkan kode ke `models.py`, `analytics.py`, `config.py`, dan `cli.py`. Muat ambang peringatan default dari file lokal `settings.toml` dan dukung penggantian mode lewat environment variable (`APP_ENV`).
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M09-EX3"
+  title="Audit Cetak Biru Proyek Bermasalah untuk Reproduksibilitas & Maintainability"
+  difficulty="challenge"
+  prerequisites={['M09-EX2']}
+  objectives={[
+    'Mengidentifikasi cacat struktur, keamanan, dan reproduksibilitas pada repositori yang tidak teratur.',
+    'Merancang arsitektur layout src/ pengganti dengan batas modul yang bersih.',
+  ]}
+  acceptanceCriteria={[
+    'Kamu mengidentifikasi minimal 5 cacat berbeda (mis. .venv ter-commit, .env bocor, stdlib shadowing, I/O tercampur logika, hardcoded path).',
+    'Kamu menyusun rencana pohon direktori target dan kerangka pyproject.toml di catatanmu.',
+    'Kamu membuktikan reproduksibilitas di proyek latihanmu dengan menghapus .venv lalu menjalankan uv sync --frozen.',
+  ]}
+  hints={[
+    'Cocokkan setiap temuan dengan bagian Kesalahan Struktur Proyek dan .gitignore.',
+  ]}
+>
+  Bayangkan rekan tim menyerahkan folder berisi `.venv/`, `.env` (memuat API key), `csv.py`, `helpers.py` (600 baris mencampur `input()`, parsing CSV, dan matematika dengan path keras `/Users/dev/scores.csv`), serta tanpa `uv.lock`. Susun rencana refaktor untuk memperbaiki seluruh cacat tersebut, lalu uji `rm -rf .venv && uv sync --frozen` di proyek latihanmu sendiri untuk membuktikan reproduksibilitas penuh.
+</ExerciseCard>
+
+## 12. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 09"
+  questions={[
+    {
+      id: 'M09-ID-Q1',
+      prompt: 'Apa alasan teknis utama proyek Python modern memakai layout `src/` alih-alih menaruh folder paket langsung di akar proyek?',
+      options: [
+        {
+          label: 'Python menolak mengimpor paket jika tidak berada di dalam folder bernama src/.',
+          explanation: 'Python tetap bisa mengimpor flat layout; src/ adalah pengaman rekayasa, bukan syarat wajib bahasa.',
+        },
+        {
+          label: 'Untuk mencegah Python diam-diam mengimpor folder mentah di akar alih-alih paket yang benar-benar terpasang saat pengujian.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Agar Python mengeksekusi bytecode dua kali lebih cepat.',
+          explanation: 'Struktur folder tidak memengaruhi kecepatan eksekusi bytecode.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Menaruh paket di dalam src/ memaksa pengujian mengimpor paket yang terpasang sehingga bug metadata atau packaging terdeteksi sejak dini.',
+    },
+    {
+      id: 'M09-ID-Q2',
+      prompt: 'Mengapa fungsi perhitungan inti di `analytics.py` sebaiknya tidak memanggil `input()` atau `print()` secara langsung?',
+      options: [
+        {
+          label: 'Karena print() sudah usang di Python 3.12.',
+          explanation: 'print() adalah fungsi bawaan standar yang tetap aktif.',
+        },
+        {
+          label: 'Karena mengikat I/O terminal ke logika bisnis membuat fungsi sulit dipakai ulang dan sulit diuji secara otomatis.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena hanya __main__.py yang boleh memanggil print().',
+          explanation: 'Modul mana pun boleh memanggil print(), tetapi memusatkan I/O di cli.py menjaga separation of concerns.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Fungsi murni yang menerima input bertipe dan mengembalikan output bertipe sangat mudah diuji dengan unit test dan dipakai ulang di berbagai antarmuka.',
+    },
+    {
+      id: 'M09-ID-Q3',
+      prompt: 'Di mana seharusnya API key sensitif atau URL database lokal disimpan saat pengembangan?',
+      options: [
+        {
+          label: 'Ditanam sebagai konstanta string global di config.py.',
+          explanation: 'Menanam rahasia di kode membuat kunci ikut tersimpan permanen di riwayat Git.',
+        },
+        {
+          label: 'Di dalam pyproject.toml di bawah bagian [project].',
+          explanation: 'pyproject.toml di-commit ke Git dan tidak boleh pernah menyimpan rahasia.',
+        },
+        {
+          label: 'Di environment variable (dibaca lewat os.getenv) atau file .env yang masuk .gitignore, didokumentasikan lewat .env.example.',
+          explanation: 'Benar!',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Environment variable menjaga rahasia di luar kontrol versi, sedangkan .env.example mendokumentasikan nama variabel yang dibutuhkan secara aman.',
+    },
+    {
+      id: 'M09-ID-Q4',
+      prompt: 'Apa hasil dari mendeklarasikan `grade-tracker = "grade_tracker.cli:main"` pada bagian `[project.scripts]` di `pyproject.toml`?',
+      options: [
+        {
+          label: 'Mendaftarkan perintah CLI terpasang (dapat dijalankan lewat `uv run grade-tracker`) yang memanggil main() di grade_tracker.cli.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Menjalankan grade_tracker otomatis setiap kali terminal dibuka.',
+          explanation: 'Ini hanya membuat perintah entry point yang dapat dipanggil, bukan auto-run saat membuka terminal.',
+        },
+        {
+          label: 'Mengunduh paket pihak ketiga bernama grade-tracker dari PyPI.',
+          explanation: 'Paket eksternal didaftarkan di dependencies, bukan di [project.scripts].',
+        },
+      ],
+      correctIndex: 0,
+      explanation: '[project.scripts] memberi tahu build backend dan uv untuk menyediakan perintah CLI bersih yang memetakan langsung ke modul:fungsi.',
+    },
+  ]}
+/>
+
+## 13. Ringkasan
+
+- Sesuaikan struktur dengan skala: tetap satu file untuk skrip kecil, lalu gunakan **layout `src/`** multi-file begitu proyek memiliki beberapa tanggung jawab atau pengujian otomatis.
+- Terapkan **separation of concerns**: pisahkan model, logika murni, I/O file, konfigurasi, dan entry point CLI (`__main__.py` serta `[project.scripts]`).
+- Pisahkan konfigurasi dari kode memakai **file TOML/JSON** (`tomllib`) dan **environment variable** (`os.getenv`), serta lindungi `.env` dan `.venv/` dengan **`.gitignore`**.
+- Jadikan **`pyproject.toml`**, **`.python-version`**, dan **`uv.lock`** sebagai kontrak reproduksibilitas agar `uv sync --frozen` menghasilkan lingkungan identik di mana saja.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya memahami separation of concerns dan dapat merancang batas modul bersih tanpa file sampah utils.py.',
+    'Saya memahami mengapa layout src/ konseptual mencegah bug import lokal saat pengujian.',
+    'Saya dapat mengonfigurasi __main__.py, [project.scripts], Ruff, Pyright, dan pytest di dalam pyproject.toml.',
+    'Saya dapat memuat konfigurasi aman memakai tomllib dan os.getenv() sambil menjaga rahasia lewat .gitignore.',
+  ]}
+/>
+
+## 14. Bacaan Lanjutan & Referensi Resmi
+
+- [Python Packaging User Guide — src layout vs flat layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
+- [Python Packaging User Guide — Menulis pyproject.toml](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
+- [Dokumentasi Resmi uv — Layout Proyek & Paket](https://docs.astral.sh/uv/concepts/projects/layout/)
+- [Python Standard Library — tomllib (Membaca file TOML)](https://docs.python.org/3/library/tomllib.html)
+- [Python Standard Library — os.getenv](https://docs.python.org/3/library/os.html#os.getenv)
