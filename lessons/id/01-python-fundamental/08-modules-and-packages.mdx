@@ -1,0 +1,660 @@
+---
+title: 08 — Modul dan Paket (Modules and Packages)
+description: Tata kode Python menjadi modul dan paket yang dapat digunakan ulang, pahami cara Python menyelesaikan import, serta cegah jebakan circular import.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="60–75 menit"
+  prerequisites={[
+    'Modul 04 — Fungsi (definisi, scope, dan dekomposisi fungsi)',
+    'Modul 05 — Pemrograman Berorientasi Objek (kelas dan dataclass)',
+    'Modul 07 — Pemrosesan File (path dan direktori dengan pathlib)',
+  ]}
+  items={[
+    'Membedakan secara tegas antara module, import package, project, dan distribution package.',
+    'Membuat modul sendiri serta mengimpor simbol secara rapi memakai absolute dan relative import.',
+    'Menjelaskan peran package dan __init__.py dalam menata namespace dan API publik.',
+    'Melacak cara sistem import Python memakai sys.modules dan sys.path untuk memuat modul sekali saja.',
+    'Menggunakan if __name__ == "__main__": agar modul aman diimpor maupun dijalankan langsung.',
+    'Membedakan modul standard library dari paket pihak ketiga yang dipasang lewat uv.',
+    'Mendiagnosis dan memperbaiki circular import dengan merancang ulang arah dependensi modul.',
+  ]}
+/>
+
+## Mengapa Topik Ini Penting
+
+Setiap program memang berawal dari satu file, dan untuk skrip singkat 40 baris hal itu sangat wajar. Namun saat programmu tumbuh hingga ratusan baris—membaca CSV, memvalidasi data, menghitung statistik, lalu mencetak laporan—menumpuk semuanya dalam satu file `.py` raksasa membuat kode sulit dibaca, susah diuji, dan rawan rusak saat diubah.
+
+**Module** (*modul*) dan **package** (*paket*) memungkinkanmu memecah program menjadi blok-blok kecil yang fokus dan bernama jelas. Begitu kamu paham bagaimana Python mencari, mengeksekusi, dan menyimpan cache file yang diimpor, kamu tidak lagi bingung menghadapi `ModuleNotFoundError` maupun `ImportError`.
+
+## 1. Pengenalan Konsep: Module vs. Package vs. Project
+
+Pemula sering mendengar istilah *module*, *package*, *library*, dan *project* dipakai bergantian. Di rekayasa Python, ada empat konsep berbeda yang saling melengkapi:
+
+<ConceptComparison
+  lang="id"
+  title="Empat Istilah Penting dalam Organisasi Kode Python"
+  leftTitle="Istilah"
+  rightTitle="Arti Tepat & Contoh"
+  rows={[
+    {
+      aspect: 'Module (Modul)',
+      left: 'Satu file sumber .py',
+      right: 'Satu file berisi definisi fungsi, kelas, atau konstanta, mis. calculator.py yang diimpor lewat import calculator.',
+    },
+    {
+      aspect: 'Import package',
+      left: 'Folder berisi kumpulan modul (namespace)',
+      right: 'Direktori berisi modul-modul terkait (umumnya memiliki __init__.py), mis. school_app/grading/ yang diimpor sebagai import school_app.grading.',
+    },
+    {
+      aspect: 'Project (Proyek)',
+      left: 'Seluruh kode sumber + metadata',
+      right: 'Ruang kerja lengkap berisi pyproject.toml, uv.lock, paket sumber, pengujian, dan README (mis. repositori grade-tracker milikmu).',
+    },
+    {
+      aspect: 'Distribution package',
+      left: 'Bundel siap pasang dari PyPI',
+      right: 'Paket yang kamu pasang dengan uv add (mis. distribution package "pillow" menyediakan import package "PIL"; "scikit-learn" menyediakan "sklearn").',
+    },
+  ]}
+/>
+
+<Callout variant="intuition" title="Analogi Lemari Arsip" lang="id">
+  Bayangkan **module** sebagai satu lembar dokumen yang membahas satu topik, **import package** sebagai map berlabel yang mengelompokkan lembar-lembar terkait, **project** sebagai seluruh laci kerjamu (map, kartu indeks `pyproject.toml`, dan catatan uji), serta **distribution package** sebagai kotak tersegel yang dikirim agar orang lain dapat memasang map tersebut ke lemari mereka sendiri.
+</Callout>
+
+Berikut hubungan antara paket, subpaket, dan modul di dalam sebuah hierarki proyek:
+
+```mermaid
+flowchart TD
+    P["school_app/ (Import Package Utama)"] --> INIT1["__init__.py (API Publik)"]
+    P --> MOD1["models.py (Modul)"]
+    P --> SUB["grading/ (Subpaket)"]
+    SUB --> INIT2["__init__.py"]
+    SUB --> MOD2["calculator.py (Modul)"]
+    SUB --> MOD3["report.py (Modul)"]
+```
+
+## 2. Apa Itu Modul & Cara Membuat Modul Pertama
+
+**Modul** adalah file `.py` biasa yang namanya mengikuti aturan penamaan identifier Python (huruf kecil, angka setelah karakter pertama, dan garis bawah—tanpa spasi atau tanda hubung, misalnya `grade_utils.py`, bukan `grade-utils.py`).
+
+Setiap modul memiliki **namespace** terisolasi sendiri. Artinya, fungsi `summarize()` di dalam `grades.py` tidak akan pernah bentrok dengan `summarize()` di dalam `attendance.py`.
+
+Misalkan di folder latihan pribadimu terdapat dua file berdampingan:
+
+```text
+practice-modules/
+├── grades.py
+└── main.py
+```
+
+Pertama, tulis logika yang dapat digunakan ulang di `grades.py`:
+
+<CodeExample
+  lang="id"
+  title="grades.py — Modul Fokus yang Dapat Digunakan Ulang"
+  badge="Python 3.12+"
+  expectedOutput={`(Tidak ada output saat diimpor — hanya mendefinisikan konstanta dan fungsi murni.)`}
+  explanation="Modul yang dirancang dengan baik hanya mendefinisikan konstanta, tipe, dan fungsi tanpa menjalankan print atau efek samping di level atas."
+>
+```python
+PASSING_SCORE: float = 70.0
+
+
+def calculate_average(scores: list[float]) -> float:
+    if not scores:
+        raise ValueError("scores must not be empty")
+    return sum(scores) / len(scores)
+
+
+def is_passing(average: float, threshold: float = PASSING_SCORE) -> bool:
+    return average >= threshold
+```
+</CodeExample>
+
+Sekarang gunakan modul tersebut dari `main.py`:
+
+<CodeExample
+  lang="id"
+  title="main.py — Mengimpor dan Memanggil Modul Sendiri"
+  badge="Python 3.12+"
+  expectedOutput={`Average score: 85.00\nPassed: True`}
+  explanation="Mengimpor grades memberi akses ke grades.calculate_average dan grades.is_passing. Setiap fungsi buatan sendiri dipanggil memakai keyword argument eksplisit."
+>
+```python
+import grades
+
+
+student_scores: list[float] = [80.0, 90.0, 85.0]
+avg = grades.calculate_average(scores=student_scores)
+passed = grades.is_passing(average=avg, threshold=grades.PASSING_SCORE)
+
+print(f"Average score: {avg:.2f}")
+print(f"Passed: {passed}")
+```
+</CodeExample>
+
+## 3. Bentuk Pernyataan `import` & Praktik Terbaik
+
+Python menyediakan empat bentuk utama `import`. Memilih bentuk yang tepat membuat asal setiap fungsi tetap jelas dan mencegah tabrakan nama:
+
+| Bentuk Import | Contoh | Kapan Dipakai |
+| --- | --- | --- |
+| Seluruh modul | `import grades` | Pilihan standar—asal fungsi selalu terlihat jelas (`grades.is_passing(...)`). |
+| Simbol spesifik | `from grades import calculate_average, is_passing` | Cocok saat memanggil 1–3 fungsi bernama jelas secara berulang. |
+| Alias modul | `import statistics as stats` | Berguna jika nama modul panjang atau sudah menjadi konvensi umum. |
+| Alias simbol | `from grades import calculate_average as avg_score` | Dipakai untuk menghindari bentrok saat dua modul mengekspor nama fungsi yang sama. |
+
+<Callout variant="mistake" title="Contoh Salah: Hindari Wildcard Import (from module import *)" lang="id">
+  Menulis `from grades import *` menumpahkan seluruh nama dari `grades` ke namespace file saat ini. Pembaca maupun tool statis kesulitan melacak asal fungsi, dan helper baru di `grades.py` dapat diam-diam menimpa variabel di file-mu. Selalu impor nama modul atau simbol secara eksplisit.
+</Callout>
+
+## 4. Paket & Peran `__init__.py`
+
+Saat proyek berkembang melampaui beberapa file, menaruh 20 file `.py` dalam satu folder datar menjadi berantakan. **Package** mengelompokkan modul-modul terkait ke dalam sebuah direktori.
+
+```text
+school_app/
+├── __init__.py
+├── models.py
+└── grading/
+    ├── __init__.py
+    ├── calculator.py
+    └── report.py
+```
+
+### Apa fungsi `__init__.py`?
+
+1. **Menandai regular package**: Memberi tahu Python (serta alat seperti `pytest` dan `pyright`) bahwa folder ini adalah paket Python yang bisa diimpor.
+2. **Dijalankan sekali saat paket pertama diimpor**: Menjalankan `import school_app.grading.calculator` akan mengeksekusi `school_app/__init__.py` terlebih dulu, lalu `school_app/grading/__init__.py`, baru `calculator.py`.
+3. **Membentuk API publik yang rapi**: Kamu boleh membiarkan `__init__.py` kosong, atau mengekspor ulang simbol utama serta mendaftarkannya di `__all__` agar pemanggil cukup memakai jalur import yang lebih ringkas.
+
+<CodeExample
+  lang="id"
+  title="school_app/grading/__init__.py — Mengekspor Ulang API Publik"
+  badge="Python 3.12+"
+  expectedOutput={`(Diimpor pemanggil sebagai: from school_app.grading import calculate_average)`}
+  explanation="__all__ mendokumentasikan secara eksplisit simbol mana yang termasuk antarmuka publik paket, sementara helper internal tetap berada di submodulnya."
+>
+```python
+from school_app.grading.calculator import calculate_average
+from school_app.grading.report import format_grade_report
+
+__all__ = [
+    "calculate_average",
+    "format_grade_report",
+]
+```
+</CodeExample>
+
+<Callout variant="note" title="Regular Package vs. Namespace Package" lang="id">
+  Sejak Python 3.3 (PEP 420), folder *tanpa* `__init__.py` tetap bisa diimpor sebagai **namespace package** implisit. Namun untuk kode aplikasi dan pustaka sehari-hari di Fase 01, sertakan `__init__.py` di setiap folder paket agar batas paket selalu jelas bagi rekan tim maupun tool seperti `pytest` dan `pyright`.
+</Callout>
+
+## 5. Absolute Import vs. Relative Import
+
+Di dalam `school_app/grading/report.py`, misalkan kamu membutuhkan `calculate_average` dari `calculator.py` dan `Student` dari `school_app/models.py`. Ada dua pendekatan:
+
+<ConceptComparison
+  lang="id"
+  title="Absolute Import vs. Relative Import di Dalam Paket"
+  leftTitle="Absolute Import (Standar Utama)"
+  rightTitle="Relative Import (Khusus Internal Paket)"
+  rows={[
+    {
+      aspect: 'Sintaks (folder sama)',
+      left: 'from school_app.grading.calculator import calculate_average',
+      right: 'from .calculator import calculate_average',
+    },
+    {
+      aspect: 'Sintaks (folder induk)',
+      left: 'from school_app.models import Student',
+      right: 'from ..models import Student',
+    },
+    {
+      aspect: 'Keterbacaan',
+      left: 'Sangat jelas dari file mana pun karena menampilkan jalur penuh dari paket utama.',
+      right: 'Lebih singkat di subpaket yang dalam, tetapi pembaca harus menghitung kedalaman folder.',
+    },
+    {
+      aspect: 'Eksekusi skrip langsung',
+      left: 'Berjalan selama akar paket ada di sys.path (atau via python -m).',
+      right: 'Memunculkan ImportError jika file dijalankan langsung (python school_app/grading/report.py); wajib memakai python -m.',
+    },
+  ]}
+/>
+
+### Cara menjalankan modul di dalam paket secara aman
+
+Jangan menjalankan file di dalam paket memakai jalur file langsung (`uv run python school_app/grading/report.py`) bila file tersebut memakai import paket. Gunakan opsi **`-m`**:
+
+```bash
+uv run python -m school_app.grading.report
+```
+
+Opsi `-m` memberi tahu Python untuk memuat `school_app` dan `school_app.grading` sebagai paket yang sah terlebih dulu sehingga baik absolute import (`from school_app.models import Student`) maupun relative import (`from .calculator import calculate_average`) berjalan konsisten.
+
+## 6. Cara Kerja Sistem Import Python (`sys.modules` & `sys.path`)
+
+Memahami apa yang terjadi di balik layar saat Python menjalankan `import grades` akan menjelaskan hampir seluruh error import yang pernah kamu temui.
+
+```mermaid
+flowchart TD
+    START["import grades"] --> CACHE{"Apakah 'grades' sudah ada di sys.modules?"}
+    CACHE -- "Ya (Cache Hit)" --> BIND["Ikat nama 'grades' di namespace pemanggil"]
+    CACHE -- "Tidak (Cache Miss)" --> SEARCH["Cari direktori di sys.path secara berurutan"]
+    SEARCH --> FOUND{"Modul atau paket cocok ditemukan?"}
+    FOUND -- "Tidak" --> ERR["Munculkan ModuleNotFoundError"]
+    FOUND -- "Ya" --> CREATE["Buat objek modul dan daftarkan di sys.modules"]
+    CREATE --> EXEC["Eksekusi file modul dari atas ke bawah sekali"]
+    EXEC --> BIND
+```
+
+### Langkah resolusi import secara berurutan
+
+1. **Periksa `sys.modules` (cache import)**: Python menyimpan dictionary yang memetakan nama modul ke objek modul yang sudah dimuat. Jika `grades` sudah ada di sana, Python melewati pembacaan disk dan langsung memakai objek yang ada.
+2. **Telusuri `sys.path` sesuai urutan**: Jika belum ada di cache, Python mencari di daftar folder dalam `sys.path`:
+   - Direktori skrip yang sedang dijalankan (atau direktori kerja saat memakai `-m` / REPL).
+   - Direktori dalam variabel lingkungan `PYTHONPATH` (jika disetel).
+   - Direktori **standard library** Python.
+   - Paket pihak ketiga di dalam `.venv/.../site-packages`.
+3. **Buat, daftarkan, lalu eksekusi sekali**: Python membuat objek modul, memasukkannya ke `sys.modules` *sebelum* selesai menjalankan file (inilah pemicu perilaku circular import!), lalu mengeksekusi file dari atas ke bawah.
+4. **Ikat nama**: Terakhir, Python mengikat nama `grades` (atau simbol yang diminta) ke namespace file pemanggil.
+
+<CodeExample
+  lang="id"
+  title="Memeriksa sys.modules dan sys.path"
+  badge="Python 3.12+"
+  expectedOutput={`json loaded before import: False\njson loaded after import: True\nFirst 2 sys.path entries shown: 2`}
+  explanation="Sebelum diimpor, json belum tercatat di sys.modules. Setelah diimpor, Python menyimpan objek modulnya di cache sehingga import berikutnya berlangsung instan."
+>
+```python
+import sys
+
+
+def inspect_import_cache(module_name: str) -> bool:
+    return module_name in sys.modules
+
+
+print(f"json loaded before import: {inspect_import_cache(module_name='json')}")
+
+import json  # noqa: E402
+
+print(f"json loaded after import: {inspect_import_cache(module_name='json')}")
+
+first_paths: list[str] = sys.path[:2]
+print(f"First 2 sys.path entries shown: {len(first_paths)}")
+_ = json.dumps({"status": "ok"})
+```
+</CodeExample>
+
+## 7. Eksekusi Modul & `if __name__ == "__main__":`
+
+Karena Python menjalankan kode level atas sebuah modul pada saat pertama kali diimpor, pernyataan `print()` atau pemanggilan fungsi yang dibiarkan lepas di luar fungsi akan ikut tereksekusi setiap kali file lain mengimpor modul tersebut!
+
+Python mengatasi hal ini melalui variabel bawaan **`__name__`**:
+- Ketika file **dijalankan langsung** (`uv run python grades.py` atau `uv run python -m school_app.grading.report`), Python mengisi `__name__` dengan `"__main__"`.
+- Ketika file **diimpor oleh file lain** (`import grades`), Python mengisi `__name__` dengan nama import modul tersebut (`"grades"` atau `"school_app.grading.report"`).
+
+Menaruh kode eksekusi demo atau CLI di dalam fungsi `main()` yang dilindungi `if __name__ == "__main__":` menjadikan file-mu bersih saat diimpor sekaligus tetap bisa dijalankan langsung.
+
+<CodeExample
+  lang="id"
+  title="temperature.py — Modul Ganda dengan Penjaga __main__"
+  badge="Python 3.12+"
+  expectedOutput={`Module name when executed directly: __main__\n25.0 C = 77.0 F`}
+  explanation="Saat dijalankan langsung, __name__ bernilai '__main__' sehingga main() berjalan. Saat modul lain menulis 'from temperature import celsius_to_fahrenheit', __name__ bernilai 'temperature' dan main() tidak ikut berjalan."
+>
+```python
+def celsius_to_fahrenheit(celsius: float) -> float:
+    return (celsius * 9.0 / 5.0) + 32.0
+
+
+def main() -> None:
+    print(f"Module name when executed directly: {__name__}")
+    room_temp_c: float = 25.0
+    room_temp_f: float = celsius_to_fahrenheit(celsius=room_temp_c)
+    print(f"{room_temp_c:.1f} C = {room_temp_f:.1f} F")
+
+
+if __name__ == "__main__":
+    main()
+```
+</CodeExample>
+
+## 8. Standard Library vs. Paket Pihak Ketiga
+
+Python hadir dengan filosofi **"batteries included"**—ratusan modul teruji yang sudah terpasang bersama Python, disebut **standard library**. Kamu tidak perlu menjalankan `uv add` untuk memakainya:
+
+- File & path: `pathlib`, `csv`, `json`, `tomllib`
+- Matematika & statistik: `math`, `statistics`, `decimal`, `random`
+- Struktur data & typing: `collections`, `dataclasses`, `typing`
+- Tanggal, OS & debugging: `datetime`, `os`, `sys`, `logging`, `argparse`
+
+**Paket pihak ketiga** (*third-party packages*) berada di luar instalasi Python (utamanya di **PyPI**, *Python Package Index*) dan dipasang ke `.venv/site-packages` proyekmu menggunakan `uv`:
+
+```bash
+# Dependensi pihak ketiga runtime (dibutuhkan aplikasi saat berjalan)
+uv add httpx
+
+# Dependensi pihak ketiga development (untuk pengujian dan pemeriksaan kode)
+uv add --dev pytest ruff pyright
+```
+
+<Callout variant="note" title="Aturan Praktis: Cek Standard Library Terlebih Dahulu" lang="id">
+  Sebelum menambahkan dependensi eksternal, periksa dulu apakah standard library Python sudah menyediakan solusi yang bersih. Dependensi lebih sedikit berarti instalasi lebih cepat, risiko pembaruan rusak lebih kecil, dan perawatan lebih sederhana.
+</Callout>
+
+## 9. Circular Import & Cara Memperbaikinya
+
+**Circular import** terjadi ketika Modul A mengimpor Modul B di level atas, dan Modul B balik mengimpor Modul A di level atas.
+
+Ingat Langkah 3 sistem import: Python mendaftarkan `module_a` ke `sys.modules` *sebelum* selesai mengeksekusi isinya. Ketika `module_b` mencoba mengimpor simbol dari `module_a` yang belum sempat didefinisikan, Python memunculkan `ImportError: cannot import name ... from partially initialized module`.
+
+```mermaid
+flowchart LR
+    subgraph BAD["Dependensi Melingkar (Rusak)"]
+        direction LR
+        A1["student.py"] -->|"import"| B1["course.py"]
+        B1 -->|"import"| A1
+    end
+
+    subgraph GOOD["Dependensi Satu Arah (Bersih)"]
+        direction TD
+        M["models.py (Tipe Data Bersama)"]
+        A2["student.py"] -->|"import"| M
+        B2["course.py"] -->|"import"| M
+        C2["enrollment.py"] -->|"import"| A2
+        C2 -->|"import"| B2
+    end
+```
+
+### Contoh Salah: Circular Import di Level Atas
+
+<CodeExample
+  lang="id"
+  title="Contoh Salah — Dua Modul Saling Mengimpor di Level Atas"
+  badge="Contoh Salah"
+  expectedOutput={`ImportError: cannot import name 'CourseSummary' from partially initialized module 'course' (most likely due to a circular import)`}
+  explanation="Saat course.py masih mengeksekusi baris 1 (mengimpor student.py), student.py sudah mencoba mengimpor CourseSummary dari course.py padahal kelas itu belum selesai didefinisikan."
+>
+```python
+# --- Contoh Salah: course.py ---
+from student import format_student_label  # Menjalankan student.py SEBELUM CourseSummary ada!
+
+
+class CourseSummary:
+    def __init__(self, title: str, student_name: str) -> None:
+        self.title: str = title
+        self.label: str = format_student_label(name=student_name)
+
+
+# --- Contoh Salah: student.py ---
+from course import CourseSummary  # ImportError: CourseSummary belum terdefinisi!
+
+
+def format_student_label(name: str) -> str:
+    return f"Student: {name}"
+```
+</CodeExample>
+
+### Tiga Cara Bersih Memperbaiki Circular Import
+
+1. **Pindahkan tipe data bersama ke modul lapisan bawah (solusi terbaik)**: Taruh dataclass bersama (`Student`, `Course`) ke `models.py`. Baik `student.py` maupun `course.py` cukup mengimpor `models.py`, tanpa saling mengimpor.
+2. **Buat modul koordinator**: Jika ada logika yang memang menggabungkan siswa dan mata kuliah (misalnya `enroll_student()`), taruh di modul lapisan atas (`enrollment.py`) yang mengimpor keduanya.
+3. **Gunakan `TYPE_CHECKING` bila hanya untuk anotasi tipe**: Jika Modul B hanya butuh nama kelas dari Modul A untuk type hint (bukan saat runtime), bungkus import tersebut dalam blok `if TYPE_CHECKING:` dari modul `typing`.
+
+<CodeExample
+  lang="id"
+  title="Perbaikan Bersih — Lapisan models.py Bersama"
+  badge="Python 3.12+"
+  expectedOutput={`Enrolled Student: Alya in Python 101`}
+  explanation="Memisahkan model data ke lapisan bersama memutus siklus sepenuhnya. Arah dependensi mengalir satu arah ke bawah tanpa circular import."
+>
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Student:
+    student_id: str
+    full_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Course:
+    code: str
+    title: str
+
+
+def format_enrollment(student: Student, course: Course) -> str:
+    return f"Enrolled Student: {student.full_name} in {course.title}"
+
+
+learner = Student(student_id="S-001", full_name="Alya")
+intro_course = Course(code="PY101", title="Python 101")
+print(format_enrollment(student=learner, course=intro_course))
+```
+</CodeExample>
+
+## 10. Merancang Modul yang Dapat Digunakan Ulang
+
+Modul yang baik terasa ringan saat diimpor dan mudah diuji. Terapkan kebiasaan berikut:
+
+- **Satu tanggung jawab jelas**: Modul `text_stats.py` sebaiknya fokus menganalisis teks, bukan menampilkan menu terminal atau mengirim email.
+- **Tanpa efek samping saat diimpor**: Mengimpor modul tidak boleh menghapus file, meminta `input()`, atau mencetak log yang mengganggu.
+- **API publik yang tegas**: Awali helper internal dengan garis bawah (`_normalize_whitespace`) dan definisikan `__all__` saat mengekspor antarmuka paket.
+- **Fungsi bertipe dan ramah keyword argument**: Anotasi tipe dan nama parameter yang deskriptif memudahkan pemanggil memahami kontrak modul tanpa harus membaca seluruh isi kodenya.
+
+## 11. Kesalahan Umum
+
+<Callout variant="mistake" title="Kesalahan 1: Menamai Modul Sama dengan Modul Standard Library" lang="id">
+  Membuat file bernama `json.py`, `csv.py`, `math.py`, atau `random.py` di folder proyekmu akan menutupi (*shadow*) modul asli standard library karena folder saat ini berada di urutan pertama `sys.path`. Saat kode menjalankan `import json`, Python malah memuat file buatanmu dan memunculkan `AttributeError: module 'json' has no attribute 'loads'`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 2: Menjalankan File Dalam Paket Langsung Alih-alih Memakai -m" lang="id">
+  Menjalankan `uv run python school_app/grading/report.py` mengatur `sys.path[0]` ke `school_app/grading/`, sehingga import seperti `from school_app.models import Student` atau `from .calculator import calculate_average` gagal. Selalu jalankan submodul paket dari akar proyek lewat `uv run python -m school_app.grading.report`.
+</Callout>
+
+<Callout variant="mistake" title="Kesalahan 3: Lupa Memasang if __name__ == '__main__':" lang="id">
+  Membiarkan kode demo atau `print()` berada di level atas modul utilitas menyebabkan kode demo tersebut ikut tereksekusi setiap kali modul lain (atau `pytest`) mengimpornya.
+</Callout>
+
+## 12. Latihan Praktik
+
+<ExerciseCard
+  lang="id"
+  id="M08-EX1"
+  title="Pecah Skrip Tunggal Menjadi Dua Modul Bersih"
+  difficulty="basic"
+  prerequisites={['Modul 04 — Fungsi', 'Ruang latihan uv']}
+  objectives={[
+    'Membuat modul terfokus yang dapat digunakan ulang tanpa efek samping saat diimpor.',
+    'Mengimpor dan memanggil fungsi bertipe dari file pemanggil terpisah memakai keyword argument eksplisit.',
+  ]}
+  acceptanceCriteria={[
+    'converter.py mendefinisikan km_to_miles(kilometers: float) -> float dan celsius_to_fahrenheit(celsius: float) -> float.',
+    'converter.py tidak mencetak apa pun saat diimpor, tetapi menampilkan demo singkat saat dijalankan langsung melalui if __name__ == "__main__":.',
+    'app.py mengimpor converter dan memanggil kedua fungsi dengan keyword argument eksplisit.',
+  ]}
+  hints={[
+    'Simpan converter.py dan app.py di folder latihan pribadi di luar repositori ini.',
+    'Uji keduanya: uv run python converter.py dan uv run python app.py.',
+  ]}
+>
+  Di folder latihan pribadimu, buat modul `converter.py` untuk konversi satuan lengkap dengan blok demo `if __name__ == "__main__":`, lalu buat `app.py` yang mengimpor `converter` dan menampilkan hasil konversi dengan rapi.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M08-EX2"
+  title="Bangun Paket Multi-Modul dengan __init__.py dan Eksekusi -m"
+  difficulty="intermediate"
+  prerequisites={['M08-EX1']}
+  objectives={[
+    'Menata kode ke dalam paket dengan __init__.py dan ekspor ulang __all__.',
+    'Menggunakan absolute import secara konsisten dan menjalankan submodul dengan uv run python -m.',
+  ]}
+  acceptanceCriteria={[
+    'Folder paket gradebook/ berisi __init__.py, models.py, calculator.py, dan cli.py.',
+    'gradebook/__init__.py mengekspor ulang Student dan calculate_average serta mendefinisikan __all__.',
+    'Menjalankan uv run python -m gradebook.cli menampilkan rata-rata nilai siswa tanpa ModuleNotFoundError.',
+  ]}
+  hints={[
+    'Jalankan perintah -m dari folder induk yang memuat gradebook/.',
+    'Utamakan absolute import seperti from gradebook.models import Student di dalam cli.py.',
+  ]}
+>
+  Buat paket `gradebook` di folder latihanmu berisi `models.py` (dataclass `Student`), `calculator.py` (fungsi rata-rata dan kelulusan), `cli.py` (fungsi `main()` dengan penjaga `if __name__ == "__main__":`), serta `__init__.py`. Jalankan lewat `uv run python -m gradebook.cli`.
+</ExerciseCard>
+
+<ExerciseCard
+  lang="id"
+  id="M08-EX3"
+  title="Urai Arsitektur Circular Import"
+  difficulty="challenge"
+  prerequisites={['M08-EX2']}
+  objectives={[
+    'Memicu circular ImportError secara sengaja di sandbox latihan dan membaca traceback-nya.',
+    'Merefaktor grafik dependensi menjadi paket berlapis satu arah tanpa siklus.',
+  ]}
+  acceptanceCriteria={[
+    'Kamu dapat menjelaskan mengapa siklus dua file awal gagal berdasarkan urutan pendaftaran sys.modules.',
+    'Setelah dipisah menjadi models.py, services.py, dan formatter.py, mengimpor modul mana pun dalam urutan apa pun selalu berhasil.',
+    'uv run pyright dan uv run ruff check . melaporkan nol error di folder latihanmu.',
+  ]}
+  hints={[
+    'Pindahkan dataclass bersama ke models.py agar tidak ada dua modul yang saling mengimpor.',
+    'Gambar panah dependensi di kertas: pastikan semua panah mengalir ke satu arah.',
+  ]}
+>
+  Di folder latihanmu, buat secara sengaja dua modul (`orders.py` dan `discounts.py`) yang saling mengimpor di level atas, amati pesan `ImportError` yang muncul, lalu refaktor dengan memindahkan model data bersama ke `models.py` sehingga setiap modul dapat diimpor secara mandiri dalam urutan apa pun.
+</ExerciseCard>
+
+## 13. Uji Pemahaman
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Pemahaman Modul 08"
+  questions={[
+    {
+      id: 'M08-ID-Q1',
+      prompt: 'Kamu membuat file bernama `random.py` di folder latihanmu lalu menulis `import random; print(random.randint(1, 6))`. Python memunculkan `AttributeError: module random has no attribute randint`. Mengapa?',
+      options: [
+        {
+          label: 'randint sudah dihapus di Python 3.12.',
+          explanation: 'randint tetap menjadi bagian dari modul standard library random.',
+        },
+        {
+          label: 'Karena direktori skripmu berada di urutan pertama sys.path, Python mengimpor random.py buatanmu alih-alih modul standard library.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Karena kamu lupa memasang random dengan uv add random.',
+          explanation: 'random termasuk standard library Python sehingga tidak perlu dipasang lewat uv add.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Python mencari sys.path mulai indeks 0. Menamai file lokal sama dengan modul standard library akan menutupi modul aslinya.',
+    },
+    {
+      id: 'M08-ID-Q2',
+      prompt: 'Modul A mengimpor `metrics.py`, dan Modul B juga mengimpor `metrics.py` dalam satu sesi program yang sama. Berapa kali kode level atas di `metrics.py` dieksekusi Python?',
+      options: [
+        {
+          label: 'Satu kali — import pertama mengeksekusinya dan menyimpan objek modulnya di cache sys.modules.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Dua kali — sekali untuk Modul A dan sekali untuk Modul B.',
+          explanation: 'Python tidak mengeksekusi ulang modul pada import berikutnya kecuali importlib.reload() dipanggil eksplisit.',
+        },
+        {
+          label: 'Nol kali sampai salah satu fungsi di metrics.py dipanggil.',
+          explanation: 'Pernyataan level atas di dalam modul langsung dieksekusi pada saat import pertama.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'sys.modules menyimpan cache setiap modul yang sudah dimuat agar import berulang cepat dan berbagi objek modul yang sama.',
+    },
+    {
+      id: 'M08-ID-Q3',
+      prompt: 'Apa nilai `__name__` di dalam `calculator.py` ketika skrip lain menjalankan `from school_app.grading import calculator`?',
+      options: [
+        {
+          label: '"__main__"',
+          explanation: '__name__ hanya bernilai "__main__" jika file tersebut dijalankan langsung sebagai titik masuk.',
+        },
+        {
+          label: '"school_app.grading.calculator"',
+          explanation: 'Benar!',
+        },
+        {
+          label: '"calculator.py"',
+          explanation: 'Nama modul memakai jalur import bertitik tanpa ekstensi .py.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Saat diimpor sebagai bagian dari paket, __name__ berisi jalur import bertitik penuh sehingga blok if __name__ == "__main__": tidak ikut berjalan.',
+    },
+    {
+      id: 'M08-ID-Q4',
+      prompt: 'Strategi mana yang paling bersih untuk memperbaiki circular import antara `users.py` dan `orders.py` dalam jangka panjang?',
+      options: [
+        {
+          label: 'Mengganti kedua file ke `from module import *`.',
+          explanation: 'Wildcard import memperburuk pencemaran namespace dan tidak memutus siklus dependensi.',
+        },
+        {
+          label: 'Memindahkan struktur data bersama ke modul lapisan bawah `models.py` agar dependensi mengalir satu arah.',
+          explanation: 'Benar!',
+        },
+        {
+          label: 'Menghapus `__init__.py` dari folder paket.',
+          explanation: 'Menghapus __init__.py hanya mengubahnya menjadi namespace package dan tidak menyelesaikan circular import.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Grafik dependensi satu arah (dengan tipe data bersama di bawah) menghilangkan circular import secara struktural dan meningkatkan kemudahan perawatan.',
+    },
+  ]}
+/>
+
+## 14. Ringkasan
+
+- **Module** adalah satu file `.py`; **import package** adalah folder berisi modul (dengan `__init__.py`); **project** adalah seluruh ruang kerja; **distribution package** adalah bundel siap pasang dari PyPI.
+- Utamakan **absolute import**, hindari wildcard `import *`, dan jalankan submodul paket menggunakan `uv run python -m paket.modul`.
+- Python memeriksa **`sys.modules`** terlebih dahulu lalu mencari di **`sys.path`**, mengeksekusi kode level atas modul hanya sekali.
+- Lindungi kode eksekusi utama dengan **`if __name__ == "__main__":`** agar impor tidak memicu efek samping.
+- Putus **circular import** dengan memindahkan tipe bersama ke modul lapisan bawah agar arah dependensi mengalir satu arah.
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  items={[
+    'Saya dapat membedakan module, import package, project, dan distribution package dengan jelas.',
+    'Saya dapat melacak bagaimana sys.modules dan sys.path menyelesaikan pernyataan import.',
+    'Saya menulis modul ganda memakai if __name__ == "__main__": tanpa efek samping saat diimpor.',
+    'Saya memahami cara menjalankan submodul paket dengan python -m dan cara memperbaiki circular import secara bersih.',
+  ]}
+/>
+
+## 15. Bacaan Lanjutan & Referensi Resmi
+
+- [Tutorial Resmi Python — Modules](https://docs.python.org/3/tutorial/modules.html)
+- [Referensi Bahasa Python — The Import System](https://docs.python.org/3/reference/import.html)
+- [Indeks Standard Library Python](https://docs.python.org/3/library/index.html)
+- [PEP 8 — Panduan Gaya Python: Imports](https://peps.python.org/pep-0008/#imports)
+- [Python Packaging User Guide — Glosarium (Distribution vs. Import Package)](https://packaging.python.org/en/latest/glossary/)

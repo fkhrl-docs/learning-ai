@@ -1,0 +1,645 @@
+---
+title: 08 — Modules and Packages
+description: Organize Python code into reusable modules and packages, understand how Python resolves imports, and prevent circular-import traps.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<LearningObjectives
+  estimatedTime="60–75 minutes"
+  prerequisites={[
+    'Module 04 — Functions (definitions, scope, and clean decomposition)',
+    'Module 05 — Object-Oriented Programming (classes and dataclasses)',
+    'Module 07 — File Processing (paths and directories with pathlib)',
+  ]}
+  items={[
+    'Distinguish clearly between a module, an import package, a project, and a distribution package.',
+    'Create custom modules and import symbols cleanly using absolute and relative imports.',
+    'Explain how packages and __init__.py organize namespaces and expose a public API.',
+    'Trace how the Python import system uses sys.modules and sys.path to load code once.',
+    'Use if __name__ == "__main__": to write modules that can be both imported and executed safely.',
+    'Differentiate standard library modules from third-party packages installed via uv.',
+    'Diagnose and fix circular imports by redesigning module dependencies cleanly.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Every program begins as a single file, and for a quick 40-line script that is completely fine. Once your program grows to hundreds of lines—parsing CSV files, validating inputs, calculating statistics, and formatting reports—keeping everything in one giant `.py` file becomes painful to read, hard to test, and risky to modify.
+
+**Modules** and **packages** let you split a program into focused, named building blocks. Once you understand how Python finds, executes, and caches imported files, you stop fighting mysterious `ModuleNotFoundError` and `ImportError` tracebacks and start building reusable code you can trust across projects.
+
+## 1. Conceptual Introduction: Module vs. Package vs. Project
+
+Beginners often hear *module*, *package*, *library*, and *project* used interchangeably. In Python engineering, four distinct concepts work together:
+
+<ConceptComparison
+  title="Four Core Packaging & Code-Organization Terms"
+  leftTitle="Term"
+  rightTitle="Exact Meaning & Example"
+  rows={[
+    {
+      aspect: 'Module',
+      left: 'Single .py source file',
+      right: 'A file containing Python definitions and statements, e.g., calculator.py imported as import calculator.',
+    },
+    {
+      aspect: 'Import package',
+      left: 'Directory of modules (namespace)',
+      right: 'A folder containing related modules (and usually __init__.py), e.g., school_app/grading/ imported as import school_app.grading.',
+    },
+    {
+      aspect: 'Project',
+      left: 'Your complete codebase + metadata',
+      right: 'A workspace with pyproject.toml, uv.lock, source packages, tests, and README (e.g., your grade-tracker repository).',
+    },
+    {
+      aspect: 'Distribution package',
+      left: 'Installable bundle from PyPI',
+      right: 'The archive you install with uv add (e.g., distribution package "pillow" provides the import package "PIL"; "scikit-learn" provides "sklearn").',
+    },
+  ]}
+/>
+
+<Callout variant="intuition" title="The Filing Cabinet Analogy">
+  Think of a **module** as a single sheet of paper focused on one topic, an **import package** as a labeled folder holding related sheets, a **project** as your entire desk drawer (folders, index card `pyproject.toml`, and tests), and a **distribution package** as a sealed box shipped to someone else so they can install your folders into their own cabinet.
+</Callout>
+
+Here is how modules and subpackages relate inside a multi-file package hierarchy:
+
+```mermaid
+flowchart TD
+    P["school_app/ (Top-level Import Package)"] --> INIT1["__init__.py (Public API)"]
+    P --> MOD1["models.py (Module)"]
+    P --> SUB["grading/ (Subpackage)"]
+    SUB --> INIT2["__init__.py"]
+    SUB --> MOD2["calculator.py (Module)"]
+    SUB --> MOD3["report.py (Module)"]
+```
+
+## 2. What a Module Is & Creating Your First Module
+
+A **module** is simply any `.py` file whose filename is a valid Python identifier (lowercase letters, digits after the first character, and underscores—never spaces or hyphens, such as `grade_utils.py`, not `grade-utils.py`).
+
+Every module creates its own isolated **namespace**. That means a function named `summarize()` inside `grades.py` will never collide with another `summarize()` inside `attendance.py`.
+
+Suppose in your own personal practice folder you create two files side by side:
+
+```text
+practice-modules/
+├── grades.py
+└── main.py
+```
+
+First, write reusable logic inside `grades.py`:
+
+<CodeExample
+  title="grades.py — A Focused Reusable Module"
+  badge="Python 3.12+"
+  expectedOutput={`(No output when imported — defines constants and pure functions only.)`}
+  explanation="A well-designed module defines constants, types, and functions without printing or running side effects at the top level."
+>
+```python
+PASSING_SCORE: float = 70.0
+
+
+def calculate_average(scores: list[float]) -> float:
+    if not scores:
+        raise ValueError("scores must not be empty")
+    return sum(scores) / len(scores)
+
+
+def is_passing(average: float, threshold: float = PASSING_SCORE) -> bool:
+    return average >= threshold
+```
+</CodeExample>
+
+Now use that module from `main.py`:
+
+<CodeExample
+  title="main.py — Importing and Calling Your Module"
+  badge="Python 3.12+"
+  expectedOutput={`Average score: 85.00\nPassed: True`}
+  explanation="Importing grades gives access to grades.calculate_average and grades.is_passing. Every user-defined function is called with explicit keyword arguments."
+>
+```python
+import grades
+
+
+student_scores: list[float] = [80.0, 90.0, 85.0]
+avg = grades.calculate_average(scores=student_scores)
+passed = grades.is_passing(average=avg, threshold=grades.PASSING_SCORE)
+
+print(f"Average score: {avg:.2f}")
+print(f"Passed: {passed}")
+```
+</CodeExample>
+
+## 3. Import Statements: Forms & Best Practices
+
+Python supports four primary `import` forms. Choosing the right one keeps your code readable and prevents name collisions:
+
+| Import Form | Example | When to Use |
+| --- | --- | --- |
+| Whole module | `import grades` | Default choice—keeps the module origin obvious (`grades.is_passing(...)`). |
+| Specific symbols | `from grades import calculate_average, is_passing` | Good when calling 1–3 clearly named functions repeatedly. |
+| Module alias | `import statistics as stats` | Helpful when a module name is long or follows community convention. |
+| Symbol alias | `from grades import calculate_average as avg_score` | Useful to resolve a clash when two modules export the same function name. |
+
+<Callout variant="mistake" title="Incorrect Example: Avoid Wildcard Imports (from module import *)">
+  Writing `from grades import *` dumps every name from `grades` into your current namespace. Readers and static tools cannot tell where a function came from, and a new helper added to `grades.py` later can silently overwrite a variable in your file. Always import explicit module or symbol names.
+</Callout>
+
+## 4. Packages & the Role of `__init__.py`
+
+When a project grows beyond a few files, placing 20 `.py` files in one flat folder gets messy. A **package** groups related modules into a directory.
+
+```text
+school_app/
+├── __init__.py
+├── models.py
+└── grading/
+    ├── __init__.py
+    ├── calculator.py
+    └── report.py
+```
+
+### What `__init__.py` does
+
+1. **Marks a regular package**: Tells Python (and tools like `pytest` and `pyright`) that this directory is an importable Python package.
+2. **Runs once on first package import**: Executing `import school_app.grading.calculator` runs `school_app/__init__.py` first, then `school_app/grading/__init__.py`, then `calculator.py`.
+3. **Shapes a clean public API**: You can keep `__init__.py` empty, or re-export the most important functions and list them in `__all__` so callers can import from a shorter, stable path.
+
+<CodeExample
+  title="school_app/grading/__init__.py — Re-exporting a Clean Public API"
+  badge="Python 3.12+"
+  expectedOutput={`(Imported by callers as: from school_app.grading import calculate_average)`}
+  explanation="__all__ explicitly documents which symbols belong to the package's public interface, while internal helpers stay private inside their submodules."
+>
+```python
+from school_app.grading.calculator import calculate_average
+from school_app.grading.report import format_grade_report
+
+__all__ = [
+    "calculate_average",
+    "format_grade_report",
+]
+```
+</CodeExample>
+
+<Callout variant="note" title="Regular Packages vs. Namespace Packages">
+  Since Python 3.3 (PEP 420), a directory *without* `__init__.py` can still be imported as an implicit **namespace package**. However, for everyday application and library code in Phase 01, include an explicit `__init__.py` in every package directory so tools, test discovery, and teammates see unambiguous package boundaries.
+</Callout>
+
+## 5. Absolute Imports vs. Relative Imports
+
+Inside `school_app/grading/report.py`, suppose you need `calculate_average` from `calculator.py` and `Student` from `school_app/models.py`. You have two choices:
+
+<ConceptComparison
+  title="Absolute vs. Relative Imports Inside a Package"
+  leftTitle="Absolute Import (Preferred Default)"
+  rightTitle="Relative Import (Intra-Package Only)"
+  rows={[
+    {
+      aspect: 'Syntax (same folder)',
+      left: 'from school_app.grading.calculator import calculate_average',
+      right: 'from .calculator import calculate_average',
+    },
+    {
+      aspect: 'Syntax (parent folder)',
+      left: 'from school_app.models import Student',
+      right: 'from ..models import Student',
+    },
+    {
+      aspect: 'Readability',
+      left: 'Crystal clear from any file—shows the exact path from the top-level package.',
+      right: 'Shorter inside deeply nested subpackages, but requires knowing the current folder depth.',
+    },
+    {
+      aspect: 'Direct script execution',
+      left: 'Works when package root is on sys.path (or via python -m).',
+      right: 'Raises ImportError if you run python school_app/grading/report.py directly; requires python -m.',
+    },
+  ]}
+/>
+
+### How to run a module inside a package safely
+
+Never run a file inside a package by its file path (`uv run python school_app/grading/report.py`) if it uses package imports. Instead, run it as a module using **`-m`**:
+
+```bash
+uv run python -m school_app.grading.report
+```
+
+Running with `-m` tells Python to load `school_app` and `school_app.grading` as proper packages first, so both absolute imports (`from school_app.models import Student`) and relative imports (`from .calculator import calculate_average`) work reliably.
+
+## 6. How the Python Import System Works (`sys.modules` & `sys.path`)
+
+Understanding what happens behind the scenes when Python executes `import grades` demystifies almost every import bug.
+
+```mermaid
+flowchart TD
+    START["import grades"] --> CACHE{"Is 'grades' already in sys.modules?"}
+    CACHE -- "Yes (Cache Hit)" --> BIND["Bind name 'grades' in caller namespace"]
+    CACHE -- "No (Cache Miss)" --> SEARCH["Search entries in sys.path in order"]
+    SEARCH --> FOUND{"Matching module or package found?"}
+    FOUND -- "No" --> ERR["Raise ModuleNotFoundError"]
+    FOUND -- "Yes" --> CREATE["Create module object and register in sys.modules"]
+    CREATE --> EXEC["Execute module file top-to-bottom once"]
+    EXEC --> BIND
+```
+
+### Step-by-step execution trace
+
+1. **Check `sys.modules` (the import cache)**: Python keeps a dictionary mapping module names to already-loaded module objects. If `grades` is already there, Python skips disk access and reuses the existing object immediately.
+2. **Search `sys.path` in exact order**: If not cached, Python searches a list of directories stored in `sys.path`:
+   - Directory of the script being run (or current working directory when using `-m` or REPL).
+   - Directories listed in the `PYTHONPATH` environment variable (if set).
+   - Python's **standard library** directories.
+   - Installed third-party packages inside `.venv/.../site-packages`.
+3. **Create, register, and execute once**: Python creates an empty module object, puts it in `sys.modules` *before* running the file (which is why circular imports behave the way they do!), and runs the file top-to-bottom.
+4. **Bind the name**: Finally, Python binds the name `grades` (or the requested symbol) in the importing file's namespace.
+
+<CodeExample
+  title="Inspecting sys.modules and sys.path"
+  badge="Python 3.12+"
+  expectedOutput={`json loaded before import: False\njson loaded after import: True\nFirst 2 sys.path entries shown: 2`}
+  explanation="Before importing json, it is absent from sys.modules. After importing it, Python caches the loaded module object so later imports are instant."
+>
+```python
+import sys
+
+
+def inspect_import_cache(module_name: str) -> bool:
+    return module_name in sys.modules
+
+
+print(f"json loaded before import: {inspect_import_cache(module_name='json')}")
+
+import json  # noqa: E402
+
+print(f"json loaded after import: {inspect_import_cache(module_name='json')}")
+
+first_paths: list[str] = sys.path[:2]
+print(f"First 2 sys.path entries shown: {len(first_paths)}")
+_ = json.dumps({"status": "ok"})
+```
+</CodeExample>
+
+## 7. Module Execution & `if __name__ == "__main__":`
+
+Because Python executes a module top-to-bottom the first time it is imported, any loose `print()` statements or function calls sitting at the top level will run automatically whenever *another* file imports that module!
+
+Python solves this with a special built-in variable called **`__name__`**:
+- When you **run a file directly** (`uv run python grades.py` or `uv run python -m school_app.grading.report`), Python sets `__name__` to `"__main__"`.
+- When another file **imports that file** (`import grades`), Python sets `__name__` to the module's import name (`"grades"` or `"school_app.grading.report"`).
+
+Putting your runnable demo or CLI entry code inside a `main()` function guarded by `if __name__ == "__main__":` makes your file cleanly reusable *and* directly executable.
+
+<CodeExample
+  title="temperature.py — Dual-Purpose Module with __main__ Guard"
+  badge="Python 3.12+"
+  expectedOutput={`Module name when executed directly: __main__\n25.0 C = 77.0 F`}
+  explanation="When run directly, __name__ equals '__main__', so main() runs. When another module writes 'from temperature import celsius_to_fahrenheit', __name__ is 'temperature' and main() stays silent."
+>
+```python
+def celsius_to_fahrenheit(celsius: float) -> float:
+    return (celsius * 9.0 / 5.0) + 32.0
+
+
+def main() -> None:
+    print(f"Module name when executed directly: {__name__}")
+    room_temp_c: float = 25.0
+    room_temp_f: float = celsius_to_fahrenheit(celsius=room_temp_c)
+    print(f"{room_temp_c:.1f} C = {room_temp_f:.1f} F")
+
+
+if __name__ == "__main__":
+    main()
+```
+</CodeExample>
+
+## 8. Standard Library vs. Third-Party Packages
+
+Python comes with **"batteries included"**—hundreds of audited modules built right into your Python installation, known as the **standard library**. You never need `uv add` to use them:
+
+- Files & paths: `pathlib`, `csv`, `json`, `tomllib`
+- Math & statistics: `math`, `statistics`, `decimal`, `random`
+- Data structures & typing: `collections`, `dataclasses`, `typing`
+- Dates, OS & debugging: `datetime`, `os`, `sys`, `logging`, `argparse`
+
+**Third-party packages** live outside Python (primarily on **PyPI**, the Python Package Index) and are installed into your project's `.venv/site-packages` with `uv`:
+
+```bash
+# Runtime third-party dependency (used by your app)
+uv add httpx
+
+# Development third-party dependency (used to test/check your app)
+uv add --dev pytest ruff pyright
+```
+
+<Callout variant="note" title="Rule of Thumb: Check the Standard Library First">
+  Before adding a third-party dependency, ask whether the standard library already solves the problem cleanly. Fewer external dependencies mean faster installs, fewer security updates, and simpler maintenance.
+</Callout>
+
+## 9. Circular Imports & How to Fix Them
+
+A **circular import** occurs when Module A imports Module B at top level, and Module B imports Module A at top level.
+
+Remember Step 3 of the import system: Python registers `module_a` in `sys.modules` *before* finishing its execution. When `module_b` then tries to import a symbol from `module_a` that has not been defined yet, Python raises `ImportError: cannot import name ... from partially initialized module`.
+
+```mermaid
+flowchart LR
+    subgraph BAD["Circular Dependency (Broken)"]
+        direction LR
+        A1["student.py"] -->|"imports"| B1["course.py"]
+        B1 -->|"imports"| A1
+    end
+
+    subgraph GOOD["Acyclic Dependency (Clean)"]
+        direction TD
+        M["models.py (Shared Data Types)"]
+        A2["student.py"] -->|"imports"| M
+        B2["course.py"] -->|"imports"| M
+        C2["enrollment.py"] -->|"imports"| A2
+        C2 -->|"imports"| B2
+    end
+```
+
+### Incorrect Example: Top-Level Circular Import
+
+<CodeExample
+  title="Incorrect Example — Two Modules Importing Each Other at Top Level"
+  badge="Incorrect Example"
+  expectedOutput={`ImportError: cannot import name 'CourseSummary' from partially initialized module 'course' (most likely due to a circular import)`}
+  explanation="While course.py is still executing line 1 (importing student.py), student.py tries to import CourseSummary from course.py before CourseSummary has been defined."
+>
+```python
+# --- Incorrect Example: course.py ---
+from student import format_student_label  # Runs student.py BEFORE CourseSummary exists!
+
+
+class CourseSummary:
+    def __init__(self, title: str, student_name: str) -> None:
+        self.title: str = title
+        self.label: str = format_student_label(name=student_name)
+
+
+# --- Incorrect Example: student.py ---
+from course import CourseSummary  # ImportError: CourseSummary not defined yet!
+
+
+def format_student_label(name: str) -> str:
+    return f"Student: {name}"
+```
+</CodeExample>
+
+### Three Clean Ways to Fix Circular Imports
+
+1. **Extract shared data structures into a lower-level module (best fix)**: Move shared dataclasses (`Student`, `Course`) into `models.py`. Both `student.py` and `course.py` import `models.py`, and neither imports the other.
+2. **Use a coordinator module**: If a feature genuinely needs both students and courses (such as `enroll_student()`), place that orchestration in a higher-level module (`enrollment.py`) that imports both `student.py` and `course.py`.
+3. **Use `TYPE_CHECKING` for type-annotation-only references**: If Module B only needs a class name from Module A for type hints (not at runtime), guard the import with `from typing import TYPE_CHECKING`:
+
+<CodeExample
+  title="Clean Fix — Shared models.py + TYPE_CHECKING Pattern"
+  badge="Python 3.12+"
+  expectedOutput={`Enrolled Student: Alya in Python 101`}
+  explanation="Moving data models to a shared layer breaks the cycle completely. Dependencies flow strictly downward with zero circular imports."
+>
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Student:
+    student_id: str
+    full_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Course:
+    code: str
+    title: str
+
+
+def format_enrollment(student: Student, course: Course) -> str:
+    return f"Enrolled Student: {student.full_name} in {course.title}"
+
+
+learner = Student(student_id="S-001", full_name="Alya")
+intro_course = Course(code="PY101", title="Python 101")
+print(format_enrollment(student=learner, course=intro_course))
+```
+</CodeExample>
+
+## 10. Designing Reusable Modules
+
+Good modules feel effortless to import and test. Follow these practical habits:
+
+- **Single clear responsibility**: A module named `text_stats.py` should analyze text, not open GUI windows or send emails.
+- **No import-time side effects**: Importing a module should never delete files, prompt `input()`, or print noisy logs.
+- **Explicit public API**: Prefix internal helpers with a leading underscore (`_normalize_whitespace`) and define `__all__` when exposing a package interface.
+- **Typed, keyword-friendly functions**: Clear type annotations and descriptive parameter names let callers understand your module without reading every implementation line.
+
+## 11. Common Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Naming Your Module After a Standard Library Module">
+  Creating a file named `json.py`, `csv.py`, `math.py`, or `random.py` in your project directory shadows the real standard library module because the current directory appears first in `sys.path`. When your code runs `import json`, Python loads *your* file instead and crashes with `AttributeError: module 'json' has no attribute 'loads'`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Running an Inner Package File Directly Instead of Using -m">
+  Running `uv run python school_app/grading/report.py` sets `sys.path[0]` to `school_app/grading/`, breaking imports like `from school_app.models import Student` or `from .calculator import calculate_average`. Always run package modules from the project root via `uv run python -m school_app.grading.report`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Forgetting if __name__ == '__main__':">
+  Leaving test prints or demo execution at the top level of a helper module causes that demo code to run unexpectedly every time another module (or `pytest`) imports it.
+</Callout>
+
+## 12. Practical Exercises
+
+<ExerciseCard
+  id="M08-EX1"
+  title="Split a Monolithic Script into a Clean Two-Module Utility"
+  difficulty="basic"
+  prerequisites={['Module 04 — Functions', 'uv practice workspace']}
+  objectives={[
+    'Create a focused reusable module free of import-time side effects.',
+    'Import and call its typed functions from a separate runner file using explicit keyword arguments.',
+  ]}
+  acceptanceCriteria={[
+    'converter.py defines typed functions km_to_miles(kilometers: float) -> float and celsius_to_fahrenheit(celsius: float) -> float.',
+    'converter.py produces zero output when imported, but prints a short self-demo when run directly via if __name__ == "__main__":.',
+    'app.py imports converter and calls both functions with explicit keyword arguments.',
+  ]}
+  hints={[
+    'Place converter.py and app.py in a separate practice folder outside this repository.',
+    'Verify both uv run python converter.py and uv run python app.py.',
+  ]}
+>
+  In your personal practice folder, build a reusable `converter.py` module for unit conversions with an `if __name__ == "__main__":` demo block, and an `app.py` file that imports `converter` and prints converted values cleanly.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M08-EX2"
+  title="Build a Multi-Module Package with __init__.py and -m Execution"
+  difficulty="intermediate"
+  prerequisites={['M08-EX1']}
+  objectives={[
+    'Organize code into a package with __init__.py and explicit __all__ re-exports.',
+    'Use absolute imports cleanly and execute a submodule with uv run python -m.',
+  ]}
+  acceptanceCriteria={[
+    'Package folder gradebook/ contains __init__.py, models.py, calculator.py, and cli.py.',
+    'gradebook/__init__.py re-exports Student and calculate_average and declares __all__.',
+    'Running uv run python -m gradebook.cli prints a formatted student average without ModuleNotFoundError.',
+  ]}
+  hints={[
+    'Run the -m command from the parent directory containing gradebook/.',
+    'Prefer absolute imports like from gradebook.models import Student inside cli.py.',
+  ]}
+>
+  Create a `gradebook` package in your practice folder containing `models.py` (a `Student` dataclass), `calculator.py` (average & pass/fail functions), `cli.py` (a `main()` entry point guarded by `if __name__ == "__main__":`), and `__init__.py`. Execute it using `uv run python -m gradebook.cli`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M08-EX3"
+  title="Untangle a Circular Import Architecture"
+  difficulty="challenge"
+  prerequisites={['M08-EX2']}
+  objectives={[
+    'Reproduce a circular ImportError intentionally in a sandbox and observe the traceback.',
+    'Refactor the dependency graph into an acyclic layered package.',
+  ]}
+  acceptanceCriteria={[
+    'You can explain why the original two-file cycle failed based on sys.modules registration order.',
+    'After refactoring into models.py, services.py, and formatter.py, importing any module in any order succeeds cleanly.',
+    'uv run pyright and uv run ruff check . report zero errors in your practice folder.',
+  ]}
+  hints={[
+    'Move shared dataclasses to models.py so no two modules import each other.',
+    'Draw a quick arrow diagram on paper: all arrows should point in one direction.',
+  ]}
+>
+  In a practice folder, intentionally create two modules (`orders.py` and `discounts.py`) that import each other at top level, trigger the `ImportError`, and record why it happens. Then refactor them by extracting shared data models into `models.py` so every module can be imported independently in any order.
+</ExerciseCard>
+
+## 13. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 08 Knowledge Check"
+  questions={[
+    {
+      id: 'M08-Q1',
+      prompt: 'You create a file called `random.py` in your practice folder and write `import random; print(random.randint(1, 6))`. Python raises `AttributeError: module random has no attribute randint`. Why?',
+      options: [
+        {
+          label: 'randint was removed in Python 3.12.',
+          explanation: 'randint is still part of the standard library random module.',
+        },
+        {
+          label: 'Because your script directory comes first in sys.path, Python imported your own random.py instead of the standard library module.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because you forgot to add random with uv add random.',
+          explanation: 'random is in the Python standard library and never needs uv add.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Python searches sys.path from index 0 onward. Naming a local file after a standard library module shadows the real one.',
+    },
+    {
+      id: 'M08-Q2',
+      prompt: 'Module A imports `metrics.py`, and Module B also imports `metrics.py` during the same program run. How many times does Python execute top-level code inside `metrics.py`?',
+      options: [
+        {
+          label: 'Once — the first import executes it and caches the module object in sys.modules.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Twice — once for Module A and once for Module B.',
+          explanation: 'Python does not re-execute a module on subsequent imports unless importlib.reload() is explicitly called.',
+        },
+        {
+          label: 'Zero times until a function inside metrics.py is called.',
+          explanation: 'Top-level statements in a module execute immediately during the first import.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'sys.modules caches every loaded module by name so repeated imports are fast and share the same module state.',
+    },
+    {
+      id: 'M08-Q3',
+      prompt: 'What is the value of `__name__` inside `calculator.py` when another script runs `from school_app.grading import calculator`?',
+      options: [
+        {
+          label: '"__main__"',
+          explanation: '__name__ is only "__main__" when that specific file is the direct entry point.',
+        },
+        {
+          label: '"school_app.grading.calculator"',
+          explanation: 'Correct!',
+        },
+        {
+          label: '"calculator.py"',
+          explanation: 'Module names use dotted import paths without the .py extension.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'When imported as part of a package, __name__ holds the module’s full dotted import path, preventing if __name__ == "__main__": blocks from firing.',
+    },
+    {
+      id: 'M08-Q4',
+      prompt: 'Which strategy is the cleanest long-term fix for a circular import between `users.py` and `orders.py`?',
+      options: [
+        {
+          label: 'Switch both files to `from module import *`.',
+          explanation: 'Wildcard imports worsen namespace pollution and do not break the circular dependency.',
+        },
+        {
+          label: 'Extract shared data structures into a lower-level `models.py` module so dependencies flow in one direction.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Delete `__init__.py` from the package folder.',
+          explanation: 'Removing __init__.py turns the folder into a namespace package and does not resolve circular imports.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'An acyclic dependency graph (with shared types at the bottom) eliminates circular imports structurally and improves maintainability.',
+    },
+  ]}
+/>
+
+## 14. Summary
+
+- A **module** is a single `.py` file; an **import package** is a directory of modules (with `__init__.py`); a **project** is your whole workspace; a **distribution package** is an installable bundle from PyPI.
+- Prefer **absolute imports** by default, avoid wildcard `import *`, and run inner package modules with `uv run python -m package.module`.
+- Python checks **`sys.modules`** first, then searches **`sys.path`**, executing each module's top-level code only once.
+- Guard runnable entry code with **`if __name__ == "__main__":`** so importing never triggers unwanted side effects.
+- Break **circular imports** by extracting shared types into a lower-level module so dependencies flow strictly in one direction.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can clearly explain the difference between a module, an import package, a project, and a distribution package.',
+    'I can trace how sys.modules and sys.path resolve an import statement.',
+    'I write dual-purpose modules using if __name__ == "__main__": and zero import-time side effects.',
+    'I know how to run package submodules with python -m and how to eliminate circular imports cleanly.',
+  ]}
+/>
+
+## 15. Further Reading & Official References
+
+- [Official Python Tutorial — Modules](https://docs.python.org/3/tutorial/modules.html)
+- [Python Language Reference — The Import System](https://docs.python.org/3/reference/import.html)
+- [Python Standard Library Index](https://docs.python.org/3/library/index.html)
+- [PEP 8 — Style Guide for Python Code: Imports](https://peps.python.org/pep-0008/#imports)
+- [Python Packaging User Guide — Glossary (Distribution vs. Import Package)](https://packaging.python.org/en/latest/glossary/)

@@ -1,0 +1,551 @@
+---
+title: 06 — Error Handling and Debugging
+description: Learn to diagnose syntax, runtime, and logical errors, handle exceptions cleanly with try/except/else/finally, define custom exceptions, read tracebacks, use logging, and practice defensive programming.
+---
+
+import { LearningObjectives } from '@components/LearningObjectives';
+import { Callout } from '@components/Callout';
+import { CodeExample } from '@components/CodeExample';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { ExerciseCard } from '@components/ExerciseCard';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+import { Figure } from '@components/Figure';
+
+<LearningObjectives
+  estimatedTime="75–100 minutes"
+  prerequisites={[
+    'Module 02 — Python Syntax, Types, and Control Flow',
+    'Module 04 — Functions and Scope',
+    'Module 05 — Object-Oriented Programming',
+  ]}
+  items={[
+    'Distinguish syntax errors, runtime errors, and logical errors—and know how each manifests.',
+    'Explain how Python exceptions work, navigate the built-in exception hierarchy, and understand why bare except: is dangerous.',
+    'Handle and recover from failures cleanly using try, except, else, finally, and raise.',
+    'Design domain-specific custom exception classes and use assertions appropriately for internal invariants.',
+    'Read Python tracebacks systematically from bottom to top and apply structured debugging strategies.',
+    'Replace ad-hoc print() debugging with the standard logging module and apply defensive programming at input boundaries.',
+  ]}
+/>
+
+## Why This Topic Matters
+
+Real-world programs rarely receive perfect input. Users type `"abc"` when asked for an age, configuration files go missing, network calls drop mid-request, and CSV exports contain blank or corrupted cells. Without deliberate error handling, a single unexpected value crashes your entire program—or worse, silently corrupts results without telling anyone.
+
+Learning **error handling and debugging** turns crashes from frightening red walls of text into clear diagnostic clues, and gives you the tools to validate inputs early, recover safely where possible, and log actionable diagnostics when things go wrong.
+
+## 1. Three Categories of Errors: Syntax, Runtime, and Logical
+
+Every bug in Python falls into one of three categories:
+
+<ConceptComparison
+  title="Syntax Errors vs. Runtime Errors vs. Logical Errors"
+  leftTitle="Caught Automatically by Python"
+  rightTitle="Silent Bugs (Caught Only by Testing & Reasoning)"
+  rows={[
+    {
+      aspect: 'Syntax error (parse time)',
+      left: 'Invalid Python grammar (e.g., missing colon or unmatched quote). Code never starts running.',
+      right: 'N/A — Python always blocks execution until syntax is valid.',
+    },
+    {
+      aspect: 'Runtime error (exception)',
+      left: 'Valid syntax, but an illegal operation occurs during execution (e.g., 10 / 0, int("abc"), missing dict key).',
+      right: 'Can hide inside rarely executed branches until triggered in production.',
+    },
+    {
+      aspect: 'Logical error (wrong behavior)',
+      left: 'Python raises NO error—the program finishes cleanly.',
+      right: 'Wrong formula, off-by-one loop, or inverted condition produces subtly wrong answers.',
+    },
+  ]}
+/>
+
+### Recognizing Each Error Type
+
+```python
+# 1. INCORRECT EXAMPLE — SyntaxError (missing closing parenthesis)
+# def greet(name: str -> str:
+#     return f"Hi {name}"
+
+# 2. INCORRECT EXAMPLE — Runtime error (ZeroDivisionError at execution time)
+# ratio = 100 / 0
+
+# 3. INCORRECT EXAMPLE — Logical error (uses + instead of * for rectangle area)
+def broken_rectangle_area(width: float, height: float) -> float:
+    return width + height  # Runs with no crash, but returns the wrong answer!
+```
+
+## 2. Exceptions & The Python Exception Hierarchy
+
+When a runtime error happens, Python creates an **exception object** describing what went wrong and **raises** it. Unless an enclosing `try ... except` block catches that exception, Python immediately unwinds the call stack—exiting functions one by one—until the program terminates and prints a **traceback**.
+
+### Common Built-in Exceptions
+
+| Exception | Typical Cause | Concrete Example |
+| --- | --- | --- |
+| `ValueError` | Right type, invalid value | `int("forty-two")` or negative deposit amount |
+| `TypeError` | Operation applied to incompatible type | `"age: " + 25` or wrong argument count |
+| `KeyError` | Missing key in a `dict` | `scores["unknown_student"]` |
+| `IndexError` | Sequence index out of range | `items[10]` on a 3-element list |
+| `ZeroDivisionError` | Division or modulo by zero | `total / count` when `count == 0` |
+| `AttributeError` | Accessing nonexistent attribute/method | `"hello".push("!")` |
+| `FileNotFoundError` | Opening a file path that does not exist | `Path("missing.csv").read_text()` |
+
+### The Exception Inheritance Hierarchy
+
+All exceptions in Python are classes inheriting from `BaseException`. Regular application errors inherit from **`Exception`**, whereas system-control signals such as `KeyboardInterrupt` (Ctrl+C) and `SystemExit` inherit directly from `BaseException`—**not** `Exception`.
+
+```mermaid
+flowchart TD
+    BE["BaseException"] --> SE["SystemExit"]
+    BE --> KI["KeyboardInterrupt"]
+    BE --> EX["Exception (Catch Application Errors Here or Narrower)"]
+    EX --> VE["ValueError"]
+    EX --> TE["TypeError"]
+    EX --> LE["LookupError"]
+    EX --> AE["ArithmeticError"]
+    EX --> OE["OSError"]
+    LE --> KE["KeyError"]
+    LE --> IE["IndexError"]
+    AE --> ZDE["ZeroDivisionError"]
+    OE --> FNFE["FileNotFoundError"]
+    OE --> PE["PermissionError"]
+```
+
+<Callout variant="mistake" title="Incorrect Example: Why Bare except: Is a Poor Choice">
+  Writing a bare `except:` catches **`BaseException`**, which silently swallows `KeyboardInterrupt` (preventing you from stopping a stuck script with Ctrl+C), `SystemExit`, and even typos like `NameError`!
+
+  ```python
+  # INCORRECT EXAMPLE — Never write bare except:
+  def risky_parse(raw_text: str) -> int:
+      try:
+          return int(raw_tect)  # Typo! NameError gets hidden silently!
+      except:
+          return 0
+  ```
+
+  **Fix:** Always catch the **most specific exception class** you expect (such as `except ValueError:`) so unexpected programmer mistakes surface immediately during development.
+</Callout>
+
+## 3. Handling Exceptions: `try`, `except`, `else`, and `finally`
+
+Python gives you four coordinated blocks for structured error handling:
+
+1. **`try`**: Wrap *only* the narrow lines that might fail.
+2. **`except SpecificError as exc`**: Run only if that specific exception type (or a subclass of it) is raised. You can stack multiple `except` blocks or catch a tuple like `except (ValueError, TypeError) as exc:`.
+3. **`else`**: Runs **only if the `try` block succeeded without raising any exception**. Putting follow-up code in `else` prevents accidentally catching exceptions from unrelated lines!
+4. **`finally`**: Runs **always**—whether the `try` block succeeded, raised a handled error, or raised an unhandled error. Ideal for cleanup actions such as releasing resources or recording completion.
+
+<Figure
+  src="/learning-ai/media/lessons/python-error-context-flow.svg"
+  alt="Diagram showing execution paths through try, except, else, and finally blocks alongside context manager cleanup"
+  caption="Notice how else executes only on the happy path, while finally always executes for guaranteed cleanup."
+  lightSurface={true}
+/>
+
+<CodeExample
+  title="safe_division.py — try, except, else, and finally in Action"
+  badge="Python 3.12+"
+  expectedOutput={`Success: 100 / 4 = 25.00\nCleanup finished for 100 / 4.\nError: Cannot divide by zero.\nCleanup finished for 100 / 0.\nError: Both inputs must be valid numbers ('ten').\nCleanup finished for 100 / ten.`}
+  explanation="Only the conversion and division live inside try. Formatting the success message happens in else (so formatting bugs wouldn't be misclassified as division errors), and finally executes in every single case."
+>
+```python
+def compute_ratio(raw_numerator: str, raw_denominator: str) -> float | None:
+    try:
+        numerator = float(raw_numerator)
+        denominator = float(raw_denominator)
+        result = numerator / denominator
+    except ZeroDivisionError:
+        print("Error: Cannot divide by zero.")
+        return None
+    except ValueError:
+        print(f"Error: Both inputs must be valid numbers ({raw_denominator!r}).")
+        return None
+    else:
+        print(f"Success: {raw_numerator} / {raw_denominator} = {result:.2f}")
+        return result
+    finally:
+        print(f"Cleanup finished for {raw_numerator} / {raw_denominator}.")
+
+
+compute_ratio(raw_numerator="100", raw_denominator="4")
+compute_ratio(raw_numerator="100", raw_denominator="0")
+compute_ratio(raw_numerator="100", raw_denominator="ten")
+```
+</CodeExample>
+
+## 4. Raising Exceptions (`raise`) & Custom Exceptions
+
+Catching errors is only half the story. When your own function receives invalid data or encounters an impossible business state, you should **fail fast** by raising an informative exception with **`raise`**.
+
+### Built-in `raise` vs. Custom Exception Classes
+
+- Use built-in exceptions (`ValueError`, `TypeError`) for generic invalid values or wrong types.
+- Define a **custom exception** (by subclassing `Exception`) when callers need to distinguish a domain-specific failure—for instance, `InsufficientFundsError` vs. `InvalidAmountError` in a banking app.
+- Use **`raise NewError(...) from original_exc`** (**exception chaining**) when translating a low-level error into a domain error so the original root cause is preserved in the traceback.
+
+<CodeExample
+  title="custom_exceptions.py — Domain Exceptions and Error Recovery"
+  badge="Python 3.12+"
+  expectedOutput={`Withdrawal denied: requested 200000.00, available 120000.00 (short by 80000.00)\nRecovered safely: withdrew available balance instead -> remaining 0.00`}
+  explanation="InsufficientFundsError subclasses Exception and carries structured fields (balance and requested). The caller catches only InsufficientFundsError and can either report the shortfall or recover gracefully."
+>
+```python
+class AccountError(Exception):
+    """Base exception for all banking domain errors."""
+
+
+class InsufficientFundsError(AccountError):
+    def __init__(self, balance: float, requested: float) -> None:
+        self.balance = balance
+        self.requested = requested
+        self.shortfall = requested - balance
+        super().__init__(
+            f"requested {requested:.2f}, available {balance:.2f} "
+            f"(short by {self.shortfall:.2f})"
+        )
+
+
+def withdraw_funds(balance: float, amount: float) -> float:
+    if amount <= 0.0:
+        raise ValueError("Withdrawal amount must be positive.")
+    if amount > balance:
+        raise InsufficientFundsError(balance=balance, requested=amount)
+    return balance - amount
+
+
+current_balance = 120_000.0
+requested_amount = 200_000.0
+
+try:
+    current_balance = withdraw_funds(
+        balance=current_balance,
+        amount=requested_amount,
+    )
+except InsufficientFundsError as exc:
+    print(f"Withdrawal denied: {exc}")
+    # Realistic recovery: withdraw whatever is available instead
+    current_balance = withdraw_funds(
+        balance=current_balance,
+        amount=exc.balance,
+    )
+    print(
+        "Recovered safely: withdrew available balance instead "
+        f"-> remaining {current_balance:.2f}"
+    )
+```
+</CodeExample>
+
+## 5. Assertions (`assert`): Internal Invariants Only
+
+The `assert condition, "message"` statement verifies a condition that **must always be true if your own code is bug-free** (an *internal invariant*). If the condition is false, Python raises `AssertionError`.
+
+<Callout variant="mistake" title="Incorrect Example: Using assert for User Input or Security Checks">
+  Python completely strips out `assert` statements when run in optimized mode (`python -O script.py`)! Therefore, **never** rely on `assert` to validate user input, check permissions, or guard financial calculations.
+
+  ```python
+  # INCORRECT EXAMPLE — assert can be disabled with python -O!
+  def unsafe_apply_discount(price: float, percent: float) -> float:
+      assert 0.0 <= percent <= 100.0, "Discount out of range"
+      return price * (1.0 - percent / 100.0)
+  ```
+
+  **Fix:** Use explicit `if ...: raise ValueError(...)` for input validation, and reserve `assert` for internal sanity checks and automated tests (`pytest`).
+</Callout>
+
+## 6. Reading Tracebacks & Practical Debugging Strategies
+
+When an unhandled exception occurs, Python prints a **traceback** showing the exact chain of function calls leading up to the failure:
+
+```text
+Traceback (most recent call last):
+  File "gradebook.py", line 14, in <module>
+    report = build_report(scores=[80.0, 90.0], divisor=0)
+  File "gradebook.py", line 8, in build_report
+    avg = compute_average(total=sum(scores), count=divisor)
+  File "gradebook.py", line 3, in compute_average
+    return total / count
+ZeroDivisionError: float division by zero
+```
+
+### How to Read a Traceback (Bottom-Up!)
+
+1. **Start at the very bottom line**: Identify the **exception type** (`ZeroDivisionError`) and **message** (`float division by zero`).
+2. **Look at the frame directly above it**: `File "gradebook.py", line 3, in compute_average` shows the exact crashing line (`return total / count`).
+3. **Walk upward through the callers**: Line 8 (`build_report`) passed `count=divisor`, and line 14 (`<module>`) passed `divisor=0`. Now you know *both* where the crash happened and *why* the bad value arrived there.
+
+### Five Reliable Debugging Strategies
+
+1. **Reproduce minimally**: Isolate the smallest input that triggers the bug.
+2. **Read the traceback completely**: Never guess before reading the bottom error message and the line numbers in your own files.
+3. **Check assumptions, not hopes**: Inspect actual variable types and values (`repr(value)` reveals hidden spaces like `" 42 "` vs `"42"`).
+4. **Use the interactive debugger (`breakpoint()`)**: Drop `breakpoint()` right before the suspicious line; Python pauses in `pdb` where you can type `p variable` (print), `n` (next line), `s` (step into), and `c` (continue).
+5. **Divide and conquer**: Narrow down which step in a pipeline first produces an unexpected value before changing code.
+
+## 7. `logging` Fundamentals (Why `logging` Beats `print()`)
+
+Using `print()` for debugging works for a 15-line script, but quickly becomes messy in real projects: you have to delete prints before shipping, you lose timestamps, and you cannot filter minor debug chatter from serious errors.
+
+Python's built-in **`logging`** module solves all of these with five standard severity levels (from lowest to highest):
+
+| Level | Numeric Value | When to Use |
+| --- | --- | --- |
+| `DEBUG` | 10 | Detailed diagnostic info during development. |
+| `INFO` | 20 | Normal lifecycle events (e.g., "Loaded 120 student records"). |
+| `WARNING` | 30 | Something unexpected happened, but the program recovered and kept running. |
+| `ERROR` | 40 | A specific operation failed (e.g., could not parse one file/record). |
+| `CRITICAL` | 50 | Severe failure preventing the application from continuing. |
+
+## 8. Defensive Programming: Realistic Validation & Recovery
+
+**Defensive programming** means validating data at system boundaries (user input, files, APIs), failing fast when invariants cannot be satisfied, and recovering predictably when partial failures are acceptable (such as skipping malformed rows in a batch import while logging warnings).
+
+<CodeExample
+  title="defensive_batch_parser.py — Logging, Validation, and Partial Recovery"
+  badge="Python 3.12+"
+  expectedOutput={`WARNING: skipping malformed row 'S002,Rafi,invalid' (could not convert string to float: 'invalid')\nWARNING: skipping out-of-range GPA for 'S003' (GPA 4.80 must be between 0.0 and 4.0)\nINFO: Parsed 2 valid student records out of 4 raw rows.\nValid records: {'S001': 3.75, 'S004': 3.4}`}
+  explanation="Each raw row is validated strictly inside parse_student_row(). The batch loop catches ValueError per row, logs a structured WARNING explaining exactly what failed, and continues processing the remaining valid rows instead of crashing the whole job."
+>
+```python
+import logging
+import sys
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s: %(message)s",
+    stream=sys.stdout,
+)
+logger = logging.getLogger(__name__)
+
+
+def parse_student_row(raw_row: str) -> tuple[str, float]:
+    parts = [part.strip() for part in raw_row.split(",")]
+    if len(parts) != 3:
+        raise ValueError(f"expected 3 columns, got {len(parts)}")
+
+    student_id, _name, raw_gpa = parts
+    gpa = float(raw_gpa)
+    if not (0.0 <= gpa <= 4.0):
+        raise ValueError(
+            f"out-of-range GPA for {student_id!r} "
+            f"(GPA {gpa:.2f} must be between 0.0 and 4.0)"
+        )
+    return student_id, gpa
+
+
+def import_gpa_records(raw_rows: list[str]) -> dict[str, float]:
+    valid_records: dict[str, float] = {}
+    for row in raw_rows:
+        try:
+            student_id, gpa = parse_student_row(raw_row=row)
+        except ValueError as exc:
+            if "out-of-range GPA" in str(exc):
+                logger.warning("skipping %s", exc)
+            else:
+                logger.warning("skipping malformed row %r (%s)", row, exc)
+        else:
+            valid_records[student_id] = gpa
+
+    logger.info(
+        "Parsed %d valid student records out of %d raw rows.",
+        len(valid_records),
+        len(raw_rows),
+    )
+    return valid_records
+
+
+sample_rows = [
+    "S001, Budi, 3.75",
+    "S002,Rafi,invalid",
+    "S003, Dina, 4.80",
+    "S004, Eko, 3.40",
+]
+
+parsed = import_gpa_records(raw_rows=sample_rows)
+print(f"Valid records: {parsed}")
+```
+</CodeExample>
+
+<Callout variant="intuition" title="Why %-Formatting in logger.warning(...)?">
+  Notice `logger.warning("skipping %s", exc)` instead of an f-string. In Python's `logging` module, passing arguments separately defers string formatting until the message's log level is actually enabled—making disabled `logger.debug(...)` calls nearly free.
+</Callout>
+
+## 9. Common Error-Handling Mistakes
+
+<Callout variant="mistake" title="Mistake 1: Swallowing Exceptions Silently (except Exception: pass)">
+  Writing `except Exception: pass` hides bugs completely, making programs fail mysteriously much later in a completely unrelated function. Always either **handle and log** the failure explicitly or let it propagate.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 2: Wrapping 50 Lines Inside One Huge try Block">
+  A massive `try:` block makes it impossible to tell *which* line raised `ValueError` or `KeyError`. Keep `try:` tightly scoped around the exact operation that can fail, and move post-success logic into `else:`.
+</Callout>
+
+<Callout variant="mistake" title="Mistake 3: Using Assertions Instead of Explicit Exceptions for Input Validation">
+  Because `python -O` disables `assert`, never use `assert` to validate external data. Raise `ValueError`, `TypeError`, or a custom `Exception` subclass instead.
+</Callout>
+
+## 10. Practical Exercises
+
+<ExerciseCard
+  id="M06-EX1"
+  title="Build a Defensive Grade Calculator with Custom Exceptions"
+  difficulty="basic"
+  prerequisites={['try/except/else/finally, raise, custom exceptions']}
+  objectives={[
+    'Define domain-specific custom exception classes subclassing Exception.',
+    'Validate input ranges explicitly without using bare except: or assert.',
+  ]}
+  acceptanceCriteria={[
+    'Defines EmptyScoresError and InvalidScoreError(score: float) subclassing a common GradeError(Exception).',
+    'calculate_letter_grade(scores: list[float]) -> str raises EmptyScoresError on empty lists and InvalidScoreError if any score is outside 0.0–100.0.',
+    'A wrapper script tests valid input, empty input, and out-of-range input with specific except blocks.',
+    'All user-defined functions and constructors use explicit type annotations and keyword arguments.',
+  ]}
+  hints={[
+    'Check if not scores: first, then loop through scores to verify 0.0 <= score <= 100.0.',
+    'Store self.score = score on InvalidScoreError before calling super().__init__(...).',
+  ]}
+>
+  In your personal practice folder, build a typed `grade_validator.py` module with custom exceptions `GradeError`, `EmptyScoresError`, and `InvalidScoreError`. Implement `calculate_letter_grade(scores: list[float]) -> str` and demonstrate clean handling of each failure case with `try`, `except`, `else`, and `finally`.
+</ExerciseCard>
+
+<ExerciseCard
+  id="M06-EX2"
+  title="Resilient Sensor Batch Processor with Logging and Exception Chaining"
+  difficulty="challenge"
+  prerequisites={['M06-EX1', 'logging module, exception chaining (raise ... from exc)']}
+  objectives={[
+    'Practice exception chaining to wrap low-level parsing errors into domain errors.',
+    'Combine defensive boundary checks, structured logging, and partial batch recovery.',
+  ]}
+  acceptanceCriteria={[
+    'Defines SensorReadingError(Exception) with a raw_line attribute.',
+    'parse_reading(raw_line: str) -> tuple[str, float] parses "SENSOR_ID:TEMP_C", validates temperature between -50.0 and 150.0, and translates ValueError into SensorReadingError using raise ... from exc.',
+    'process_batch(lines: list[str]) -> dict[str, list[float]] recovers from bad lines by logging WARNING messages while collecting valid readings per sensor.',
+    'Logs a final INFO summary showing valid vs. skipped line counts.',
+  ]}
+  hints={[
+    'Split on ":" with maxsplit=1 and verify len(parts) == 2.',
+    'Use logger = logging.getLogger(__name__) and configure logging.basicConfig(level=logging.INFO).',
+  ]}
+>
+  Create a batch sensor processor that ingests mixed valid and corrupted temperature lines (such as `"S-01:24.5"`, `"S-01:not_a_number"`, `"BAD_LINE"`, `"S-02:999.0"`). Translate low-level errors with `raise SensorReadingError(...) from exc`, log skipped rows with `logging.warning`, and return grouped valid temperatures without crashing.
+</ExerciseCard>
+
+## 11. Knowledge Check
+
+<Quiz
+  client:visible
+  title="Module 06 Knowledge Check"
+  questions={[
+    {
+      id: 'M06-Q1',
+      prompt: 'Why is a bare `except:` block strongly discouraged in Python?',
+      options: [
+        {
+          label: 'Because bare except: is a syntax error in Python 3.12.',
+          explanation: 'Bare except: is still syntactically valid in Python 3.12, which is why you must actively avoid writing it.',
+        },
+        {
+          label: 'Because it catches BaseException—including KeyboardInterrupt, SystemExit, and unrelated bugs like NameError—hiding failures and blocking Ctrl+C.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because bare except: cannot be combined with a finally block.',
+          explanation: 'It can be combined with finally; the problem is catching far too broadly.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Always catch the narrowest expected exception type (e.g., ValueError or KeyError) so system signals and programmer bugs are never hidden.',
+    },
+    {
+      id: 'M06-Q2',
+      prompt: 'When does the `else:` block attached to a `try ... except` statement execute?',
+      options: [
+        {
+          label: 'Only when an exception occurred and was handled by an except block.',
+          explanation: 'That is the opposite of how try/else works.',
+        },
+        {
+          label: 'Always, whether an exception occurred or not.',
+          explanation: 'That describes the finally block, not the else block.',
+        },
+        {
+          label: 'Only when the try block completes without raising any exception.',
+          explanation: 'Correct!',
+        },
+      ],
+      correctIndex: 2,
+      explanation: 'Putting follow-up code in else keeps the try block small and prevents accidentally catching exceptions from code that runs after the risky step succeeds.',
+    },
+    {
+      id: 'M06-Q3',
+      prompt: 'Why should you NOT use `assert amount > 0` to validate user input in production code?',
+      options: [
+        {
+          label: 'Because assert statements are completely disabled when Python runs with the -O optimization flag.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Because assert can only compare strings, not numbers.',
+          explanation: 'assert accepts any boolean expression; the risk is that it can be stripped out at runtime.',
+        },
+        {
+          label: 'Because AssertionError cannot be caught by try/except.',
+          explanation: 'AssertionError inherits from Exception and can be caught, though you normally should not catch it.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Use explicit if-checks with raise ValueError(...) for external input validation; reserve assert for internal developer invariants and tests.',
+    },
+    {
+      id: 'M06-Q4',
+      prompt: 'Where should you look first when reading a Python traceback?',
+      options: [
+        {
+          label: 'At the very top line to see the exception type.',
+          explanation: 'The top line shows the outermost entry point, not the exception type.',
+        },
+        {
+          label: 'At the very bottom line to identify the exception class and message, then read upward through the call stack.',
+          explanation: 'Correct!',
+        },
+        {
+          label: 'Skip the traceback and immediately add a bare except: block.',
+          explanation: 'Hiding an error never fixes its root cause.',
+        },
+      ],
+      correctIndex: 1,
+      explanation: 'Python tracebacks print the exception class and message at the bottom, immediately below the innermost failing line.',
+    },
+  ]}
+/>
+
+## 12. Summary
+
+- **Syntax errors** fail before execution, **runtime errors** raise exceptions during execution, and **logical errors** silently produce wrong answers.
+- Understand Python's **exception hierarchy**: catch specific subclasses of `Exception`, never bare `except:`.
+- Use **`try`**, **`except`**, **`else`** (happy-path continuation), and **`finally`** (guaranteed cleanup) deliberately with small `try` blocks.
+- Validate inputs with **`raise`** and custom `Exception` subclasses; reserve **`assert`** strictly for internal invariants and tests.
+- Read **tracebacks bottom-up**, use `breakpoint()` when investigating tricky state, and prefer **`logging`** over scattered `print()` statements.
+- Apply **defensive programming** to validate boundaries early and recover cleanly with clear diagnostics.
+
+<CompletionChecklist
+  client:visible
+  items={[
+    'I can differentiate syntax, runtime, and logical errors and explain the Python exception hierarchy.',
+    'I know why bare except: and assert-based user validation are dangerous anti-patterns.',
+    'I can combine try, except, else, finally, raise, and custom exceptions cleanly.',
+    'I can read a traceback bottom-up and debug systematically with logging or breakpoint().',
+    'I completed both error-handling exercises using explicit type annotations and keyword arguments.',
+  ]}
+/>
+
+## 13. Further Reading & Official References
+
+- [Official Python Tutorial — Errors and Exceptions](https://docs.python.org/3/tutorial/errors.html)
+- [Python Standard Library — Built-in Exceptions & Hierarchy](https://docs.python.org/3/library/exceptions.html#exception-hierarchy)
+- [Python Standard Library — logging HOWTO](https://docs.python.org/3/howto/logging.html)
+- [Python Standard Library — pdb (The Python Debugger)](https://docs.python.org/3/library/pdb.html)
