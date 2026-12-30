@@ -1,0 +1,102 @@
+---
+title: Fase 01 — Fundamental Python (Mode Starter)
+description: Halaman starter sementara pada branch website mandiri saat direktori lessons/ kanonis belum digabungkan.
+---
+
+import { Callout } from '@components/Callout';
+import { LearningObjectives } from '@components/LearningObjectives';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="warning" title="Mode Pengembangan Website Mandiri" lang="id">
+  Kamu sedang melihat **halaman starter** yang ada di branch `dev/web`. Kurikulum kanonis Fase 01 berada di direktori `lessons/` pada branch `dev/01-python-fundamental`. Setelah branch digabungkan, menjalankan `bun run sync:lessons` (atau `bun run build`) akan otomatis mengganti halaman starter ini dengan seluruh 12 modul, latihan, kuis, kunci jawaban editorial, dan cetak biru proyek.
+</Callout>
+
+<LearningObjectives
+  lang="id"
+  estimatedTime="Ringkasan Fase 01"
+  prerequisites={['Tidak memerlukan pengalaman pemrograman sebelumnya']}
+  items={[
+    'Memastikan Astro Starlight, MDX, komponen React, dan diagram Mermaid berjalan dengan baik.',
+    'Memastikan navigasi dwibahasa antara Bahasa Indonesia (/id/) dan English (/).',
+    'Menunjukkan cara kerja web/scripts/sync-lessons.mjs saat menggabungkan konten kanonis dari lessons/.',
+  ]}
+/>
+
+## Alur Sinkronisasi Konten
+
+```mermaid
+flowchart LR
+    A["lessons/ (Sumber Kanonis)"] --> B["web/scripts/sync-lessons.mjs"]
+    S["web/src/starter-content/ (Cadangan)"] -. "Saat lessons/ belum ada" .-> B
+    B --> C["web/src/content/docs/"]
+    B --> D["web/src/generated/sidebar.json"]
+    C --> E["Build Statis Astro Starlight (dist/)"]
+    D --> E
+```
+
+<ConceptComparison
+  lang="id"
+  title="Perbandingan Mode Build Mandiri vs. Terintegrasi"
+  leftTitle="Mandiri (dev/web)"
+  rightTitle="Terintegrasi (dengan lessons/)"
+  rows={[
+    {
+      aspect: 'Sumber Konten',
+      left: 'web/src/starter-content/',
+      right: 'lessons/en/ dan lessons/id/',
+    },
+    {
+      aspect: 'Navigasi Sidebar',
+      left: 'Halaman ringkasan starter',
+      right: 'Otomatis dikelompokkan: Materi Inti, Latihan, Kuis, Proyek, Editorial, Referensi',
+    },
+    {
+      aspect: 'Duplikasi di Git',
+      left: 'Nol — folder fase hasil sinkronisasi di-gitignore',
+      right: 'Nol — lessons/ tetap menjadi satu-satunya sumber kebenaran',
+    },
+  ]}
+/>
+
+## Uji Coba Komponen Interaktif
+
+<Quiz
+  client:visible
+  lang="id"
+  title="Uji Singkat Arsitektur"
+  questions={[
+    {
+      id: 'WEB-ID-Q1',
+      prompt: 'Di mana lokasi sumber kebenaran (single source of truth) materi kurikulum pada repositori ini?',
+      options: [
+        {
+          label: 'Di dalam lessons/en/ dan lessons/id/',
+          explanation: 'Benar — lessons/ adalah satu-satunya sumber kanonis materi pembelajaran.',
+        },
+        {
+          label: 'Di-commit langsung di web/src/content/docs/01-python-fundamental/',
+          explanation: 'Folder tersebut dihasilkan saat build dan di-gitignore agar tidak ada duplikasi.',
+        },
+        {
+          label: 'Di dalam direktori src/',
+          explanation: 'Direktori src/ dicadangkan untuk fase implementasi mendatang dan hanya berisi .gitkeep.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Menyimpan materi kanonis di lessons/ lalu menyinkronkannya saat build mencegah terjadinya dua salinan yang saling berbeda.',
+    },
+  ]}
+/>
+
+<CompletionChecklist
+  client:visible
+  lang="id"
+  title="Daftar Periksa Integrasi Website"
+  items={[
+    'Astro Starlight berhasil di-build di branch dev/web dengan konten starter.',
+    'Diagram Mermaid tampil rapi pada mode terang maupun gelap.',
+    'Komponen React interaktif terhidrasi dengan baik di dalam MDX.',
+  ]}
+/>

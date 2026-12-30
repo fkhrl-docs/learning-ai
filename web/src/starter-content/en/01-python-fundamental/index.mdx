@@ -1,0 +1,98 @@
+---
+title: Phase 01 — Python Fundamentals (Starter Mode)
+description: Standalone website starter page displayed when the canonical lessons/ directory has not yet been integrated.
+---
+
+import { Callout } from '@components/Callout';
+import { LearningObjectives } from '@components/LearningObjectives';
+import { ConceptComparison } from '@components/ConceptComparison';
+import { Quiz } from '@components/Quiz';
+import { CompletionChecklist } from '@components/CompletionChecklist';
+
+<Callout variant="warning" title="Standalone Website Development Mode">
+  You are viewing the **starter placeholder** bundled with the `dev/web` branch. The canonical Phase 01 curriculum lives under `lessons/` on the `dev/01-python-fundamental` branch. Once those branches are integrated, running `bun run sync:lessons` (or `bun run build`) automatically replaces this starter page with all 12 modules, exercises, quizzes, editorial solutions, and project blueprints.
+</Callout>
+
+<LearningObjectives
+  estimatedTime="Phase 01 Overview"
+  prerequisites={['No prior programming experience required']}
+  items={[
+    'Verify that Astro Starlight, MDX, React islands, and Mermaid diagrams render cleanly.',
+    'Confirm bilingual routing between English (/) and Bahasa Indonesia (/id/).',
+    'Demonstrate how web/scripts/sync-lessons.mjs consumes canonical lessons/ content once merged.',
+  ]}
+/>
+
+## Content Synchronization Pipeline
+
+```mermaid
+flowchart LR
+    A["lessons/ (Canonical Source)"] --> B["web/scripts/sync-lessons.mjs"]
+    S["web/src/starter-content/ (Fallback)"] -. "When lessons/ absent" .-> B
+    B --> C["web/src/content/docs/"]
+    B --> D["web/src/generated/sidebar.json"]
+    C --> E["Astro Starlight Static Build (dist/)"]
+    D --> E
+```
+
+<ConceptComparison
+  title="Standalone vs. Integrated Build Modes"
+  leftTitle="Standalone (dev/web)"
+  rightTitle="Integrated (with lessons/)"
+  rows={[
+    {
+      aspect: 'Content Source',
+      left: 'web/src/starter-content/',
+      right: 'lessons/en/ and lessons/id/',
+    },
+    {
+      aspect: 'Sidebar Generation',
+      left: 'Starter overview entry',
+      right: 'Auto-grouped Core Lessons, Exercises, Quizzes, Projects, Editorial, References',
+    },
+    {
+      aspect: 'Duplication in Git',
+      left: 'Zero — generated docs/ phase folders are gitignored',
+      right: 'Zero — lessons/ remains the single source of truth',
+    },
+  ]}
+/>
+
+## Interactive Component Smoke Check
+
+<Quiz
+  client:visible
+  title="Architecture Quick Check"
+  questions={[
+    {
+      id: 'WEB-Q1',
+      prompt: 'Where does the canonical educational content live in this repository?',
+      options: [
+        {
+          label: 'Inside lessons/en/ and lessons/id/',
+          explanation: 'Correct — lessons/ is the single source of truth.',
+        },
+        {
+          label: 'Directly committed inside web/src/content/docs/01-python-fundamental/',
+          explanation: 'That folder is generated at build time and gitignored to prevent duplication.',
+        },
+        {
+          label: 'Inside src/',
+          explanation: 'src/ is strictly reserved for future implementation phases and contains only .gitkeep.',
+        },
+      ],
+      correctIndex: 0,
+      explanation: 'Keeping canonical lessons in lessons/ and syncing them into web/ at build time avoids maintaining two diverging copies.',
+    },
+  ]}
+/>
+
+<CompletionChecklist
+  client:visible
+  title="Website Integration Checklist"
+  items={[
+    'Astro Starlight builds cleanly on dev/web with starter content.',
+    'Mermaid diagram renders cleanly in light and dark themes.',
+    'Interactive React islands hydrate cleanly inside MDX.',
+  ]}
+/>
